@@ -9,6 +9,7 @@ This list replaces all older priority notes. Keep it under 60 lines and update i
 - 14 original modified files remain blocked: [P0 closeout](docs/re-notes/p0-waiting-closeout-20261220.md).
   Reviewed pieces are pushed, including [scalar LF2 alias/mirror repair](docs/re-notes/lf2-bltfast-land-20261224.md) (`a62584345`, full build and focused tests pass).
   [Complete held browser snapshots and continuation](docs/re-notes/mdk2-connected-continuation-20261224.md) are pushed as `1619e0ca9`; all required connected tests and the normal locked full build pass.
+  [LF2 consumer-event diagnostics](docs/re-notes/lf2-consumer-p0-20261225.md) pass final focused tests and normal locked FULL; default-off, qualified remains zero.
   Keep owner-stopped/review-held work closed.
 - 2026-12-25 daily locked FULL passes (`P0-daily-locked-full-20261225`): physical source and held WIP unchanged; published game module kept separate.
 - Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running; it cleans `scratch/runs` daily.

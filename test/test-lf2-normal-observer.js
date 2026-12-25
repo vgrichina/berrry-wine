@@ -77,6 +77,7 @@ function install(c) {
 }
 function test(name, fn) { fn(); checks++; console.log('PASS ' + name); }
 
+if (require.main === module) {
 test('default disabled; no debug guard or pacing configuration changes', () => {
   const c = make(); install(c); const guard = c.e.get_dbg_tier_guard();
   assert.deepEqual(c.status(), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
@@ -230,3 +231,6 @@ for (const tier of ['uop', 'block', 'chain']) test('actual hot ' + tier + ' runs
 console.log(JSON.stringify({ pass: true, checks, authoredExecution: true,
   moduleSha256: crypto.createHash('sha256').update(bytes).digest('hex'), observations, counterexamples,
   qualifiedUpdates: 0, continuousGuardWriteCoverage: false, speedOrOverheadAcceptance: false }));
+
+}
+module.exports = { make, install, le, jump, call, mov, sites, STACK, STOP, CONTEXT };
