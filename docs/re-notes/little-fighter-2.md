@@ -1,5 +1,11 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 visible sprite investigation](lf2-visible-sprite-repair-20261225.md)
+reproduced the opaque navy rectangles in fresh stock forest combat, but its
+worker trace attachment failed before obtaining actual blit/pixel evidence.
+Cause and flags remain UNKNOWN; no repair or new normal Quit/finish acceptance
+was earned. The failed scope was fully cleaned up without an endpoint retry.
+
 The [2026-12-25 identified Stage and finish run](lf2-stage-and-finish-20261225.md)
 earned stock Henry/P3 + three Team1 CPUs Easy Stage1-1→1-2, identified by the
 actual guest scalar and unchanged stock formatter, then onward combat with

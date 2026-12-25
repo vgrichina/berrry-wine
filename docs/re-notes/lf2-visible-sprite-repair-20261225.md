@@ -1,0 +1,35 @@
+# LF2 visible sprite investigation: failed diagnostic scope, 2026-12-25
+
+**Repair not established.** One fresh published-baseline guest reproduced large opaque navy rectangles in ordinary forest combat. The attempted existing-import observation failed before it obtained any blit records. Actual affected surface identities, Blt/BltFast flags, copied pixel consequences and the emulator defect remain **UNKNOWN**. No emulator repair, defect regression fixture, focused repair test or FULL build is claimed.
+
+The [previous Stage and finish run](lf2-stage-and-finish-20261225.md) still proves stock Stage1-1→1-2, input/audio, documented Escape Quit, unforced retirement, full capability census and actual `client.finish()` acknowledgement. This failed rendering investigation neither replaces nor extends that success. Its preceding unsaved failing final diagnostic value also remains UNKNOWN. See the [game note](little-fighter-2.md).
+
+Evidence: ignored `scratch/runs/P2-lf2-visible-sprite-repair-20261225/`. Guest input and read-only tracing were solely for Windows 98 emulator API compatibility, not real-user input capture. No encoded/encrypted asset decoding, key derivation, game/media/state patch, renderer alteration, Wine reference, generated/external audio, performance recording, deployment or external box was used.
+
+## Current identity and entry qualification
+
+ROOT registered sole fresh worker2877303/start198870942 at01:37:49.992Z after the prior MDK2 model/launcher and whole native scope were gone. Main was pulled to `f99e74e70a7e83e419f6b4e8c290210405a70df3`. All7,813 published source entries, all176 compiler inputs, all524 stock media and all128 Web/CJS query/MIME dependencies were requalified. Compiler inputs matched retained canonical WASM SHA256 `99d5d191074b377976ec1ba769092697621a7c2cfb8ae51b4998af374495f804`, 2,950,424 bytes. The browser compiled exactly that module. Foreign dirty source and the physical build were excluded.
+
+New task identities and namespaces were derived from the partial read-only preparation, with exact provenance and current checks. The final serialized entry/preloader passed five namespace controls, including zero actual-namespace writes and genuine fatal EEXIST with existing bytes preserved. Two earlier namespace-control caller mistakes and an initial helper-provenance qualification failure are retained. The final 65 retirement-link controls and existing atomic/image/null-held-key/final-state-before-assertions controls passed; previously joined custody controls were reused only after exact dependency checks. These are harness controls, not evidence that the rendering observer worked in the actual worker.
+
+The sole original started01:44:03.143Z, with native deadline02:14:03.115Z and cleanup02:14:23.115Z. The independent watchdog bound was02:49:30Z/cleanup02:49:55Z; ROOT corrected an erroneous earlier board timestamp without changing a bound. The whole assignment deadline remained03:07:49.992Z. No second guest was launched.
+
+## Reproduction and diagnostic failure
+
+Ordinary stock menu input selected Stage1 Easy, Henry/P3 and three Team1 CPUs. `16-opening-forest.png` is the complete, unchanged 1280×900 desktop capture: forest combat, fighters and a pause label are visible, with large navy rectangular ground regions. Both this worker and ROOT personally viewed it. Menu selection and F1 pause input worked. Nine passive forest samples had nonzero stock audio signal; the maximum observed peak was1.207856655 and RMS0.589541019. Context time advanced136.347574→154.145669. This measures a stock signal, not listening quality. Combat movement/attack and the next section were not newly qualified.
+
+The run-local page observer wrapped the existing `dx_trace` forwarding path without guest pixel writes. Its isolated control demonstrated argument pairing and complete pixel-copy bookkeeping. In the actual guest it observed **zero** kind3/11 records: `dxTraceLocal` was already true when `beforeRun` installed the page switch. GuestThreadHost was constructed earlier. Thus there are no affected source/destination or actual flag/pixel records to interpret. The earlier255 live32bpp format6 surfaces,253 source keys0..0 and no destination keys remain directional observations only.
+
+A separate read-only CDP worker-import observer then called `Target.getTargets` and asserted exactly one guest-worker target. It received zero matching targets and failed. It never installed its breakpoint, read worker pixels or changed guest state. `worker-import-trace-error.json` retains the exact failure. No failed endpoint was retried. Cancellation closed the whole original scope. ROOT's subsequent file-only review also established that merely moving the page switch earlier would not prove exact before/after pixels: `dx_trace` uses async transport. Any future attempt needs a separately qualified owning-worker observation path and fresh authorization; these callers must not be resumed against the closed endpoints.
+
+## Failed outcome and complete physical cleanup
+
+There was **no normal Escape Quit, unforced guest retirement, capability census, saved final-state diagnostic or actual client.finish request/ACK** in this run. Queue, client and detached native results correctly remain failed with exit1. Chrome was drained after SIGTERM; its terminal code0 does not make the close normal. The cancellation message accidentally contains01:58Z in its text; actual board/receipt timestamps place failure and cancellation at01:53:47–48Z, and whole native joins completed by01:53:58.990Z.
+
+`failed-closure-audit.json` independently verifies129 recorded runtime/lease/observer PIDs absent, nine supervision receipts without leaks or poll errors, all five locks free, client FIFO and browser/TMP root removed, and independent watchdog completion without signals. The diagnostic observer was already absent before an identity-qualified stop could send a signal. All17 pre-existing foreign dirty files and all48 frozen actual callers remained unchanged. Two failed post-run audit caller assumptions were preserved and corrected using files only; no runtime endpoint was contacted.
+
+All nine actual raw output streams, including1,123 passive telemetry rows /2,521,043 raw bytes, passed complete gzip decoding and independent raw hashes. Passive SHA256 is `528bea295e827b88a531d8d9c25ddd2d8f21c584af25087fa263254e047d05ea`; EOF, gzip finish, fsync and backpressure receipts are retained. Source audit authenticated420 HTTP deliveries,253 source reads and524 media again after closure.
+
+The combined evidence/Chrome/TMP quota stayed below64MiB: maximum allocated output18,812,928 bytes. Across2,338 resource samples, minimum free disk was6,379,360,256 bytes and available RAM2,566,852,608 bytes; no resource guard fired. No threshold, renderer quality, bound or GC behavior was changed. External box ID/state/expiry/stop receipt are all null.
+
+Recovery recipes, exact source identities, relevant binary diffs, owned documentation patches and final artifact hashes are in the run's `RECOVERY.md`, manifest and last-written `result.json`. The visible rendering release gap remains open.
