@@ -1,5 +1,13 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 round-clock qualification](lf2-round-clock-semantics-20261225.md)
+stops before a measured guest: the original formatter proves displayed game-time
+arithmetic, while loading-path provenance, opaque actor work and completion
+through return remain unproved. A precise combat-only acceptance contract is
+recorded; the conditional clock advance is not FPS or completed updates.
+The rejected `4239bc` marker and prior coverage limits remain preserved.
+Busy speed, the perf entry and release readiness remain open.
+
 The [2026-12-25 fresh run after disk recovery](lf2-after-disk-rebound-20261225.md)
 earns the combined documented16-bit route: actual Stage1-1→1-2 and onward stock
 combat, continuous green forest, original audio/input, ordinary Escape exit0,
