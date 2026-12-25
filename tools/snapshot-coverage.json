@@ -654,6 +654,8 @@
   "lib/snapshot/shared-heap-part.js#process": "transient",
   "lib/snapshot/shared-heap-part.js#seen": "transient",
   "lib/snapshot/shared-heap-part.js#nextBirths": "derived",
-  "lib/host-audio.js#_snapshotDecodes": "transient"
+  "lib/host-audio.js#_snapshotDecodes": "transient",
+  "lib/host-audio.js#_restoredRingClocks": "derived",
+  "lib/host-audio.js#_snapshotClockOffsets": "derived"
  }
 }

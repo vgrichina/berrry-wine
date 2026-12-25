@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "f5ed7ca25a2a6912c5a6f9ea389cf108f2c2adac0e693457904de2a565d59baa",
+      "sha256": "b42e7f9c59723e7ae2eb020840d1c7400026e837906f395df1775dc1759e9db9",
+      "reason": "Browser audio snapshot restore preserves every saved playStart, including inactive voices, independently of the reconstructed BufferSource audible phase. Two construction-local WeakMaps hold derived clock anchors only: keys are existing voices/notify segments, values contain scalar instants/rates and no guest Memory, source, port or callback. Restoring replaces the render anchor; Stop and new Play delete it. Snapshot capture reuses the saved relative offset only while the live field exactly matches its rebased value; real writes and later clock movement remain significant. A later frequency change adopts the restored audible phase in the existing rate-clock path. No new timers, asynchronous jobs, observers, callback admission or cleanup owner are added. BufferSource start offsets, loop/rate, onended identity guard, notify pump and worklet reconstruction retain their existing owners. Authored controls run the actual audio host, registry, codec and worklet processor over silent PCM, checking complete digests, changed-state negatives, inactive/ended/paused/playing voices, loops/rates/notify crossings and Stop followed by new Play. Existing stopAudio/context/router retirement continues to release runtime resources; WeakMap entries cannot independently retain their keys."
+    }
+  ]
+}
