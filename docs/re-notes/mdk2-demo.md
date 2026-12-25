@@ -1,5 +1,18 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-25: genuine second-platform progress; save gate rejected state10b
+
+The [tutorial earned-restore report](mdk2-tutorial-earned-restore-20261225.md)
+records one fresh original reaching reviewed platform02 contact, health100 and
+the parajump instruction with `ready:true/state10`, original audio and ordinary
+input. The single save request then saw the normal dialog transition to10b and
+failed the frozen exact-state10 gate before owner.save. No snapshot, restore,
+normal Quit, retirement census or client.finish occurred. All 72 scope PIDs
+are absent; resources and foreign edits remained intact. Twelve offline
+original-script assertions explain the transition; a future gate still needs
+proof-valid raw absence and complete caller qualification. No maintained code
+changed, and the failed endpoint remains closed.
+
 ### 2026-12-25: solo checkpoint attempt failed in the stage observer
 
 The [solo memory checkpoint report](mdk2-solo-memory-checkpoint-20261225.md)
