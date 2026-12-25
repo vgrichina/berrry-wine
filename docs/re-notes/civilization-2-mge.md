@@ -1,5 +1,7 @@
 # Civilization II: Multiplayer Gold Edition (Win32 retail)
 
+2026-12-25: [Ordinary unit-animation completion and local pacing](civ2-animation-light-20261225.md): pinned partial-map sweep `0x51d0c9`, normal join/return and later coordinate commit; computed/option-bypassed delay, API success and host composition distinguished. Focused static/offline checks only; no measured game rate or cap.
+
 2026-12-12: [Default browser reaches initial Roman Settlers; first-city command interrupted by primary SIGTERM](civ2-mge-browser-first-city-20261212.md).
 
 Registry id `civ2_mge`, tree `test/binaries/candidates/civilization-2-mge-win32/`
