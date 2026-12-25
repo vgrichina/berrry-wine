@@ -793,7 +793,10 @@
             (i32.or (i32.and (i32.load offset=12 (local.get $p)) (i32.const 0xFFFFFF00)) (i32.const 3))))
           (else (global.set $pending_depth (i32.sub (global.get $pending_depth) (i32.const 1))))))))))
 
-  (func $th_nop (param $op i32) (local $nx_fn i32) (local $nx_op i32) (dispatch-next))
+  ;; Nonzero operands are internal LF2 cutpoints, never guest NOP operands.
+  (func $th_nop (param $op i32) (local $nx_fn i32) (local $nx_op i32)
+    (if (local.get $op) (then (call $lf2_normal_cut (local.get $op))))
+    (dispatch-next))
   ;; 1: skip next word
   (func $th_next_word (param $op i32) (local $nx_fn i32) (local $nx_op i32) (drop (read-thread-word)) (dispatch-next))
 
@@ -1188,6 +1191,8 @@
     (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $op))
     (call $pending_push (local.get $target) (local.get $op) (i32.load offset=16 (global.get $reg_base)))
     (call $cs_push (local.get $op))
+    (if (global.get $lf2_normal_on)
+      (then (call $lf2_normal_call (local.get $target) (local.get $op))))
     (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 6) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))
     (global.set $eip (local.get $target))
     (return_call $branch_end))
@@ -1494,11 +1499,15 @@
     (if (i32.and (i32.eq (local.get $index) (i32.const 7)) (i32.eq (i32.shr_u (local.get $field) (i32.const 1)) (i32.const 9))) (then (local.set $v (global.get $cr_7_9))))
     (i32.wrap_i64 (i64.shr_u (local.get $v) (i64.extend_i32_u (i32.shl (i32.and (local.get $field) (i32.const 1)) (i32.const 5))))))
   (func $committed_return_unsupported (param $reason i32)
+    (if (global.get $lf2_normal_on) (then
+      (global.set $lf2_normal_invalid (i32.or (global.get $lf2_normal_invalid) (local.get $reason)))))
     (if (global.get $cr_on) (then
       (global.set $cr_invalid (i32.or (global.get $cr_invalid) (local.get $reason))))))
   (func $committed_return_record (param $kind i32) (param $source i32)
     (param $target i32) (param $pre i32)
     (local $post i32) (local $p i32) (local $n i32) (local $d i32)
+    (if (global.get $lf2_normal_on) (then
+      (call $lf2_normal_return (local.get $kind) (local.get $source) (local.get $target) (local.get $pre))))
     (if (i32.eqz (global.get $cr_on)) (then (return)))
     (if (i32.eqz (local.get $target)) (then (return)))
     (if (i32.eqz (i32.or (i32.eq (local.get $target) (global.get $cr_target0))
@@ -1650,7 +1659,7 @@
     (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 2) (local.get $ret) (local.get $esp) (i32.add (local.get $esp) (i32.const 4)) (local.get $nt_cursor))))
     (global.set $eip (local.get $ret))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-    (if (global.get $cr_on)
+    (if (i32.or (global.get $cr_on) (global.get $lf2_normal_on))
       (then (call $committed_return_record (i32.const 1) (local.get $cr_source) (local.get $ret) (local.get $esp))))
     (if (i32.or (global.get $nsm_depth) (i32.or (global.get $dao_status) (global.get $pending_armed)))
       (then (call $pending_pop (local.get $ret) (local.get $esp))))

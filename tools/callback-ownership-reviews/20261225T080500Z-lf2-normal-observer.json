@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_rel",
+      "baseSHA256": "78082614b0d53c9c1a548863f41742b9e20cfd1f6828374b3dc8bf5ebd3d32f8",
+      "sha256": "34ccb37d85e56e0318af234082fc3e12249d008c1926c731ed83b3da3619649f",
+      "reason": "LF2 normal observer candidate: after the original CALL stack commit / RET EIP and ESP commit, an opt-in synchronous hook records only instance-local globals and direct resident memory reads. It neither enters guest callbacks nor allocates, yields, changes architectural registers/flags or changes the existing pending-return/branch-end lifetime. Exact owning direct CALL and normal RET4 plus reentry/alternate-return/disable/replacement controls execute authored x86 through the maintained module in P1-P2-lf2-normal-observer-light-20261225. Continuous guard-write/epoch coverage remains absent; qualified updates stay zero; general callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "67368fd2e927dbae6d72bcd5c7ecb0f6f1f24c2cee60a75285af229d608e62df",
+      "sha256": "ee169fdc838cad03a5cbc96322da2b471f0b081a116d1dd92434f9aea4badcdc",
+      "reason": "LF2 normal observer candidate: after the original CALL stack commit / RET EIP and ESP commit, an opt-in synchronous hook records only instance-local globals and direct resident memory reads. It neither enters guest callbacks nor allocates, yields, changes architectural registers/flags or changes the existing pending-return/branch-end lifetime. Exact owning direct CALL and normal RET4 plus reentry/alternate-return/disable/replacement controls execute authored x86 through the maintained module in P1-P2-lf2-normal-observer-light-20261225. Continuous guard-write/epoch coverage remains absent; qualified updates stay zero; general callback ownership remains pending."
+    }
+  ]
+}
