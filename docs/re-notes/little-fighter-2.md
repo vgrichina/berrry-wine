@@ -1,5 +1,12 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 RGB565 onward attempt](lf2-rgb565-onward-20261225.md)
+reused the exact final qualified caller and authenticated published RGB565 module,
+but its sole fresh guest stopped at the 6GB disk floor during Stage character
+selection. No onward combat, Escape, census or actual finish was earned; all94
+runtime PIDs and temporary resources were cleaned up. The preceding green-forest/
+natural-exit success and whole-client failure remain separate and preserved.
+
 The [2026-12-25 documented16-bit desktop run](lf2-floor-fill-mode-20261225.md)
 published real RGB565 launch support and LF2's original readme-required16-bit
 configuration in `8e93aba52`. Fresh stock Stage1 combat now shows a continuous
