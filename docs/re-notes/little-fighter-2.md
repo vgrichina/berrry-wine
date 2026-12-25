@@ -1,5 +1,14 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 owning-Worker trace](lf2-owning-worker-blit-trace-20261225.md)
+qualified the complete real Worker observation fixture and captured 512 paired
+blits/eight pixel sets in fresh stock forest combat. Sampled grass/keyed copies
+are correct; navy areas align with uncovered floor fill value `0x1262`, suggesting
+a format mismatch that remains unproved without actual mode/fill intent. The
+large control reply exceeded its unchanged limit and the guest was canceled and
+fully cleaned up. No API repair, rendering acceptance or new normal Quit/whole
+finish was earned; a bounded reply candidate remains offline-only.
+
 The [2026-12-25 visible sprite investigation](lf2-visible-sprite-repair-20261225.md)
 reproduced the opaque navy rectangles in fresh stock forest combat, but its
 worker trace attachment failed before obtaining actual blit/pixel evidence.
