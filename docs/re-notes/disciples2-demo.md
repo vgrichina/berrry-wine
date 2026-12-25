@@ -1,5 +1,13 @@
 # Disciples II demo
 
+[December 25 earned-load victory and post-battle save](disciples2-earned-battle-finish-20261225.md):
+normal Load Quest, all three enemies defeated, XP +25, day-2 onward movement,
+and ordinary 207141-byte save succeeded. Quest/main-menu Quit reached
+ExitProcess(0) and unforced memory/input retirement. The copied caller rejected
+the independent census after an explicitly null worker-link WeakRef; actual
+`client.finish()` remains unrun. Failed host cleanup and the missed prelaunch
+caller correction are preserved in that report.
+
 [December12–13 current default browser attempt](disciples2-default-browser-post-lord-first-map-20261212.md):
 fresh Timmoria setup reached the Undead Hordes race screen before primary SIGTERM;
 Lord acceptance/map/movement unproved. Timer2164 remains already fixed by d4ae0e03d.
