@@ -1058,3 +1058,43 @@ minutes and tool gaps over thirty minutes become unknown. No time is extrapolate
 after the last event. Concurrent sessions overlap; these are not CPU hours. Commit
 attribution requires a git-commit tool result plus a matching local Git hash. Missing
 or ambiguous attribution remains visible in the project total.
+
+## Registered worker startup
+
+Use the coordinator producer to launch a fresh task through the existing
+`node scratch/usage-watch/start-worker.cjs TASK OUT` entry:
+
+```sh
+node ops/launch-worker.cjs TASK OUT LOG_DIRECTORY REGISTRY_JSON PRIORITY
+```
+
+TASK and OUT are distinct absolute paths under `scratch/usage-watch/`. Logs and
+the private single-use grant belong in an owned ignored scratch run directory.
+REGISTRY_JSON is the coordinator's current worker-row file; use priority 1 for
+the active P1/P2 lane and larger values for light work that should retire first.
+The producer checks the reviewed entry fingerprint and refuses an unknown entry
+or an upgrade while legacy launchers are active. Worker profile, model, event
+compression, cancellation and completion delivery remain in the existing entry.
+
+The worker initially waits on a private inherited pipe, without a Codex process
+identity. Under the registry lock the launcher records its exact child PID,
+start token, UID/parent relationship, task and output, then durably writes the
+registration. Only then does it release the pipe and exec Codex in that same
+PID. Registration or cancellation failure keeps the worker from executing.
+Do not manually register the child after launch; that leaves a window where an
+active scope correctly rejects an unapproved worker.
+
+Future live-fleet checks use `worker-registry.cjs.verifyFleet`: sample model
+identities before reading approvals, and recheck sampled identities for actual
+exit. Unknown live workers still fail immediately.
+Approved light workers may finish naturally without a fixed-count failure.
+The owner limits remain four workers, at most two below 3 GB available RAM,
+none below 2.5 GB, and at least 6 GB free disk. Other native ownership, source,
+deadline and emulator-slot checks remain the caller's responsibility. Retire a
+completed exact identity with `worker-registry.cjs.retire`, which shares the
+same registry transaction lock.
+
+A `registration-pending` producer result is an observation timeout, not a
+failed launcher. Check the same recorded launcher PID/start and output record;
+never launch another worker into the same output directory. Failed or unknown
+game scopes stay closed; a launch-order repair does not restore them.
