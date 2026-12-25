@@ -3319,6 +3319,73 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
 
+  ;; Legacy _strdate/_strtime: caller supplies at least nine bytes. Read the
+  ;; same virtual local calendar as GetLocalTime, once per call; never infer
+  ;; calendar time from elapsed guest ticks. Exactly eight ASCII bytes + NUL.
+  ;; No size argument exists, so smaller caller allocations cannot be detected.
+  ;; Defensive failures leave output untouched: NULL/wrap EINVAL, scratch OOM
+  ;; ENOMEM, failed/invalid calendar EIO. These are emulator failure policy,
+  ;; not a claim about Win98's undefined invalid-pointer behavior.
+  (func $crt_date_time (param $dst i32) (param $time i32) (result i32)
+    (local $scratch i32) (local $wa i32) (local $a i32) (local $b i32) (local $c i32)
+    (local $sep i32) (local $year i32)
+    (if (i32.or (i32.eqz (local.get $dst))
+          (i32.gt_u (local.get $dst) (i32.const -9)))
+      (then (call $msvcrt_set_errno (i32.const 22)) (return (i32.const 0))))
+    (local.set $scratch (call $heap_alloc (i32.const 16)))
+    (if (i32.eqz (local.get $scratch))
+      (then (call $msvcrt_set_errno (i32.const 12)) (return (i32.const 0))))
+    (local.set $wa (call $g2w (local.get $scratch)))
+    (memory.fill (local.get $wa) (i32.const 0) (i32.const 16))
+    (if (i32.eqz (call $host_wall_clock (local.get $wa) (i32.const 1)))
+      (then
+        (call $heap_free (local.get $scratch))
+        (call $msvcrt_set_errno (i32.const 5)) (return (i32.const 0))))
+    (if (local.get $time)
+      (then
+        (local.set $a (i32.load16_u offset=8 (local.get $wa)))
+        (local.set $b (i32.load16_u offset=10 (local.get $wa)))
+        (local.set $c (i32.load16_u offset=12 (local.get $wa)))
+        (local.set $sep (i32.const 58)))
+      (else
+        (local.set $year (i32.load16_u (local.get $wa)))
+        (local.set $a (i32.load16_u offset=2 (local.get $wa)))
+        (local.set $b (i32.load16_u offset=6 (local.get $wa)))
+        (local.set $c (i32.rem_u (local.get $year) (i32.const 100)))
+        (local.set $sep (i32.const 47))))
+    (call $heap_free (local.get $scratch))
+    (if (if (result i32) (local.get $time)
+          (then (i32.or (i32.gt_u (local.get $a) (i32.const 23))
+            (i32.or (i32.gt_u (local.get $b) (i32.const 59))
+              (i32.gt_u (local.get $c) (i32.const 59)))))
+          (else (i32.or (i32.eqz (local.get $year))
+            (i32.or (i32.or (i32.lt_u (local.get $a) (i32.const 1))
+              (i32.gt_u (local.get $a) (i32.const 12)))
+              (i32.or (i32.lt_u (local.get $b) (i32.const 1))
+                (i32.gt_u (local.get $b) (call $cal_days_in_month (local.get $year) (local.get $a))))))))
+      (then (call $msvcrt_set_errno (i32.const 5)) (return (i32.const 0))))
+    (call $gs8 (local.get $dst) (i32.add (i32.const 48) (i32.div_u (local.get $a) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 1)) (i32.add (i32.const 48) (i32.rem_u (local.get $a) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 2)) (local.get $sep))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 3)) (i32.add (i32.const 48) (i32.div_u (local.get $b) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 4)) (i32.add (i32.const 48) (i32.rem_u (local.get $b) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 5)) (local.get $sep))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 6)) (i32.add (i32.const 48) (i32.div_u (local.get $c) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 7)) (i32.add (i32.const 48) (i32.rem_u (local.get $c) (i32.const 10))))
+    (call $gs8 (i32.add (local.get $dst) (i32.const 8)) (i32.const 0))
+    (local.get $dst))
+
+  (func $handle__strdate (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $value i32)
+    (local.set $value (call $crt_date_time (local.get $arg0) (i32.const 0)))
+    ;; Microsoft's documented NULL-date return is -1; time returns NULL.
+    (i32.store (global.get $reg_base) (select (local.get $value) (i32.const -1) (i32.ne (local.get $value) (i32.const 0))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  (func $handle__strtime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store (global.get $reg_base) (call $crt_date_time (local.get $arg0) (i32.const 1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
   ;; localtime(const time_t *timer) -> struct tm * in the zone GetLocalTime
   ;; uses (local = UTC - Bias). One static struct tm, as msvcrt has per
   ;; thread: sec, min, hour, mday, mon, year-1900, wday, yday, isdst. A NULL

@@ -43208,5 +43208,19 @@
     "nargs": 4,
     "convention": "cdecl",
     "hash": 2936530013
+  },
+  {
+    "id": 5095,
+    "name": "_strdate",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 3187964221
+  },
+  {
+    "id": 5096,
+    "name": "_strtime",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 2188789112
   }
 ]
