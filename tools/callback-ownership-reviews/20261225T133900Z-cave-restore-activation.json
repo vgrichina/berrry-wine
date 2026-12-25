@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "b42e7f9c59723e7ae2eb020840d1c7400026e837906f395df1775dc1759e9db9",
+      "sha256": "381b50c741cd94b80e5499144054eda21b9570ff2d08d4fa9600ea1c14058f7b",
+      "reason": "Snapshot final release defers an unactivated, never-running context to its existing gesture unlock owner instead of starting an uncancellable native resume. Exact saved running intent remains captured. The existing per-context statechange/late-reaction identity fences and stopAudio listener teardown own activation; no new native request, timer or executing writer is created by deferral. Activated or previously running contexts retain awaited resume/fault custody. Authored production-boundary/audio controls and real Chromium activation/close controls cover this lifetime; no producer shape or ownership assertion changed."
+    }
+  ]
+}
