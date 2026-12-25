@@ -52,6 +52,27 @@ const files = ['lib/snapshot/browser-modules.js', 'tools/wasm-replay/wasm-sigs.j
     if (!rejected || late.booted) throw Error('first boot after loop installation was accepted');
   })()`, realm);
   await vm.runInContext(`(async () => {
+    // Exercise the real restore admission guard, with the codec and transaction
+    // seams isolated. DLL-ready running is distinct from an installed loop.
+    const make=()=>{
+      const o=new BrowserSnapshotOwner({running:true},{maxOutputBytes:1024,maxChunkBytes:1024,maxChunks:4});
+      o.instances=[{kind:'main',tid:0}];
+      o.readSnapshot=async()=>[];o.admit=()=>({});
+      o.boundary=async()=> 'owned-fresh-boundary';
+      return o;
+    };
+    if(await make().restore(new Uint8Array())!=='owned-fresh-boundary')throw Error('DLL-ready restore did not reach its owner');
+    for(const mode of ['installed','active','instances','children']){
+      const o=make();o.wine.running=false;
+      if(mode==='installed')o.wrapStep(async()=>{});
+      if(mode==='active')o.activeSteps=1;
+      if(mode==='instances')o.instances.push({kind:'coop',tid:1});
+      if(mode==='children')o.wine.guestWorker={threadLinks:new Map([[1,{}]])};
+      let rejected=false;try{await o.restore(new Uint8Array());}catch(e){rejected=/fresh boot before run/.test(e.message);}
+      if(!rejected)throw Error('restore accepted nonfresh owner: '+mode);
+    }
+  })()`, realm);
+  await vm.runInContext(`(async () => {
     // The browser loop's last event keeps a process lifetime as well as a
     // wasm owner. Its process points back at a non-serializable live host.
     SnapshotHostParts={registerHostParts(){}};

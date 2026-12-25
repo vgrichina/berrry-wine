@@ -19,7 +19,7 @@ const elements={'app-select':{value:''},screen:{focus(){}},log:{textContent:''},
 const hosts=[],bytes=Buffer.from('inert shell snapshot fixture');let mode='normal',gate;
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 class BoundaryHost extends hostRealm.Host {
- constructor(){super();hosts.push(this);this.events=[];this.processId=hosts.length;this._helpCtx=this.hostCtx={vfs:new VirtualFS()};this.runs=0;this.instance={exports:{}};this.memory={buffer:new ArrayBuffer(16)};this.guestWorker={loadDlls:async()=>[]};}
+ constructor(){super();hosts.push(this);this.events=[];this.processId=hosts.length;this._helpCtx=this.hostCtx={vfs:new VirtualFS()};this.runs=0;this.instance={exports:{}};this.memory={buffer:new ArrayBuffer(16)};this.guestWorker={threadLinks:new Map(),loadDlls:async()=>[]};}
  enableBrowserSnapshots(options){assert(!this.initialized);this.events.push('arm');this.options=options;
   if(mode==='arm-failure')throw Error('controlled arm failure');
   this._browserSnapshotOwner=new ownerRealm.BrowserSnapshotOwner(this,options);
@@ -33,7 +33,7 @@ class BoundaryHost extends hostRealm.Host {
   return this._browserSnapshotOwner;
  }
  hasGuestExport(){return false;}primeAudio(){}
- async init(){this.events.push('init');this.initialized=true;}
+ async init(){this.events.push('init');this.initialized=true;this._browserSnapshotOwner?.addInstance(this.instance,'main',0);}
  async loadExe(file,opts){assert.deepEqual(Buffer.from(opts.bytes),bytes);this.events.push('load');this.loaded=true;return true;}
  async loadDlls(){await super.loadDlls([]);this.events.push('dlls');this.dlls=true;assert.equal(this.running,true);}
  run(){assert(!this._stopped);if(this.options){assert(this._browserSnapshotOwner.booted);this._browserSnapshotOwner.wrapStep(async()=>{});}this.events.push('run');this.running=true;this.runs++;}
@@ -51,7 +51,12 @@ const watchdog=setTimeout(()=>{console.error('shell snapshot test deadline');pro
  shell=createBrowserShell({apps,singleApp:false,debugMode:true,screenCanvasSize:()=>({w:640,h:480})});
  await shell.launchApp('probe');let h=hosts.at(-1);assert.deepEqual(h.events,['init','load','dlls','run']);assert.equal(h._browserSnapshotOwner,undefined);h.stop();
  const options={maxOutputBytes:1024,maxChunkBytes:1024,maxChunks:32};
- await shell.launchApp('probe',{browserSnapshots:options,beforeRun:async w=>{assert(w._browserSnapshotOwner.booted);w.events.push('restore');await Promise.resolve();}});
+ await shell.launchApp('probe',{browserSnapshots:options,beforeRun:async w=>{const o=w._browserSnapshotOwner;assert(o.booted);assert.equal(w.running,true);w.events.push('restore');
+  // The actual owner must admit DLL readiness before entering its existing
+  // transaction boundary. State codecs have independent full-state coverage.
+  o.readSnapshot=async()=>[];o.admit=()=>({});let entered=false;
+  o.boundary=async()=>{await Promise.resolve();entered=true;return 'fresh';};
+  assert.equal(await o.restore(new Uint8Array()),'fresh');assert(entered);}});
  h=hosts.at(-1);assert.equal(h.options,options);assert.deepEqual(h.events,['arm','init','load','dlls','boot','restore','run']);h.stop();
  for(mode of ['arm-failure','boot-failure']){let called=false;await shell.launchApp('probe',{browserSnapshots:options,beforeRun(){called=true;}});h=hosts.at(-1);assert.equal(h.runs,0,mode);assert(h._stopped,mode);assert.equal(called,false,mode);assert(!shell.runningApps.some(r=>r.wine===h));}
  mode='pending';gate=deferred();let called=false;const pending=shell.launchApp('probe',{browserSnapshots:options,beforeRun(){called=true;}});
