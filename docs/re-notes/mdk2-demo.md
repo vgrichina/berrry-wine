@@ -1,5 +1,16 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-25: solo checkpoint attempt failed in the stage observer
+
+The [solo memory checkpoint report](mdk2-solo-memory-checkpoint-20261225.md)
+records one fresh original reaching comic/cinematic progression and nonzero
+audio before the read-only tutorial-stage payload threw `raw expected table`.
+No snapshot request, checkpoint, restore, normal Quit or client.finish occurred.
+The failed scope is physically closed; no endpoint retry or extra original ran.
+Minimum observed RAM3,038,855,168 bytes and disk6,553,219,072 bytes stayed above
+the unchanged floors. This shorter run does not resolve the earlier RAM-stop
+cause or prove later gameplay/snapshot headroom. No maintained code changed.
+
 ### 2026-12-25: earned browser checkpoint attempt failed before gameplay
 
 The [earned checkpoint report](mdk2-earned-browser-checkpoint-20261225.md)
