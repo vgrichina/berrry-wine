@@ -1,12 +1,14 @@
 # Cave Story audio snapshot clock identity
 
-The focused audio repair passes all 19 authored clock cases and the normal
-locked full build. Actual Cave Story restore and onward gameplay remain
-unproved at this code publication. The first new scope failed HTTP preflight
-before Chrome, client or guest creation; its exact pin check rejected candidate
-bytes intercepted by the Node Git source reader. That scope is closed and
-preserved. The author will qualify the published bytes in a separate fresh
-ordinary scope. No whole P1, armed gameplay or performance pass is claimed.
+The focused audio repair is published as
+`c641ef0889e7bc7bcfc9551438033c9e8ef6af8d`: all 19 authored clock cases
+and the normal locked full build pass. **Actual Cave Story restore remains
+UNKNOWN.** The author's fresh published-source browser scope was cancelled
+during Boot by the RAM/model guard, before a restore verification receipt.
+No onward gameplay, Gunsmith, Polar Star, combat, advancing restored audio,
+normal Quit, retirement census or actual client finish was reached. The
+resource stop is terminal; no runtime retry followed. No whole P1 or
+performance pass is claimed.
 
 Evidence: `scratch/runs/P2-cave-snapshot-audio-clock-20261225/`.
 This is Windows 98 emulator audio/state compatibility, using authored silent
@@ -64,5 +66,48 @@ No old failed scope, snapshot metadata, original media, peer-owned codec,
 registry or ThreadManager file was edited. Source recovery is Git plus the
 run's owned patches and retained module/seed references. No source tree or
 media copies, worker, benchmark box or deployment were created. External box
-ID, state, expiry and stop receipt are null. Final original outcome,
-publication and closure receipts will precede `result.json`, written last.
+ID, state, expiry and stop receipt are null. Final publication and closure
+receipts precede `result.json`, written last.
+
+## Actual original qualification and closure
+
+`actual/restore/` failed HTTP preflight before Chrome, client or guest creation.
+The Node Git source reader intercepted the proposed candidate disk overlay,
+and the exact HTTP pin check correctly rejected published bytes with 404.
+This scope joined1 with no leaks; all seven descriptors closed. Its callers
+and evidence remain intact. Rather than weaken the pin, the author published
+the tested code with an explicitly unproved Cave outcome, then used a new
+`actual-published/restore/` namespace with pure published Git sources. The
+first publication helper also refused before any Git operation because the
+native child lacked inherited lease descriptors; that receipt remains. A
+separate native-supervisor → seven-flock publication succeeded with immediate
+strict pull/push. No old endpoint was reused.
+
+The fresh published scope passed all seven actual lease checks before source,
+module, media or HTTP preparation. It pinned 7,834 source entries, 445 local
+media/dependencies, 167 compiler inputs and 11 frontend inputs; all 146 HTTP
+preflight responses passed. It reused the canonical e12 module and exact
+retained container, without forcing any fingerprint. The actual writable TTY
+client returned its fresh nonce, Node24.18.1 identity and no-Boot proof before
+the single Boot request. Seventeen actual browser expressions parsed offline;
+authored controls exercised the actual finish branch and rejected direct
+`action:quit` submission.
+
+During Boot, the outer resource guard observed RAM below 3 GB while more than
+two models were present. Its 224 samples retained minimum available RAM
+2,800,685,056 bytes and disk 10,769,461,248 bytes. The last resource JSON was
+overwritten by later cleanup samples; the exact triggering sample is not
+retained. The cancellation assertion identifies the RAM/model condition.
+The inner guard separately has no resource trigger, which does not negate
+the outer guard's stop. No completed `snapshot-launch.json` or production
+restore-return receipt exists. Offline browser logs contain no host-digest
+mismatch, but that absence is not verification success or evidence that
+restore reached comparison. Final guest state is unknown.
+
+The original scope permanently closed: outer/native/client exit1, no leaks,
+Chrome actually joined after SIGTERM with both streams at EOF, and controller
+stdout/stderr reached EOF/gzip finish/fsync. Seven lease descriptors closed,
+temporary roots were removed and all 179 recorded owned PIDs were absent.
+These are physical closure receipts, not ordinary guest Quit or a successful
+client finish. The future guardian and global current registry were unchanged.
+No further original allocation or endpoint request followed the resource stop.
