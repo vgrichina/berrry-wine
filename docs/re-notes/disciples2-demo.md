@@ -1,5 +1,12 @@
 # Disciples II demo
 
+[December 25 corrected explicit-null retirement caller and onward closure](disciples2-retirement-onward-20261225.md):
+full caller qualification before the original, genuine post-battle save Load, day-2
+eastward movement 16/20→12/20, new ordinary 207269-byte Save, guest Quit, actual
+explicit-null final scalar, fresh independent census and normal `client.finish()` /
+Chrome/native/client/stream joins passed. Reuse this corrected two-phase baseline;
+the predecessor's failed frozen caller remains unchanged. Cadence/perf unrun.
+
 [December 25 earned-load victory and post-battle save](disciples2-earned-battle-finish-20261225.md):
 normal Load Quest, all three enemies defeated, XP +25, day-2 onward movement,
 and ordinary 207141-byte save succeeded. Quest/main-menu Quit reached
