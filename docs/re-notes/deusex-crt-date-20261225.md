@@ -93,3 +93,77 @@ they occur. The earlier failed original is never resumed. No gameplay, audio,
 ordinary Quit, census, awaited finish, normal whole joins or performance claim
 is earned by API tests. No box has been created; box ID/state/expiry/stop
 receipt are all null.
+
+## Published API and fresh-original preparation
+
+API commit `acdba7a1e2095a76fb442dc4791f5192871800b5` contains exactly the
+owned CRT fragment, appended API entries, both generated tables, focused test
+and this report. Two normal locked FULL builds passed before publication;
+immediate strict pull/push verified local HEAD, origin/main and remote main.
+Post-publication equality authenticates all 167 actual source reads and eight
+actual frontend reads against published Git. The retained tail-call module is
+`ddca56e2d7e15b6787f5efb4032e02a5887b8e3a44af1fd43f72a2ad44235e43`;
+the production-trampoline compatibility module is
+`c05396fdb7944a4cf4e97a9d76fe6d0fef98630d04e41ef23cfb7fef8232b1f6`.
+Both passed the focused and affected tests above. All 18 foreign modified
+files remained byte-identical; they are excluded from these modules.
+
+Fresh caller namespace `prepared-v3` passes 89 offline control groups: actual
+maintained picker, ordinary guest input paths, namespace isolation, command
+grammar, module authority, raw admission and five-guardian validation. Seven
+additional groups execute the actual verification body with controlled inputs
+across successive saved-chain refreshes, preserving prior positive identity
+proof through natural expiry and rejecting wrong start, missing proof and
+changed script hash. No live verifier or guardian state is touched. Its 44
+scripts and 134 generated expressions parse; 21 exact shell delivery plans
+pass syntax checks without invocation. Six terminal helpers match the prior
+actual original byte-for-byte; the full 16-field host and seven-alias census,
+input retirement and final handler are preserved. These are preparation
+checks, not a game outcome. A missing media-presence metadata file closed the
+first LIGHT namespace before any runtime allocation; that authored failure
+and all joined command outcomes are retained. The second namespace adds
+stat-only presence metadata, without copying media or authenticating payloads
+before its own admission. It was preserved closed before fresh namespace three
+added the successive-refresh qualification requested by ROOT. Neither LIGHT
+namespace allocated a runtime or consumed the one fresh original.
+
+## Sole admitted runtime scope: operator failure before Chrome
+
+ROOT's distinct final handoff at 21:43:39 authorized one fresh scope after
+independent UT closure and both P3 workers' complete shutdowns. Fleet count
+was one, available RAM about 4.6 GB, disk about 10.7 GB, and all seven leases
+were free. The author accepted at least 60 minutes for the route, with new
+scope deadlines 23:20 runtime, 23:30 cleanup and 23:45 whole-task closure.
+The final guardian expires at 00:19:56.957. These bounds changed no earlier
+allocated scope. Actual admission reacquired all seven leases and checked
+current published source, module, media and 1,619 reader controls. The final
+45 caller scripts and 134 generated expressions parsed.
+
+The real TTY scope was session `59452`. At 21:46:08 it failed on the first
+`boot` command: the author omitted the required local `transportProbe` nonce
+handshake before sending `boot`. The existing client supports that handshake;
+the browser correctly required its receipt. Reading absent
+`transport-probe.json` raised ENOENT and permanently closed the scope. This is
+an operator sequencing error, not an emulator or API failure. No caller repair,
+new scope, retry or stale endpoint contact followed. Chrome and HTTP were
+never started, no launcher gesture was made, and the guest original is UNRUN.
+There is no new game blocker diagnosis and no Training, sound, input, door,
+NanoKey, keyring, NPC, ordinary Quit, retirement census or awaited finish credit.
+
+Native supervision, client, browser controller, outer launch and real TTY
+returned failure; the finite watchdog returned zero. Actual parent joins and
+both EOF streams are retained, but normal whole joins are false. Post-close
+verification proves all 221 recorded PIDs absent, all seven leases physically
+reacquired and released, and both temporary workspace directories absent.
+All 45 frozen caller hashes, 7,839 current Git source entries, 128 actual source
+reads including the locked PNG dependency, module and 110 media plus one Git
+INI pins authenticate. The 19 physical dirty files stayed unchanged: 18
+foreign WIP files and this author's report. Their exact binary diff is
+retained; they were excluded from current published-source runtime authority.
+No resource guard triggered, and no performance claim is made. The source
+freeze was released after these checks. All box fields remain null.
+
+The API deliverable is tested and published. Training remains unproved because
+this sole admitted runtime scope ended before browser or guest launch. The
+remaining operational blocker is the author's omitted transport handshake;
+this report does not imply the guest would pass startup after `_strdate`.
