@@ -168,6 +168,7 @@
   (func $raise_software_exception (param $code i32) (param $flags i32)
     (param $nargs i32) (param $args_ptr i32) (param $nested i32) (param $address i32)
     (local $seh_rec i32) (local $rec i32) (local $i i32) (local $n i32)
+    (call $dc_abort (i32.const 32))
     ;; Name the thrown C++ type before the chain walk decides its fate. Once a
     ;; frame accepts it the payload is gone, and the only trace left is the
     ;; CRT's ExitProcess(0xE06D7363) -- a code that says "a C++ exception"
@@ -211,6 +212,7 @@
   ;; recurse until the wasm stack gives out, so the walk runs bracketed by a
   ;; guard that $g2w_miss checks before it raises.
   (func $raise_exception (param $code i32)
+    (call $dc_abort (i32.const 32))
     ;; A CPU fault is rare and, once a guest __except has swallowed it, leaves
     ;; no other trace: name the code and the faulting block.
     (if (call $raise_storm_note (local.get $code))
@@ -300,6 +302,7 @@
 
   ;; Put the thread back exactly as the CONTEXT at $ctx describes it.
   (func $seh_load_context (param $ctx i32)
+    (call $dc_abort (i32.const 32))
     (call $pending_gap)
     (i32.store offset=28 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 0x9c))))
     (i32.store offset=24 (global.get $reg_base) (call $gl32 (i32.add (local.get $ctx) (i32.const 0xa0))))
@@ -688,6 +691,7 @@
   (func $rtl_unwind_begin (param $target i32) (param $rec_in i32) (param $retval i32) (param $ret i32)
     (local $esp i32) (local $s i32) (local $i i32) (local $rec i32) (local $ctx i32)
     (local $flags i32)
+    (call $dc_abort (i32.const 32))
     (call $pending_gap)
     (if (i32.eqz (global.get $rtl_unwind_thunk))
       (then (global.set $rtl_unwind_thunk (call $com_cont_thunk (i32.const 0xCACA0039)))))

@@ -1314,11 +1314,16 @@
       (then
         (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
         (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $op))
+        (if (global.get $dc_on) (then (call $dc_call (local.get $target) (local.get $op))))
         (call $win32_dispatch (i32.div_u (i32.sub (local.get $target) (global.get $thunk_guest_base)) (i32.const 8)))
-        (if (global.get $steps) (then (global.set $eip (local.get $op))))
+        (if (global.get $steps) (then
+          (global.set $eip (local.get $op))
+          (if (global.get $dc_on) (then
+            (call $dc_return (i32.const 4) (local.get $target) (local.get $op) (i32.sub (local.get $nt_pre) (i32.const 4)))))))
         (return)))
     (i32.store offset=16 (global.get $reg_base) (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
     (call $gs32 (i32.load offset=16 (global.get $reg_base)) (local.get $op))
+    (if (global.get $dc_on) (then (call $dc_call (local.get $target) (local.get $op))))
     (call $pending_push (local.get $target) (local.get $op) (i32.load offset=16 (global.get $reg_base)))
     (call $cs_push (local.get $op))
     (if (global.get $nt_on) (then (call $null_terminal_record (i32.const 6) (local.get $target) (local.get $nt_pre) (i32.load offset=16 (global.get $reg_base)) (local.get $nt_cursor))))

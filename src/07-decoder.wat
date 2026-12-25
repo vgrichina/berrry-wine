@@ -1407,6 +1407,7 @@
   ;; ran on over it would be retired by the landing's own publish.
   (func $fuse_stop (param $p i32) (result i32)
     (if (global.get $instruction_watch) (then (return (i32.const 1))))
+    (if (call $dc_at (local.get $p)) (then (return (i32.const 1))))
     (if (call $lf2_normal_at (local.get $p)) (then (return (i32.const 1))))
     (i32.or (i32.or (call $page_probe (local.get $p))
                     (i32.eq (local.get $p) (global.get $logical_frame_addr)))
@@ -3111,7 +3112,7 @@
     ;; Opt-in synchronous LF2 facts. Poison only these blocks' whole-block
     ;; rewrites. Uop execution remains enabled and invalidates coverage via
     ;; the existing committed-return unsupported seam; no debug guard changes.
-    (if (i32.and (call $lf2_normal_at (local.get $start_eip)) (i32.eqz (local.get $done)))
+    (if (i32.and (i32.or (call $dc_at (local.get $start_eip)) (call $lf2_normal_at (local.get $start_eip))) (i32.eqz (local.get $done)))
       (then
         (call $te (i32.const 0) (local.get $start_eip))
         (global.set $op_index_poison (i32.const 1))))

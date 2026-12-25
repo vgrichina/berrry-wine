@@ -39,6 +39,7 @@
 (include "05b-string-ops.wat")
 (include "05c-seg16-ops.wat")
 (include "05d-lf2-normal.wat")
+(include "05e-disciples-completion.wat")
 (include "06-fpu.wat")
 (include "06b-core-handlers.wat")
 (include "06c-mmx.wat")

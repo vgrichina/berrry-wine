@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_rel",
+      "baseSHA256": "34ccb37d85e56e0318af234082fc3e12249d008c1926c731ed83b3da3619649f",
+      "sha256": "de59dc4cf3987741c1fc496f137c634561eab76f8107aa1868f47939982c2f1a",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_ind",
+      "baseSHA256": "96e1819e516b6f0924cdac6ff2195178a0485596152d721220ae848dd6606d87",
+      "sha256": "c87131355ed008b741f948ffb97c1265eae6aa540daacbf15eb849e857cdc3c4",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "ee169fdc838cad03a5cbc96322da2b471f0b081a116d1dd92434f9aea4badcdc",
+      "sha256": "f45389a66fdad9036ec309bf282c656b2d61517cbb00a76b6a14ff048c4d3702",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_call_ind_ro",
+      "baseSHA256": "83a0a7076680c07f8222dd162d9ca9006f20bc4c4b6c2615a5451fccb2c69dc6",
+      "sha256": "c6e437f4a8bd8b764ef691ed8788f6171285416b27c33a3615dae738f71fd7ce",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "src/09a0-handlers-base.wat",
+      "name": "$handle_ExitProcess",
+      "baseSHA256": "2a8f3c11345bd53873e8da06e19f56f0b98b1543cb06bed07d3c20b15db6752a",
+      "sha256": "30d491aef4647328f88dee049c84aabdb5cd8cb19399c3eb3814066522afd2b8",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "src/09a0b-handlers-base-late.wat",
+      "name": "$exit_thread_after_dll_unload",
+      "baseSHA256": "825171f83421817619a1d65851452d008b09a4acc5371c638f2cc510458e9bc8",
+      "sha256": "6b4b94bdce6e298a8f1b1895c11520fe55637741a4fe81853ab698f4fb21d694",
+      "reason": "Disciples fixed nine-site observer: opt-in instance-global/direct-resident read-only facts after committed CALL/RET and explicit lifetime abort; no callback, allocation, yield, register/flag or default tier change. Authored x86 tests in P1-P2-disciples-normal-observer-light-20261225 must qualify actual handler140, generic/relative transfers, signed API results, error reporter overwrite and normal return. Scope is this bounded renderer, not general callback ownership."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "6ce1cd23200c1a3d01de336da547d69e46b22eb3dc1a101e951d1a7b6a9b6c23",
+      "sha256": "0f0d9c94ef52ee8d74d965075fccc60a2948a7c457c82511c02c252007fa3184",
+      "reason": "Fixed explicit readDisciplesCompletionSnapshot request copies only the owning instance globals in one synchronous command before send; no guest execution or async scalar polls between reads, no ordinary commands or callback/Worker retirement lifetimes changed."
+    },
+    {
+      "file": "src/11-seh.wat",
+      "name": "$seh_load_context",
+      "baseSHA256": "eccfb9d297bce01b0380990a10c0a640f8a684ea541ca5b2c48280004d1c0637",
+      "sha256": "8ae7a1cad5047e032aac9fad41d7358617da0d057a13f41c7ebe3b07d9bfb77f",
+      "reason": "Abort opted-in Disciples renderer epoch before nonlocal SEH context replacement or unwind; preserves raw prior HRESULT/identity and existing CONTEXT/unwind/callback lifetime. No guest register changes from observer."
+    }
+  ]
+}

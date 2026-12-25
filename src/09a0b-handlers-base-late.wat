@@ -31,6 +31,7 @@
   (func $handle_ExitThread (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $exit_thread_after_dll_unload (local.get $arg0)))
   (func $exit_thread_after_dll_unload (export "exit_thread_after_dll_unload") (param $code i32)
+    (call $dc_abort (i32.const 8))
     (call $enum_rsrc_thread_cleanup)
     (call $apc_drop_shared_current)
     (call $beep_retire_thread (global.get $current_thread_id))
