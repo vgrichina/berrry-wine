@@ -1,5 +1,15 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 documented16-bit desktop run](lf2-floor-fill-mode-20261225.md)
+published real RGB565 launch support and LF2's original readme-required16-bit
+configuration in `8e93aba52`. Fresh stock Stage1 combat now shows a continuous
+green forest floor with actual16-bit surfaces, original audio/input and natural
+Escape exit0. Complete new closure remains **FAIL**: the caller mishandled a
+post-Quit screenshot's nested retired state, locally rejecting census/finish.
+The failed scope is fully cleaned up; its frozen caller is preserved and a
+separate offline candidate covers that exact sequence. No second guest or new
+actual `client.finish()` acceptance is claimed.
+
 The [2026-12-25 owning-Worker trace](lf2-owning-worker-blit-trace-20261225.md)
 qualified the complete real Worker observation fixture and captured 512 paired
 blits/eight pixel sets in fresh stock forest combat. Sampled grass/keyed copies
