@@ -1,5 +1,17 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-25: entry readiness caller failed its first original startup query
+
+The [ordinary entry-readiness report](mdk2-load-ready-checkpoint-20261225.md)
+records 58 route-wrapper and 18 serialized Worker entry controls before the
+sole original. Its first readiness query then failed `entry Lua/level owner`,
+before any key or finite title transaction. The raw failed Lua/level values
+were not persisted and remain UNKNOWN. Eight later file-only controls expose
+an omitted initialized-Lua/nil-or-absent-Level startup case, without identifying
+the actual failed shape. No checkpoint, restore, gameplay/audio/input acceptance,
+normal Quit or client.finish occurred. All 84 recorded PIDs are absent; frozen
+callers and foreign edits are unchanged. The endpoint stays closed; no retry ran.
+
 ### 2026-12-25: checkpoint caller qualified; sole original failed during entry
 
 The [checkpoint transition report](mdk2-checkpoint-transition-20261225.md)
