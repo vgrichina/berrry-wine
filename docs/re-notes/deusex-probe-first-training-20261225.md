@@ -62,8 +62,10 @@ At `21:55:00.210Z`, the actual browser console reports
 EIP/previous EIP `0x10bed770`. The raw console events are retained in
 `original-startup-failure.json`; they establish this startup dependency,
 not an implementation contract or a requested fix. The maintained launch
-readiness wait subsequently timed out without retry. No Training image or
-audio/input outcome was earned.
+readiness wait subsequently timed out without retry. Its already in-flight
+read-only page polling continued until that timeout; this is not a claim of
+zero endpoint traffic after the guest trap. No new operator command was sent
+after identifying the failure. No Training image or audio/input outcome was earned.
 
 ## Preparation, closure and limits
 
