@@ -1,5 +1,13 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-25 light completion analysis](lf2-completion-light-20261225.md)
+connects actor advance, candidate interaction production/consumption and queued
+sound work to the normal return edge `424083 → 424dfc`. It specifies a bounded
+invocation/stack/branch contract and executable offline checks. The maintained
+single-address marker cannot enforce that provenance; runtime guard coverage
+and observer overhead remain unqualified. No measured guest ran, and busy
+speed/perf acceptance remains open.
+
 The [2026-12-25 round-clock qualification](lf2-round-clock-semantics-20261225.md)
 stops before a measured guest: the original formatter proves displayed game-time
 arithmetic, while loading-path provenance, opaque actor work and completion
