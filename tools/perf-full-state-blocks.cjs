@@ -68,13 +68,13 @@ function createNode(memory,options={}){
   // Private mutable comparison state never aliases the immutable coverage
   // banks. Its initial zeros are real allocated bytes, not a dirty hint.
   const shadow=selected.mode==='node-whole-shadow'?Buffer.alloc(length):null;
-  let current=root(sha,digests,length),primed=false,buffer=null,views=null,revision=0,flatRevision=-1,flatDigest=null;
-  let scans=0,flatHashes=0,wholeComparisons=0,wholeMatches=0,bankComparisons=0,bankCopies=0;
+  let current=root(sha,digests,length),primed=false,buffer=null,views=null,wholeView=null,revision=0,flatRevision=-1,flatDigest=null;
+  let scans=0,flatHashes=0,wholeComparisons=0,wholeMatches=0,groupComparisons=0,bankComparisons=0,bankCopies=0;
   const size=()=>{check(!binding||binding.active,'memory reader retired');
     if(pool&&memory.buffer.byteLength!==length){binding.active=false;pool.close().catch(()=>{});}
     check(memory.buffer.byteLength===length,'memory size changed');};
   function scan(){size();scans++;const live=memory.buffer;
-    if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
+    if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));wholeView=shadow?Buffer.from(live):null;buffer=live;}
     // Equality is authoritative only after Buffer.equals examined the complete
     // equal-length memory. A mismatch falls through to the exact bank path.
     if(shadow){wholeComparisons++;if(shadow.equals(Buffer.from(live))){wholeMatches++;return;}}
@@ -82,7 +82,14 @@ function createNode(memory,options={}){
       for(const i of dirty){banks[i]=Buffer.from(views[i]);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);pool.refresh(i,banks[i]);bankCopies++;}
       if(dirty.length){revision++;current=root(sha,digests,length);}return;}
     if(!ex){let changed=false;
-      for(let i=0;i<banks.length;i++){const b=views[i];if(!b.equals(banks[i])){
+      for(let i=0;i<banks.length;i++){const b=views[i];
+        // A whole-memory mismatch need not cross JS/native once per clean
+        // bank. Compare complete groups against the existing exact shadow;
+        // only an unequal group needs the individual immutable-bank checks.
+        // The last group includes its entire suffix, even when shorter than 16.
+        if(shadow&&i%16===0){const end=Math.min(i+16,banks.length);groupComparisons++;
+          if(wholeView.compare(shadow,i*BLOCK,end*BLOCK,i*BLOCK,end*BLOCK)===0){i=end-1;continue;}}
+        if(!b.equals(banks[i])){
         banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);
         // Copy from the SAME immutable bytes that were just hashed. Never
         // refresh from a second potentially different live-memory read.
@@ -112,7 +119,7 @@ function createNode(memory,options={}){
     coverageScan(){scan();primed=true;return banks.slice();},
     coverageAfter(){size();check(!primed,'observed call did not consume full scan');return banks.slice();},
     statistics:()=>({scans,scannedBytes:scans*length,flatHashes,flatHashedBytes:flatHashes*length,
-      wholeComparisons,wholeMatches,bankComparisons,bankCopies,shadowBytes:shadow?length:0}),
+      wholeComparisons,wholeMatches,groupComparisons,bankComparisons,bankCopies,shadowBytes:shadow?length:0}),
     crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
   readers.set(reader,binding?.metadata||Object.freeze({schemaVersion:1,requested:options.backend??'auto',mode:selected.mode,memoryBytes:length,bankBytes:BLOCK}));
   if(binding)binding.count++;
