@@ -50,7 +50,9 @@ function createPinnedReader({root, repository = root, commit, files, media, modu
     }
     assert.equal(bytes.length, row.bytes, 'pinned length: ' + p);
     assert.equal(hash(bytes), row.sha256, 'pinned SHA: ' + p);
-    return Buffer.from(bytes);
+    // Git bytes remain cached across calls and need caller isolation. Disk and
+    // module reads already own a fresh buffer, which can pass to the caller.
+    return row.kind === 'git' ? Buffer.from(bytes) : bytes;
   }
   return read;
 }
