@@ -816,6 +816,18 @@
         (else (local.get $arg0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; _isnan(double) — cdecl, integer result in EAX. The dispatcher supplies
+  ;; the little-endian binary64 low/high words, not a pointer or x87 value.
+  ;; Classify the raw bits so signaling NaNs and their payloads are not
+  ;; quieted, and neither the guest x87 stack nor its status is modified.
+  (func $handle__isnan (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32)
+        (i32.eq (i32.and (local.get $arg1) (i32.const 0x7ff00000)) (i32.const 0x7ff00000))
+        (then (i32.ne (i32.or (local.get $arg0) (i32.and (local.get $arg1) (i32.const 0x000fffff))) (i32.const 0)))
+        (else (i32.const 0))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
   (func $handle_atof (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $fpu_push (call $crt_strtod_simple (local.get $arg0) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))

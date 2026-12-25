@@ -43222,5 +43222,12 @@
     "nargs": 1,
     "convention": "cdecl",
     "hash": 2188789112
+  },
+  {
+    "id": 5097,
+    "name": "_isnan",
+    "nargs": 2,
+    "convention": "cdecl",
+    "hash": 589347075
   }
 ]
