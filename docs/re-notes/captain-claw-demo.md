@@ -1,5 +1,20 @@
 # Captain Claw Demo
 
+## Completed play-update boundary and limiter (2026-12-25)
+
+[Original-byte completion qualification](claw-update-light-20261225.md) separates
+`4696f1` (actor/pair update complete, before drawing), the existing `46976b`
+normal update/draw epilogue marker (before RET), and actual CPlay return at
+`427fe0(EAX=1)`. The retained historical busy interval's endpoints and 120
+interior owning-Worker rows revalidate with limiter 0/0/0; no enable-origin
+chase or 33-ms cap inference is needed for repeating that declared configuration.
+Variable 18-ms substeps require actual completed actor-delta weights; neither
+GAME nor actor-pass counts are simulation FPS. Existing-marker normal-play
+measurement and a 16-site diagnostic pairing protocol are specified; strict
+normal-speed identity/return/weight streaming remains a named facility gap.
+Forty byte anchors/79 offline controls and 9 retained-row negative controls
+pass. No game ran, new rate was computed or earlier failed/cost scope reopened.
+
 ## Fresh post-origin-fix strict verification (2026-12-23)
 
 [Fresh fixed-work progress](claw-after-origin-fix-20261223.md) passes complete
