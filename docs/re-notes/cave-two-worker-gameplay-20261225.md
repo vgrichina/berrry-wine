@@ -122,5 +122,10 @@ Only this report and the existing Cave PRIORITIES row are published. Recovery
 uses Git, retained run-owned caller scripts/patches and the exact module/seed
 references above. No worker, deployment, benchmark box, Wine reference run or
 external audio was used. Box ID/state/expiry/stop receipt are all null.
+The first publication helper committed and pushed successfully, then failed its
+summary assertion because its unchanged-inventory check included the deliberately
+edited `TODOS.md`. That failed helper scope is preserved. A fresh bounded final
+publication excludes only the two owned documentation paths from that comparison;
+all runtime source identities and the browser's original pin checks stay strict.
 Publication and final joins precede RUN/result.json, written last, then RELEASE
 and STOP.
