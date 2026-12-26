@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "0f0d9c94ef52ee8d74d965075fccc60a2948a7c457c82511c02c252007fa3184",
+      "sha256": "6099378c7e008534384509e5d064fac028544c9abd17807047dd4213563d81a6",
+      "reason": "Fixed opt-in owning main XFlag log_eip scalar observation; no guest execution or memory writes. Existing export reservation fence retained. At most 16 records or 60000ms; queued expiry defers diagnostic disarm across callback frames, reservations and root sends. Bypass retirement invalidates without export access, same-instance retirement remains terminal. Default inactive hook delegates unchanged; no invocation ownership assertion."
+    }
+  ]
+}
