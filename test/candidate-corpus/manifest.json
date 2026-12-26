@@ -5987,6 +5987,19 @@
           "sha1": "f270f46625d8a7046b40378b19537aa992b05551"
         }
       ]
+    },
+    {
+      "id": "simcity-classic-win3x",
+      "name": "SimCity (original Windows 3.x / SimCity Classic)",
+      "kind": "game",
+      "version": "Original Windows 3.x edition; exact release and executable pending original media",
+      "executables": [],
+      "sourcePage": "https://x.com/arikalabs/status/2136599742025175169",
+      "license": "Proprietary original game; local compatibility testing only, no redistribution prepared.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Owner request Telegram1052 (2026-12-26). Supply an authorized original Windows 3.x installation under test/binaries/candidates/simcity-classic-win3x/. Record exact release, executable header, source and complete asset hashes before preparing a launch route. See docs/re-notes/simcity-classic-win3x.md.",
+      "notes": "Requested catalog entry; original media not present or pinned. No app/CLI registration, executable acquisition, runtime, gameplay or allocator-compatibility result. Distinct from existing SimCity 2000 demos and the DOS or later Win32 editions."
     }
   ]
 }

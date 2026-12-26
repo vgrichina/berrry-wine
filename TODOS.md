@@ -53,7 +53,7 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
       the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
-1995-2002 demos. No retail games.
+1995-2002 demos. No retail games. Owner1052 exception: [SimCity Classic for Windows 3.x](docs/re-notes/simcity-classic-win3x.md) catalog intake, original media pending; P1 keeps priority.
 
 **Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
 

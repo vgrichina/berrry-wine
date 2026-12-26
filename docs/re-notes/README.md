@@ -179,6 +179,7 @@ identity, original media, local registration and limited input/audio evidence:
 | Pharaoh (demo) | [pharaoh-demo.md](pharaoh-demo.md) |
 | Homeworld (demo) | [homeworld-demo.md](homeworld-demo.md) |
 | Giants: Citizen Kabuto (demo) | [giants-demo.md](giants-demo.md) |
+| SimCity Classic (original Windows 3.x): media pending | [simcity-classic-win3x.md](simcity-classic-win3x.md) |
 | SimCity 2000 Win95 Demo | [simcity-2000-demo.md](simcity-2000-demo.md) |
 | SkiFree (Entertainment Pack) | [skifree.md](skifree.md) |
 | Snood 2.2W | [snood.md](snood.md) |
