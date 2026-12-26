@@ -10629,6 +10629,8 @@
       (then (call $win16_CheckDlgButton) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 98))
       (then (call $win16_IsDlgButtonChecked) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 99))
+      (then (call $win16_DlgDirSelect) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 100))
       (then (call $win16_DlgDirList) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 195))

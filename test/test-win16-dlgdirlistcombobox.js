@@ -30,6 +30,7 @@ function image(ordinal = 195) {
   create(0x310, 0x50000303, 0x20, 100, 0x22);
   create(0x300, 0x50000000, 0x20, 201, 0x24);
   create(0x330, 0x50000003, 0x20, 202, 0x26);
+  create(0x330, 0x5000000b, 0x20, 203, 0x28);
   emit(0xc7,6); word(0xf2); word(0x600d); emit(0xeb,0xfe);
   while (c.length < 0x400) emit(0x90);
   const snapshot = off => {
@@ -39,7 +40,7 @@ function image(ordinal = 195) {
       emit(0x8c,op,0xa3); word(off+d);
     }
   };
-  for (const [entry,n] of [[0x400,ordinal],[0x500,100]]) {
+  for (const [entry,n] of [[0x400,ordinal],[0x500,100],[0x600,99]]) {
     while(c.length<entry)emit(0x90);
     assert.equal(c.length,entry);
     emit(0x1e,0x07,0x31,0xc0,0xf9);
@@ -48,8 +49,8 @@ function image(ordinal = 195) {
       emit(0x66,0xb8+r); word(v); word(v>>>16);
     }
     snapshot(0x100); emit(0x66,0xb8); word(0xcafe); word(0xa55a);
-    // HWND, selector then offset, combo ID, label ID, attributes.
-    for (const o of [0x80,0x84,0x82,0x86,0x88,0x8a]) mempush(o);
+    // HWND, selector then offset, control ID; list APIs add label/attributes.
+    for (const o of n===99 ? [0x80,0x84,0x82,0x86] : [0x80,0x84,0x82,0x86,0x88,0x8a]) mempush(o);
     api(n); snapshot(0x140);
     emit(0xc7,6); word(0xf0); word(0x600d); emit(0xeb,0xfe);
   }
@@ -146,12 +147,57 @@ async function main(wasm = fs.readFileSync(process.env.WINE_TEST_WASM || 'build/
   const legacyRows=Array.from({length:msg(list,0x18b)},(_,i)=>{msg(list,0x189,i,out);return read(out);});
   // The legacy adapter uses Win16 GetDriveType, not CB_DIR's logical mask.
   assert.deepEqual(legacyRows,['[-a-]','[-c-]','[-z-]']);
+  // USER.99, SDK 4-103: actual native selection, far caller output, Pascal
+  // cleanup and all unaffected registers/selectors/flags. No selection must
+  // preserve a typed filename, which the SimCity Save dialog relies on.
+  let selects=0;
+  function select(index,expected,result,{stack=false,id=202,offset=0x600,selector}={}) {
+    const base=stack?e.win16_far_to_guest(ss,0):data;
+    for(let i=-8;i<280;i++)e.guest_write8(base+offset+i,0xa5);
+    write(base+offset,'typed.cty');const before=get(base,offset-8,288);
+    put(0x80,get(data,0x20,2).readUInt16LE());put(0x82,offset);
+    put(0x84,selector===undefined?(stack?ss:ds):selector);put(0x86,id);put(0xf0,0);
+    const args=get(data,0x7e,16),guardAt=sp-64,guard=Buffer.alloc(32,0x69);
+    for(let i=0;i<guard.length;i++)e.guest_write8(guardAt+i,guard[i]);
+    msg(list,0x186,index);resume(0x600);until(0xf0);
+    const pre=get(data,0x100,42),post=get(data,0x140,42);
+    assert.equal(post.readUInt32LE(),result,'selection result');
+    for(const r of [1,2,3,4,5,6,7])assert.equal(post.readUInt32LE(r*4),pre.readUInt32LE(r*4),'select register '+r);
+    assert.deepEqual(post.subarray(34),pre.subarray(34),'select selectors');
+    assert.equal(post.readUInt16LE(32)&0xcd5,pre.readUInt16LE(32)&0xcd5,'select flags');
+    assert.deepEqual(get(data,0x7e,16),args,'select args');
+    assert.deepEqual(get(guardAt,0,32),guard,'select stack guard');
+    const after=Buffer.from(before);if(expected!==null){after.write(expected,8,'latin1');after[8+expected.length]=0;}
+    assert.deepEqual(get(base,offset-8,288),after,'selected string and guards');selects++;
+  }
+  msg(list,0x184);
+  for(const s of ['RIVER.CTY','[town]','[..]','[-c-]',''])msg(list,0x180,0,text(s));
+  const at=s=>Array.from({length:msg(list,0x18b)},(_,i)=>{msg(list,0x189,i,out);return read(out);}).indexOf(s);
+  select(-1,null,0);
+  select(at('RIVER.CTY'),'RIVER.CTY',0);
+  select(at('[town]'),'town\\',1,{stack:true});
+  select(at('[..]'),'..\\',1);
+  select(at('[-c-]'),'c:',1);
+  select(at(''),'',0);
+  select(at('RIVER.CTY'),null,0,{id:999});
+  select(at('RIVER.CTY'),null,0,{id:100}); // a combo is not a listbox
+  select(at('RIVER.CTY'),null,0,{selector:0});
+  select(at('RIVER.CTY'),null,0,{selector:0xfff7});
+  select(at('RIVER.CTY'),null,0,{selector:cs}); // code segment is not output
+  // Exact end-of-selector result fits; a one-byte-short span is untouched.
+  const limit=e.win16_seg_limit(ds>>>3);
+  select(at('[-c-]'),'c:',1,{offset:limit-3});
+  select(at('[-c-]'),null,0,{offset:limit-2});
+  const listProc=e.wnd_get_proc_export(list);e.wnd_table_set(list,0x000f0123);
+  assert.throws(()=>select(0,null,0),WebAssembly.RuntimeError,'selected guest subclass requires a continuation');
+  e.wnd_table_set(list,listProc);
+  assert.throws(()=>select(0,null,0,{id:203}),WebAssembly.RuntimeError,'multiple selection is unsupported');
   assert.throws(()=>call('*.txt',0x2000),WebAssembly.RuntimeError,'posted mode stays fail-fast');
   // Unsupported guest procedures must trap, never receive fake posted calls.
   const proc=e.wnd_get_proc_export(combo);e.wnd_table_set(combo,0x000f0123);
   assert.throws(()=>call('*.txt'),WebAssembly.RuntimeError,'guest subclass is unsupported');
   e.wnd_table_set(combo,proc);
-  console.log(`PASS ${calls} imported directory calls (29 USER.195, one legacy USER.100): files/filter/drives/attributes, path/CWD/static label, reset/selection, invalid cases, registers/selectors/flags/stack guards`);
+  console.log(`PASS ${calls} imported directory calls plus ${selects} USER.99 selections: files/directories/drives/no selection, far output bounds, registers/selectors/flags/stack guards`);
 }
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
 module.exports={image,main};

@@ -1293,6 +1293,69 @@
     (call $heap_free (local.get $str_g))
     (call $heap_free (local.get $fd_g)))
 
+  ;; USER.99 DlgDirSelect(HWND, LPSTR, int) -> BOOL, far Pascal.
+  ;; Windows 3.0 SDK 4-103: no selection leaves the output unchanged; files
+  ;; return false, directories/drives true. Remove directory brackets and add
+  ;; a trailing backslash; "[-c-]" becomes "c:". Native listboxes only:
+  ;; guest subclasses require a continuation, never a fake synchronous call.
+  (func $win16_DlgDirSelect
+    (local $dlg i32) (local $far i32) (local $list i32) (local $id i32)
+    (local $index i32) (local $len i32) (local $buf i32) (local $bw i32)
+    (local $start i32) (local $n i32) (local $out i32) (local $result i32)
+    (local.set $dlg (call $win16_h32 (call $win16_arg16 (i32.const 3))))
+    (local.set $far (call $win16_arg32 (i32.const 1)))
+    (local.set $id (call $win16_arg16 (i32.const 0)))
+    (block $done
+      (local.set $list (call $ctrl_find_by_id (local.get $dlg) (local.get $id)))
+      (br_if $done (i32.eqz (local.get $list)))
+      (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $list)) (i32.const 4)))
+      (if (i32.ne (call $wnd_table_get (local.get $list)) (global.get $WNDPROC_CTRL_NATIVE))
+        (then (call $crash_unimplemented (i32.const 0))))
+      (if (i32.and (call $wnd_get_style (local.get $list)) (i32.const 0x0808))
+        (then (call $crash_unimplemented (i32.const 0)))) ;; multi/extended selection
+      (local.set $index (call $wnd_send_message (local.get $list)
+        (i32.const 0x0188) (i32.const 0) (i32.const 0))) ;; LB_GETCURSEL
+      (br_if $done (i32.lt_s (local.get $index) (i32.const 0)))
+      (local.set $len (call $wnd_send_message (local.get $list)
+        (i32.const 0x018A) (local.get $index) (i32.const 0))) ;; LB_GETTEXTLEN
+      (br_if $done (i32.gt_u (local.get $len) (i32.const 65534)))
+      (local.set $buf (call $heap_alloc (i32.add (local.get $len) (i32.const 2))))
+      (br_if $done (i32.eqz (local.get $buf)))
+      (local.set $bw (call $g2w (local.get $buf)))
+      (br_if $done (i32.ne (call $wnd_send_message (local.get $list)
+        (i32.const 0x0189) (local.get $index) (local.get $buf)) (local.get $len))) ;; LB_GETTEXT
+      (local.set $n (local.get $len))
+      (if (i32.ge_u (local.get $len) (i32.const 2))
+        (then
+          (if (i32.and
+                (i32.eq (i32.load8_u (local.get $bw)) (i32.const 91))
+                (i32.eq (i32.load8_u (i32.add (local.get $bw)
+                  (i32.sub (local.get $len) (i32.const 1)))) (i32.const 93)))
+            (then
+              (local.set $result (i32.const 1))
+              (local.set $start (i32.const 1))
+              (local.set $n (i32.sub (local.get $len) (i32.const 1)))
+              (i32.store8 (i32.add (local.get $bw) (local.get $n)) (i32.const 92))
+              (if (i32.eq (local.get $len) (i32.const 5))
+                (then
+                  (if (i32.and
+                        (i32.eq (i32.load8_u offset=1 (local.get $bw)) (i32.const 45))
+                        (i32.eq (i32.load8_u offset=3 (local.get $bw)) (i32.const 45)))
+                    (then
+                      (local.set $start (i32.const 2))
+                      (local.set $n (i32.const 2))
+                      (i32.store8 offset=3 (local.get $bw) (i32.const 58))))))))))
+      ;; Validate the complete result before writing a byte to the caller.
+      (local.set $out (call $win16_reg_span (local.get $far)
+        (i32.add (local.get $n) (i32.const 1)) (i32.const 1)))
+      (if (i32.eqz (local.get $out))
+        (then (local.set $result (i32.const 0)) (br $done)))
+      (call $memcpy (call $g2w (local.get $out))
+        (i32.add (local.get $bw) (local.get $start)) (local.get $n))
+      (call $gs8 (i32.add (local.get $out) (local.get $n)) (i32.const 0)))
+    (if (local.get $buf) (then (call $heap_free (local.get $buf))))
+    (call $win16_local_identity (i32.const 8) (local.get $result)))
+
   ;; USER.100 DlgDirList(hDlg, lpPathSpec, nIDListBox, nIDStaticPath,
   ;;                     uFileType) -> int.
   ;;
