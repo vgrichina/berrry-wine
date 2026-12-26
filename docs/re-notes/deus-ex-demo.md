@@ -2369,3 +2369,50 @@ sample attribution, separate thread/x87 census and actual V8+SM native code are 
 [the dated profile](deus-busy-browser-8104-20261218.md). SwiftShader/shared-box
 diagnostics do not reproduce the missing laptop input/pace or establish M1 FPS.
 No >=1% concrete lever or strict fixed-work WARP was earned; perf remains UNREADY.
+
+## 2026-12-25 Training load pairs and ARM64 dispatch
+
+Run `scratch/runs/20261225-deus-pairs` on 16aaeb291 with isolated
+histogram instrumentation. Live Node 24.21 TurboFan function 1659
+(`$uop_fast`) dispatches at +0x5c to LDX32 at +0x4834, returns to +0x28
+from +0x48b0. Neon High reviewed the actual listing in actual.txt.
+The hot Wasm body matched the prior Chrome 159 profile. Chrome native
+offsets are unknown. In the CLI turn, consecutive LDX32 pairs accounted
+for 5.58% of dispatches. HeadlessChrome 158 Threads saw 5.39%. A second
+browser turn had 5.30% overlapping pairs, 3.32% disjoint, and just 0.83%
+with independent matching address operands and a shared translation
+window. Both accesses must retain precise misses. No fusion selected or
+timing claim. See REPORT.md, neon.md and mask.txt in that run.
+
+### Common range checks, run 20261225-deus-guards
+
+Offline Dec 15 Training walk program dump, batches 1472–1496. Weighting
+adjacent sites by the lesser PC count, 27.7% of LDX32 pairs and 42.6% of
+STX32 pairs had stable matching base/index/scale and the same window.
+Mixed pairs use separate window kinds. Weighting contiguous groups by
+minimum PC hits gives 2,928,889 potentially redundant checks per 146,914,134
+micro-op visits. This estimate ignores side entries and misses. It does
+not predict CPU savings. Require span >= width before subtracting width
+from span (poison span is four). On a failed combined check execute the
+original checks and operations in order before any fused-path effect.
+
+### Store pairs, run 20261225-deus-stores
+
+Opt-in micro-op prototype on 16aaeb291, mask 0x159. Consecutive STX32
+stores with matching address components and writable window share one
+range check and translation. The second record remains independently
+executable. V8 and Ion ARM64 emit both ordered stores. Keep disabled.
+The Training turn replay passes with warm caches but resetting the cache
+breaks the recorded state hash even on the original build. Matched resets
+differ only at 409 compiler markers in the compared state. CPU differences
+change sign across rounds. Resolve replay validation before judging speed.
+
+### Base-only micro-ops, run 20261225-deus-addr
+
+The Dec 15 walk dump puts 42,159,534 of 43,300,464 indexed 32-bit load
+and store visits in the pool-index, zero-scale bucket. The opt-in compiler
+experiment tests the tagged zero itself. Generic aliases and specialized
+handlers use identical records so strict full replay works without flushing.
+The Training turn passed all 12 replays. Median CPU rose 0.52% versus
+generic aliases, with mixed signs across rounds. Keep disabled. Neon
+reviewed both ARM64 outputs. This is independent of the store-pair patch.
