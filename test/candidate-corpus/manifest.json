@@ -5990,16 +5990,367 @@
     },
     {
       "id": "simcity-classic-win3x",
-      "name": "SimCity (original Windows 3.x / SimCity Classic)",
+      "name": "SimCity for Windows 3.0 (SCW v1.0)",
       "kind": "game",
-      "version": "Original Windows 3.x edition; exact release and executable pending original media",
-      "executables": [],
-      "sourcePage": "https://x.com/arikalabs/status/2136599742025175169",
+      "version": "SCW v1.0, original Windows 3.0/3.x NE edition",
+      "executables": [
+        "installed/SCW.EXE"
+      ],
+      "sourcePage": "https://archive.org/details/scwin30",
       "license": "Proprietary original game; local compatibility testing only, no redistribution prepared.",
       "localOnly": true,
-      "packages": [],
-      "manual": "Owner request Telegram1052 (2026-12-26). Supply an authorized original Windows 3.x installation under test/binaries/candidates/simcity-classic-win3x/. Record exact release, executable header, source and complete asset hashes before preparing a launch route. See docs/re-notes/simcity-classic-win3x.md.",
-      "notes": "Requested catalog entry; original media not present or pinned. No app/CLI registration, executable acquisition, runtime, gameplay or allocator-compatibility result. Distinct from existing SimCity 2000 demos and the DOS or later Win32 editions."
+      "packages": [
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FASIADAT.MRL",
+          "destination": "installed/ASIADAT.MRL",
+          "size": 31648,
+          "sha1": "9566efc285b86ace520d047ff4688849be894d34",
+          "sha256": "cf138fcde13b3fa0be6d9d69510905ebced09026788dc4d27033c0f1c7060d4a"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FCEGADAT.MRL",
+          "destination": "installed/CEGADAT.MRL",
+          "size": 31648,
+          "sha1": "56476bfa09ed8ecd2248cf0a76fe01d43cc7aac1",
+          "sha256": "90c8457671d56487be5b507349b9114cafe46567f402ef2dc735bb150c9f95c9"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FCITY%2FSIMWHERE.CTY",
+          "destination": "installed/CITY/SIMWHERE.CTY",
+          "size": 27248,
+          "sha1": "9db36bf29ef2464c0636669f0b1f4bc2436f4fb2",
+          "sha256": "f55cf667975dac5617c9ee111e7bca491aaa255b051cbc60350d4b891639a23d"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FFEURDAT.MRL",
+          "destination": "installed/FEURDAT.MRL",
+          "size": 31648,
+          "sha1": "a063e5e4f6dccb043390046b98f94731eca59908",
+          "sha256": "c2dd4f5c0208cc5c17e17d42f826bb434176b795baf9216a59c6fe8c8600cac7"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FFUSADAT.MRL",
+          "destination": "installed/FUSADAT.MRL",
+          "size": 31648,
+          "sha1": "7ffa3854c11ec7d6e04312546de47c1a73bb1684",
+          "sha256": "c2ad27427a7bc8ec29ad5b21290db0493d4c7da0d8574ffbdb728f65273c297f"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FGFXCOLOR%2FCEGADAT.PGW",
+          "destination": "installed/GFXCOLOR/CEGADAT.PGW",
+          "size": 69312,
+          "sha1": "809fca8966597288fb75f832bd02a998338433eb",
+          "sha256": "19c6cf70d6e201d49f9a1260647d17fdcd504deb78ad02c97dfbdd32ac5a0e20"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FMEDIDAT.MRL",
+          "destination": "installed/MEDIDAT.MRL",
+          "size": 31648,
+          "sha1": "be7afad65f7fc9755a43aab8ce7807047658ed61",
+          "sha256": "1173bc25c0d790085dcea4a7bc56c69edf537bc29db2e684300e0c21f2954ad8"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FMOONDAT.MRL",
+          "destination": "installed/MOONDAT.MRL",
+          "size": 31648,
+          "sha1": "c4df4dbdd7329df548b7bc073cce3576d021d053",
+          "sha256": "266a16bbe32949f0fdd46a59584ce2076ad19fd302423cd2555b7b4987133d28"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FREADME.TXT",
+          "destination": "installed/README.TXT",
+          "size": 468,
+          "sha1": "f33724175f715110e86257914d52416305d1d249",
+          "sha256": "a0db9a6a97baef487b72f216fcc0297da859d7b2d94c9ef309869243e875fea4"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FBERN.PSN",
+          "destination": "installed/SCENARIO/BERN.PSN",
+          "size": 8946,
+          "sha1": "4340ef49f8e26c118ddde6e188ec7fa5d5f3350c",
+          "sha256": "ce1e88a55d1bfa77f5b7ca49c1cb48fa4ab3b704352bd6bafc8afa0bfeab66f0"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FBOSTON.PSN",
+          "destination": "installed/SCENARIO/BOSTON.PSN",
+          "size": 11030,
+          "sha1": "232d56b4e42e8fd53d12f868ea7fa152b3c6cbe0",
+          "sha256": "166d3cef722aaba88b5dafefce16a58bea5e5c6302acee66242a07ab729a63b2"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FDETROIT.PSN",
+          "destination": "installed/SCENARIO/DETROIT.PSN",
+          "size": 10086,
+          "sha1": "29d08ebdc4126e884996baffb8ab31c8bed0e9df",
+          "sha256": "5140551c2a1a685ab435f96aa2b1d09de2cfc6186668c7c8774b0b11af4a9f9e"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FDULLSVIL.PSN",
+          "destination": "installed/SCENARIO/DULLSVIL.PSN",
+          "size": 6281,
+          "sha1": "18479b6ab894791fb33dab09c591a1a724bf92e7",
+          "sha256": "b4bc1316cdad54e4806b54105451a80c848d77cfc89597188559e8e65330c878"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FHAMBURG.PSN",
+          "destination": "installed/SCENARIO/HAMBURG.PSN",
+          "size": 10639,
+          "sha1": "b3865eab9782a5a36c54b88547f3b21a7f59e45a",
+          "sha256": "31ea887f2a187de35168ca10a8118a6ba8d082c5b102a2b2d90ff7f2cd67abab"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FRIO.PSN",
+          "destination": "installed/SCENARIO/RIO.PSN",
+          "size": 10379,
+          "sha1": "7df043cd2ce0b1f0259112eee408cf8d59cd867e",
+          "sha256": "130e1882a44268dcacf07514784b3db26d0024c80ac6c77bf6717b049b972c48"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FSANFRAN.PSN",
+          "destination": "installed/SCENARIO/SANFRAN.PSN",
+          "size": 9328,
+          "sha1": "853e4cc9bbead12a49e4f5789df30a9a1f876605",
+          "sha256": "8c63d33b43c628f183f0bd825168f01e8fc7384a41348139b833bb442df4e297"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCENARIO%2FTOKYO.PSN",
+          "destination": "installed/SCENARIO/TOKYO.PSN",
+          "size": 9846,
+          "sha1": "4fe367e30b510ba2fa9ec1a543ab6f610b1207fc",
+          "sha256": "e9c768a0b6cbd3ed78ef09f5026628ea441919ade895369518d27216a0355444"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCW.EXE",
+          "destination": "installed/SCW.EXE",
+          "size": 222784,
+          "sha1": "7bbedeb9e71b34ef2aa892f321d3775f882af33d",
+          "sha256": "02eef7a455028ba15909da11679985a022e6ed6cca57cb97586ce47bff4d47a0"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCW.HLP",
+          "destination": "installed/SCW.HLP",
+          "size": 58422,
+          "sha1": "436f77580870c0aa19c6578e208b09750c8c9cd0",
+          "sha256": "938d50b8e2f1d6c9f95d86e97e1f22492d152b46971fcce4f8b4fc3a9e8f25c9"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCW.INI",
+          "destination": "installed/SCW.INI",
+          "size": 781,
+          "sha1": "6c2d95ad3aa7de689a1d9854399617ad1f39dd12",
+          "sha256": "3f196e1084a1768402f8b493de438406775097ccc83a610f0125d4ad3a2d6f80"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSCWGUI.MRL",
+          "destination": "installed/SCWGUI.MRL",
+          "size": 452160,
+          "sha1": "f75ea320ae594d0a2cfffe3fe9868304b5bdfa42",
+          "sha256": "67dadf09f7caf5e741676ea69c99be5bd223076a8f7b37c15f2435a44151ffc9"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FAIRFLYBY.TSF",
+          "destination": "installed/SOUND/AIRFLYBY.TSF",
+          "size": 62,
+          "sha1": "e751db5a131aa52f23fcdc14f1f905933bb3a207",
+          "sha256": "257a1d23e6d44815d89c45d74a57a4db8082c666af237064fa0c68c4e55c444c"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FAIRLAND.TSF",
+          "destination": "installed/SOUND/AIRLAND.TSF",
+          "size": 64,
+          "sha1": "3c0131148e19e5de361812da1cda3c70f3646206",
+          "sha256": "f2fc40e49cc3e8cba8306a89ca8b90a89aa4fbb13d35411bf23af877e46167c1"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FAIRTKOFF.TSF",
+          "destination": "installed/SOUND/AIRTKOFF.TSF",
+          "size": 76,
+          "sha1": "06e073ebcd9b8b7aa613e47d4d2a5aab5efc7a8d",
+          "sha256": "361e356e72a66526d540d579d88938079c2dd8322d8a8dcd674fbbdcaad8b291"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FCOPTER.TSF",
+          "destination": "installed/SOUND/COPTER.TSF",
+          "size": 68,
+          "sha1": "c26b909c661bc26fa1cf8e3008644170a8292bbe",
+          "sha256": "a458eba7d28f004cbdd9a149e70d0ac045b9660e885849a1d33531b3e2437960"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FEARTHQ.TSF",
+          "destination": "installed/SOUND/EARTHQ.TSF",
+          "size": 65,
+          "sha1": "b752ae3bc7afaf238f23600bcbd89cd3b8cb8cbd",
+          "sha256": "f48f5945443d252c9a2e98a726b88f0bc8a64ea3ab09740c670c2d5ab0789e62"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FEXPLODE.TSF",
+          "destination": "installed/SOUND/EXPLODE.TSF",
+          "size": 43,
+          "sha1": "8ac89e880034aaf95deda0a13e6034363316a0b6",
+          "sha256": "7f7d3754f94b024017d432a6d84ed025bf8147024bb142b96e860b2ba320756c"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FFIRE.TSF",
+          "destination": "installed/SOUND/FIRE.TSF",
+          "size": 38,
+          "sha1": "588f2ebf436a1a1bc678b5d3c99ff7695d21f55d",
+          "sha256": "369f4f0d5b96c16b83a9f5d3bf76768fcaf7df1e75dd213a6ee948865ec9c856"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FFLOOD.TSF",
+          "destination": "installed/SOUND/FLOOD.TSF",
+          "size": 31,
+          "sha1": "2e9ddc1c1ab5d07f14e80091085f3a85265ae034",
+          "sha256": "dca804b30b4d940b0bd3fa6943ced36a79bc9408706b212e16e1a0a29ef8b427"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FMONSTER.TSF",
+          "destination": "installed/SOUND/MONSTER.TSF",
+          "size": 43,
+          "sha1": "3cc25f9d4cf6393b13930ecb49c8408f722ffef9",
+          "sha256": "597c90d980bc3c8e44a15187b2cd2225bc41dd39588fe0aebaa6e93b2b673f01"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FPLOPDOZE.TSF",
+          "destination": "installed/SOUND/PLOPDOZE.TSF",
+          "size": 44,
+          "sha1": "5008b7d1c5efc2fc029ec0cd8bad7edddf2dd7ec",
+          "sha256": "7c845eb9dfc69ee7a9b0499e07ba6fd9c2b25fca8cd53a6fb67b66733bdfe1dd"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FPLOPERR.TSF",
+          "destination": "installed/SOUND/PLOPERR.TSF",
+          "size": 22,
+          "sha1": "63b40ce626b0cfa9579801a55ba528c46630a465",
+          "sha256": "ae6bc7a48de9806e0fc198290177555e209100a06b3279cc6002149785c44358"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FPLOPFUND.TSF",
+          "destination": "installed/SOUND/PLOPFUND.TSF",
+          "size": 16,
+          "sha1": "a6026ff01b635db14f07508b9f73d6de0b1012cf",
+          "sha256": "c5aae31d9a92766abde9b9783610ea8dfe3defecd272a3f83ea62ba50d6a58e6"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FPLOPOK.TSF",
+          "destination": "installed/SOUND/PLOPOK.TSF",
+          "size": 17,
+          "sha1": "3e425af1b75870320643aff7bdbc9803d034ca70",
+          "sha256": "bc1502dec37175282188009acafc011eabaa949bd83cca9865a10a86dc4c9e2f"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FPLOPZONE.TSF",
+          "destination": "installed/SOUND/PLOPZONE.TSF",
+          "size": 18,
+          "sha1": "68cf120009d600de6a1e81f86c1deb69dd592663",
+          "sha256": "5f9bfb62e9aac44716c8ddd42925781624db740653f445b54eaf244d66711a3f"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FSHIP.TSF",
+          "destination": "installed/SOUND/SHIP.TSF",
+          "size": 32,
+          "sha1": "1202c574c7e1598de169808306acc19bf89d5a87",
+          "sha256": "8b430f3d6107fc67982d730814b2d0fd848875467f546b91292fc695f3d5c26a"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FSIREN.TSF",
+          "destination": "installed/SOUND/SIREN.TSF",
+          "size": 182,
+          "sha1": "1413c9588f4054f35bc2537d7c95b7fe2c9380ff",
+          "sha256": "3007cb8bcfa1a65c2760a0f44fef6c6cb86704289fb13dc44c9e66e2f1e2bfb9"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FTORNADO.TSF",
+          "destination": "installed/SOUND/TORNADO.TSF",
+          "size": 37,
+          "sha1": "d42af6bd190a9eee8e6926a229d3d50ae76c524d",
+          "sha256": "1705c148785b8bfea3cd8a1057073bdfdb5bb44b61ea919bbf963649d2595557"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FTRAFFIC.TSF",
+          "destination": "installed/SOUND/TRAFFIC.TSF",
+          "size": 38,
+          "sha1": "af75369e8722242e6eeeabae54ef0b7262f73358",
+          "sha256": "521891759746d3e1bf8f4992dd4200adcac99657ad3d456223f49308c8f2f298"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FSOUND%2FTRAIN.TSF",
+          "destination": "installed/SOUND/TRAIN.TSF",
+          "size": 38,
+          "sha1": "54a27b66bfc9e3d0ced794081672c437788429c5",
+          "sha256": "1988872e3af2fa275086215284ce27c8ddb9cab95e68b7eca53920b827db654e"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FTEXT%2FMESSAGE.PTF",
+          "destination": "installed/TEXT/MESSAGE.PTF",
+          "size": 4885,
+          "sha1": "579a001b6b75cba336f474e2c0ecc60da828cc1c",
+          "sha256": "cfc1a72e72e86cd507db42e04136488c1cb62d38cb579a232462f1cbdf7d6934"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WIN16APP%2FSIMCITYW%2FWESTDAT.MRL",
+          "destination": "installed/WESTDAT.MRL",
+          "size": 31648,
+          "sha1": "fdef9d9f8085ba63e8f91a0fb25e354ef56f499d",
+          "sha256": "2948909b674e80c9e0f4358e00575ba4e30b1f8ecf348510efa0c2394b35160a"
+        },
+        {
+          "type": "file",
+          "url": "https://archive.org/download/scwin30/SCWIN30.ZIP/WINDOWS%2FRMTOOLS.DLL",
+          "destination": "installed/RMTOOLS.DLL",
+          "size": 134464,
+          "sha1": "71c12794ac09c32defe762e4f5afec91f3cfad37",
+          "sha256": "4c75ef5a2effec2d929ef7bfe77505b1a02c401c8bca42494dddd38a48c47cf8"
+        }
+      ],
+      "manual": "Owner1054 (2026-12-26) authorizes this original Windows 3.x game as P1 playability work. Recover only the 43 individually pinned nonmusic members with node tools/fetch-simcity-win3x.js; never retrieve the full SCWIN30.ZIP or SCWMUSIC.TSF. Preserve Music=No. No Windows binaries are needed beyond vendor RMTOOLS.DLL. Local app: simcity_win3x.",
+      "notes": "Original SCW.EXE and vendor RMTOOLS.DLL are NE images. SCWMUSIC.TSF excluded from acquisition and registration. See docs/re-notes/simcity-classic-win3x.md for current compatibility evidence.",
+      "browser": {
+        "exe": "installed/SCW.EXE",
+        "fileRoot": "installed"
+      }
     }
   ]
 }

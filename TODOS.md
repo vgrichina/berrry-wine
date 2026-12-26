@@ -53,7 +53,7 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
       the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
-1995-2002 demos. No retail games. Owner1052 exception: [SimCity Classic for Windows 3.x](docs/re-notes/simcity-classic-win3x.md) catalog intake, original media pending; P1 keeps priority.
+1995-2002 demos. No retail games. Owner1054 priority override (2026-12-26): [SimCity for Windows 3.0 / SCW v1.0](docs/re-notes/simcity-classic-win3x.md) is **P1 playability work**, superseding its earlier catalog-only placement here. Original 43 individual nonmusic members are pinned; local registration/recovery and the original RMTOOLS description-loader correction are prepared. Fresh city/input/simulation/save/Quit remain OPEN; no bundled music.
 
 **Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
 

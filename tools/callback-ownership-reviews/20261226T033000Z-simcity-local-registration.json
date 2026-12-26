@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "e543806ba3f2811fb6b1b8a9efbc00dcd1d255961ad84ded2319e2a60577202a",
+      "sha256": "9338f385ea77e07ad79510a9e7cb0a0fbf4e38f13a64afaffb8561bc2f47f058",
+      "reason": "Register owner1054 original SimCity Windows 3.0 SCW v1.0 in the local candidate picker with 42 pinned nonmusic companions, real vendor RMTOOLS NE dependency, existing INI Music=No override and city/INI persistence. Only static launch metadata is added; no callback, invocation, timer, memory owner, lifetime or retirement order changes. Original media remains ignored and bundled music is absent."
+    }
+  ]
+}

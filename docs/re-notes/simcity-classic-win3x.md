@@ -1,4 +1,28 @@
-# SimCity for Windows 3.x: owner-requested corpus intake
+# SimCity for Windows 3.x: original SCW v1.0 compatibility
+
+## Owner1054 priority override and original media (2026-12-26)
+
+Owner1054 explicitly requests finding this game on archive.org and making it playable. This supersedes the earlier Owner1052 catalog-only/P4 scope for this game. All original binary inspection and guest input here serve Windows emulator compatibility; no Wine reference run is used.
+
+The source is [SimCity for Windows 3.0](https://archive.org/details/scwin30), archive member paths under `SCWIN30.ZIP/WIN16APP/SIMCITYW/` plus vendor `WINDOWS/RMTOOLS.DLL`. ROOT fetched **individual members**, never the full ZIP or another bundle. All 43 nonmusic members were independently checked against the completed intake receipt (size and SHA-256). `SCW.EXE` is 222784 bytes, SHA-256 `02eef7a455028ba15909da11679985a022e6ed6cca57cb97586ce47bff4d47a0`; `RMTOOLS.DLL` is 134464 bytes, SHA-256 `4c75ef5a2effec2d929ef7bfe77505b1a02c401c8bca42494dddd38a48c47cf8`. Both are original NE images. No bundled Windows system binaries are needed.
+
+`SCWMUSIC.TSF` is excluded from retrieval, recovery, registration and execution. Preserve the original `SCW.INI` setting `Music=No`; the launch profile also sets that key. The original INI has `SoundEffects=No`. Audio availability/quality is not yet demonstrated.
+
+Recover with `node tools/fetch-simcity-win3x.js`; verify existing originals without network access with `node tools/fetch-simcity-win3x.js --verify`. The tracked corpus row pins each individual URL, destination, size, SHA-1 and SHA-256. Recovery refuses archive URLs, music members, wrong sizes/hashes and changed existing files. Originals live under `test/binaries/candidates/simcity-classic-win3x/installed/`. Local app ID: `simcity_win3x`, with the actual local picker entry, vendor DLL, nested data paths and city/INI persistence registered. This is not a public deployment.
+
+### Proven loader blocker and correction
+
+Read-only production `inspectNeDll` fails on the unmodified `RMTOOLS.DLL` with `Invalid NE name`. The first nonresident name-table record is an ordinal-zero module description containing tabs/newlines. It is not an import/export identifier. `lib/ne-image.js` now admits this first description while preserving table bounds, ordinal validation, and strict validation of resident/export/dependency names. The same original DLL then passes inspection: 284 entries and 453 import relocation records, dependencies KERNEL/GDI/USER/SOUND. Synthetic `test/test-ne-image-description.js` covers multiline/OEM descriptions, preserved exports and malformed bounds/names. It and recovery/registration controls are discovered in the normal unit tier.
+
+SCW has 47 segments, 233 unique import targets and 72 resource records. RMTOOLS has 29 segments, 175 unique import targets and 39 resources. SCW imports RMTOOLS/KERNEL/GDI/USER; RMTOOLS additionally imports SOUND. A static text match of ordinal dispatch is only an investigation aid: it is not proof that an imported API executes, is missing or is correctly implemented. Runtime and any further fixes must use actual evidence.
+
+### Current evidence and remaining work
+
+ROOT intake/source/recovery evidence: `scratch/runs/owner1054-simcity-archive-playable-20261226/`. Worker verification, original structure, controls and subsequent execution evidence: `scratch/runs/P1-simcity-win3x-playable-owner1054-20261226/`. Initial inspection and ignored patch preparation respected the active AoEI source freeze. Tracked work began only after actual prior closure and ROOT's 03:24:52 current release. Native/game remains unallocated pending a distinct current-authority handoff, current published module/source/media, all seven leases and realTTY probe-first durable nonce.
+
+Fresh visible city, ordinary roads/zones/buildings, advancing simulation, original input, save/reload and normal Quit/actual finish remain unproved. No performance claim, native fixture campaign, runtime or box has been created at this preparation checkpoint.
+
+## Earlier Owner1052 catalog intake (superseded scope)
 
 Owner Telegram1052 on 2026-12-26 requests the game in [this Arikalabs post](https://x.com/arikalabs/status/2136599742025175169). Matching text from two metadata services identifies the original Windows 3.x SimCity, commonly called SimCity Classic. This entry is separate from the existing SimCity 2000 demos. The exact original release remains unverified.
 
