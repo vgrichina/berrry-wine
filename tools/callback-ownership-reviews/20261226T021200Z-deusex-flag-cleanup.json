@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "6099378c7e008534384509e5d064fac028544c9abd17807047dd4213563d81a6",
+      "sha256": "fe59d9a98c159440cae705507c58b46368b25e5d20be7fcf513d3053db95b392",
+      "reason": "Default-off fixed original cleanup observation selected through the existing single-use XFlag command. Same owning main endpoint, export reservation, root-send and frame fences, queued expiry and retirement invalidation retained. Only synchronous copied scalar reads; no guest call, state/hash edit, callback admission, scheduling or retirement credit. At most 32 natural cleanup lifetimes, 256 records, 60000ms. Stack/object checks do not provide immutable call tokens; other CPU writes, allocation ABA, intervening writers remain unobserved. Callback ownership remains pending."
+    }
+  ]
+}
