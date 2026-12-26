@@ -12,6 +12,20 @@ function stageReceiver(exports, memory, vfs, modules = null) {
   return Object.assign(receiver, { instance: { exports }, memory, _helpCtx: { vfs }, _win16Modules: modules });
 }
 
+function cliStageReceiver(exports, memory, vfs) {
+  const source = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+  const method = source.match(/    win16StageModule: \(name, id\) => \{[\s\S]*?\n    \},/);
+  if (!method) throw new Error('actual CLI stage callback missing');
+  const ctx = {exports, getMemory: () => memory.buffer, vfs};
+  const receiver = vm.runInNewContext('({' + method[0] + '})', {
+    ctx, EXE_PATH: '/authored/no-disk/game.exe', path,
+    fs: {existsSync: () => false}, Uint8Array,
+    win16FileCandidates: VfsSeed.win16FileCandidates,
+    residentWin16Module: VfsSeed.residentWin16Module,
+  });
+  return {_stageWin16Module: receiver.win16StageModule};
+}
+
 function resourceDll(marker = 0xA7) {
   const dataOffset = 0x800, dataSize = 0x21000;
   const bytes = new Uint8Array(dataOffset + dataSize);
@@ -31,4 +45,4 @@ function resourceDll(marker = 0xA7) {
   for (let i = 0; i < dataSize; i++) bytes[dataOffset + i] = (marker + i * 37) & 255;
   return { bytes, dataOffset, dataSize, data: bytes.subarray(dataOffset) };
 }
-module.exports = { stageReceiver, resourceDll };
+module.exports = { stageReceiver, cliStageReceiver, resourceDll };
