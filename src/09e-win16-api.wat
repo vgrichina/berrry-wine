@@ -12014,9 +12014,8 @@
     ;; global. Deferring the message left that global zero, and it called
     ;; ShowWindow(NULL).
     ;;
-    ;; WM_CREATE's lParam is zero rather than a CREATESTRUCT; a 16-bit app
-    ;; reading one would need the narrow layout, and none of these do. The
-    ;; WM_NCCREATE shown to the hook below does carry a real one.
+    ;; Both WM_NCCREATE and WM_CREATE carry the packed CREATESTRUCT16 below.
+    ;; Keep it on this invocation's stack until both callbacks have returned.
     (local.set $hwnd (i32.load offset=0 (global.get $reg_base)))
     (local.set $redirected (call $win16_call32_end_redirected))
     (if (local.get $mdi_ccs) (then (call $heap_free (local.get $mdi_ccs))))
@@ -12157,7 +12156,7 @@
   ;; flag, the paired size and the CreateWindow continuation record (whose
   ;; first word is the new HWND, 34+6 bytes up). lParam points at that
   ;; CREATESTRUCT; the window procedure pops its own Pascal frame and returns to
-  ;; WIN16_CONT_NCCREATE, which drops the CREATESTRUCT and goes on to WM_CREATE.
+  ;; WIN16_CONT_NCCREATE, which retains the CREATESTRUCT for WM_CREATE.
   ;;
   ;; Some classes do real work here. VB1's ThunderTimer sets its Enabled bit on
   ;; WM_NCCREATE, the design-time default; without it a timer the form never
@@ -12165,7 +12164,7 @@
   ;; from such a timer, never took its turn.
   ;;
   ;; A window with no guest procedure (a built-in or WAT-native control) is not
-  ;; sent anything new: the CREATESTRUCT is dropped and creation carries on.
+  ;; sent anything new: creation carries on and releases the CREATESTRUCT.
   (func $win16_create_nccreate
     (local $sp i32) (local $hwnd16 i32) (local $proc i32)
     (local.set $sp (i32.load offset=16 (global.get $reg_base)))
@@ -12181,37 +12180,33 @@
                   (i32.and (local.get $sp) (i32.const 0xFFFF)))
           (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_NCCREATE))
         (return)))
-    (i32.store offset=16 (global.get $reg_base)
-      (i32.add (local.get $sp) (global.get $WIN16_CREATESTRUCT_SIZE)))
     (call $win16_create_finish))
 
   ;; Everything CreateWindow still owes after the hook has run: WM_CREATE if the
   ;; 32-bit handler asked for it, and otherwise just the handle. On entry the
-  ;; top of the stack is the redirected flag over a continuation record.
+  ;; top of the stack is CREATESTRUCT16, then redirected, paired size, and
+  ;; the ordinary CreateWindow continuation. The same buffer survives hooks,
+  ;; sizing, NCCREATE and CREATE, including nested window creation.
   ;; Reached both directly and from the WH_CALLWNDPROC continuation, so the two
   ;; paths cannot drift apart.
   (func $win16_create_finish
-    (local $redirected i32) (local $pending_size i32) (local $hwnd16 i32)
-    (local.set $redirected (call $gl16 (i32.load offset=16 (global.get $reg_base))))
-    (local.set $pending_size (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 2))))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 6)))
-    (local.set $hwnd16 (call $win16_cont_result))
+    (local $sp i32) (local $record i32) (local $redirected i32) (local $hwnd16 i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $record (i32.add (local.get $sp) (global.get $WIN16_CREATESTRUCT_SIZE)))
+    (local.set $redirected (call $gl16 (local.get $record)))
+    (local.set $hwnd16 (call $gl16 (i32.add (local.get $record) (i32.const 6))))
     (if (local.get $redirected)
       (then
-        ;; WIN16_CONT_CREATE_SIZE consumes this dword after WM_CREATE, then
-        ;; enters the same wndproc with WM_SIZE and finally resumes the normal
-        ;; three-word CreateWindow continuation below it.
-        (if (local.get $pending_size)
-          (then
-            (call $win16_push16 (i32.shr_u (local.get $pending_size) (i32.const 16)))
-            (call $win16_push16 (local.get $pending_size))))
         (call $win16_enter_wndproc
           (call $wnd_table_get (call $win16_h32 (local.get $hwnd16)))
-          (local.get $hwnd16) (i32.const 0x0001) (i32.const 0) (i32.const 0)
+          (local.get $hwnd16) (i32.const 0x0001) (i32.const 0)
+          (i32.or (i32.shl (global.get $sreg_ss) (i32.const 16))
+                  (i32.and (local.get $sp) (i32.const 0xFFFF)))
           (global.get $WIN16_THUNK_SEL)
-          (select (global.get $WIN16_CONT_CREATE_SIZE) (global.get $WIN16_CONT_OFFSET)
-            (i32.ne (local.get $pending_size) (i32.const 0))))
+          (global.get $WIN16_CONT_CREATE_SIZE))
         (return)))
+    (i32.store offset=16 (global.get $reg_base)
+      (i32.add (local.get $record) (i32.const 6)))
     (call $win16_cont_resume))
 
   ;; A visible WS_CHILD created under a hidden parent has no visible region at
@@ -21800,22 +21795,24 @@
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (call $win16_create_nccreate)
         (return)))
-    ;; The window procedure's WM_NCCREATE has returned: drop the CREATESTRUCT
-    ;; it was shown and deliver WM_CREATE.
+    ;; The window procedure's WM_NCCREATE has returned. Keep CREATESTRUCT16
+    ;; alive for the synchronous WM_CREATE callback.
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_NCCREATE))
       (then
-        (i32.store offset=16 (global.get $reg_base)
-          (i32.add (i32.load offset=16 (global.get $reg_base)) (global.get $WIN16_CREATESTRUCT_SIZE)))
         (call $win16_create_finish)
         (return)))
-    ;; A Win16 custom child's WM_CREATE has returned. Its initial size was
-    ;; stacked above the ordinary CreateWindow continuation so nested child
-    ;; creation cannot overwrite it. Consume only that dword; the normal
-    ;; continuation remains for WM_SIZE to return through.
+    ;; WM_CREATE has returned. Release its packed structure and the redirected
+    ;; flag/paired size, leaving the ordinary CreateWindow continuation. Only
+    ;; custom children with a pending initial size need the WM_SIZE callback.
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_CREATE_SIZE))
       (then
-        (local.set $target (call $gl32 (i32.load offset=16 (global.get $reg_base))))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+        (local.set $target (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base))
+          (i32.add (global.get $WIN16_CREATESTRUCT_SIZE) (i32.const 2)))))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base))
+            (i32.add (global.get $WIN16_CREATESTRUCT_SIZE) (i32.const 6))))
+        (if (i32.eqz (local.get $target))
+          (then (call $win16_cont_resume) (return)))
         (call $defwndproc_do_nccalcsize
           (call $win16_h32 (call $win16_cont_result)))
         (if (call $wnd_is_effectively_visible
