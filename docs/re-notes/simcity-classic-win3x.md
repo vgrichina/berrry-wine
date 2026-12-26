@@ -18,9 +18,15 @@ SCW has 47 segments, 233 unique import targets and 72 resource records. RMTOOLS 
 
 ### Current evidence and remaining work
 
-ROOT intake/source/recovery evidence: `scratch/runs/owner1054-simcity-archive-playable-20261226/`. Worker verification, original structure, controls and subsequent execution evidence: `scratch/runs/P1-simcity-win3x-playable-owner1054-20261226/`. Initial inspection and ignored patch preparation respected the active AoEI source freeze. Tracked work began only after actual prior closure and ROOT's 03:24:52 current release. Native/game remains unallocated pending a distinct current-authority handoff, current published module/source/media, all seven leases and realTTY probe-first durable nonce.
+ROOT intake/source/recovery evidence: `scratch/runs/owner1054-simcity-archive-playable-20261226/`. Worker verification, original structure, controls and subsequent execution evidence: `scratch/runs/P1-simcity-win3x-playable-owner1054-20261226/`. Initial inspection and ignored patch preparation respected the active AoEI source freeze. Tracked work began only after actual prior closure and ROOT's 03:24:52 current release. The first original run followed ROOT's distinct 03:34:02 current handoff, all seven leases, published ef16f8e10 sources, the clean published `bbcd84bf` module, all 43 verified media members, and an actual realTTY durable nonce before Boot.
 
-Fresh visible city, ordinary roads/zones/buildings, advancing simulation, original input, save/reload and normal Quit/actual finish remain unproved. No performance claim, native fixture campaign, runtime or box has been created at this preparation checkpoint.
+Fresh visible city, ordinary roads/zones/buildings, advancing simulation, original input, save/reload and normal Quit/actual finish remain unproved. No performance claim, native fixture campaign or box has been created.
+
+### First original execution: USER.119 GetMessagePos
+
+The original RMTOOLS DLL loaded normally, SCW created its main window class, and batch zero trapped at USER.119 `GetMessagePos` (return SCW segment 29:0x81). No startup screenshot or gameplay was reached. Actual native and leased-child joins exited 1, signal null, leaked false; the TTY transport closed after owned EOF. The corrected offline closure audit verifies eleven runtime/helper/TTY PIDs absent, all seven leases simultaneously free, 195 published source reads and 22 published-lock/SRI dependency reads, plus unchanged foreign WIP. An earlier board release announcement ran after an auditor error and was explicitly corrected; actual release followed the successful retained audit.
+
+The narrow USER.119 bridge reuses the existing Win32 last-retrieved-message position and returns its packed screen coordinates in Win16 DX:AX. It does not sample the current cursor. [Windows 3.0 SDK GetMessagePos](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#getmessagepos) documents this distinction. `test/test-win16-message-pos.js` uses authored NE public imports, actual PostMessage/GetMessage/PeekMessage retrieval, signed boundary coordinates, cursor movement, and Pascal stack/register/selector/MSG guards. The old published module reproduces the missing ordinal; the corrected source passes 70 calls and 15 retrievals. This is bridge evidence, not playability proof.
 
 ## Earlier Owner1052 catalog intake (superseded scope)
 

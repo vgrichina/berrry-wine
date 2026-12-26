@@ -8941,6 +8941,20 @@
     (i32.store offset=8 (global.get $reg_base) (i32.shr_u (global.get $tick_count) (i32.const 16)))
     (call $win16_api_return (i32.const 0)))
 
+  ;; USER.119 DWORD FAR PASCAL GetMessagePos(void). The last retrieved
+  ;; message's screen point is distinct from the current cursor position.
+  ;; Reuse USER32 state and return its packed signed WORDs in DX:AX.
+  (func $win16_GetMessagePos
+    (local $point i32)
+    (call $win16_call32_begin (i32.const 0))
+    (call $handle_GetMessagePos (i32.const 0) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (local.set $point (i32.load offset=0 (global.get $reg_base)))
+    (i32.store offset=8 (global.get $reg_base) (i32.shr_u (local.get $point) (i32.const 16)))
+    (i32.store offset=0 (global.get $reg_base) (i32.and (local.get $point) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 0)))
+
   ;; USER.120 LONG FAR PASCAL GetMessageTime(void). Reuse USER32's last
   ;; retrieved-message timestamp; querying must not sample the current clock.
   (func $win16_GetMessageTime
@@ -10502,6 +10516,8 @@
       (then
         (if (i32.eqz (call $win16_incoming_send_yield)) (then (call $win16_GetMessage)))
         (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 119))
+      (then (call $win16_GetMessagePos) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 120))
       (then (call $win16_GetMessageTime) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 113))
