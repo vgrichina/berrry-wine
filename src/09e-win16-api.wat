@@ -8782,14 +8782,23 @@
   ;; NULL sent it calling through a null selector.
   (func $win16_GetProcAddress
     (local $sel i32) (local $off i32) (local $id i32) (local $ord i32) (local $target i32)
+    (local $handle i32) (local $index i32)
     (local.set $off (call $win16_arg16 (i32.const 0)))
     (local.set $sel (call $win16_arg16 (i32.const 1)))
-    (local.set $id (call $win16_h32 (call $win16_arg16 (i32.const 2))))
+    ;; GetProcAddress is a query: malformed/non-module handles return NULL,
+    ;; without asking the generic object widener to trap or allocate a handle.
+    (local.set $handle (call $win16_arg16 (i32.const 2)))
+    (if (i32.gt_u (local.get $handle) (global.get $WIN16_HANDLE_BASE))
+      (then
+        (local.set $index (i32.sub (local.get $handle) (global.get $WIN16_HANDLE_BASE)))
+        (if (i32.le_u (local.get $index) (call $win16_handle_next_get))
+          (then (local.set $id (i32.load (i32.add (call $win16_handle_table)
+            (i32.shl (local.get $index) (i32.const 2)))))))))
     (if (i32.eq (i32.and (local.get $id) (i32.const 0xFFFF0000)) (i32.const 0x00D10000))
       (then
         (local.set $id (i32.and (local.get $id) (i32.const 0xFFFF)))
-        ;; Counted fixed identities share the actual ordinal dispatcher. A
-        ;; missing ordinal remains a diagnostic when called, as static imports.
+        ;; Counted bridge identities retain their process references. MMSYSTEM
+        ;; below only exposes implemented dynamic exports, in either mode.
         (if (i32.and (i64.ne (global.get $win16_bridge_frame) (i64.const 0))
           (i32.ne (call $win16_bridge_fixed_id (local.get $id)) (i32.const 0)))
           (then
@@ -8798,26 +8807,29 @@
                 (i32.store16 (global.get $reg_base) (i32.const 0))
                 (i32.store16 offset=8 (global.get $reg_base) (i32.const 0))
                 (call $win16_api_return (i32.const 6)) (return)))
-            (if (i32.and (i32.eqz (local.get $sel)) (i32.ne (local.get $off) (i32.const 0)))
+            (if (i32.and (i32.ne (local.get $id) (i32.const 7))
+                  (i32.and (i32.eqz (local.get $sel)) (i32.ne (local.get $off) (i32.const 0))))
               (then (local.set $target
                 (i32.or (i32.shl (global.get $WIN16_THUNK_SEL) (i32.const 16))
                   (call $win16_thunk_for (local.get $id) (local.get $off) (i32.const 0))))))))
-        ;; MMSYSTEM: the name is looked up in the table this side keeps and
-        ;; answered with the import thunk for that ordinal, which is the same
-        ;; address a static import would have been fixed up to — so calling
-        ;; through it arrives at $win16_dispatch exactly as an import does.
-        (if (i32.and (i32.eq (local.get $id) (i32.const 7)) (local.get $sel))
+        ;; Fileless standalone MMSYSTEM has no guest export table. Resolve
+        ;; ordinals through the same supported set as names, never invent a
+        ;; callable pointer to an unimplemented dispatcher. Standalone fixed
+        ;; modules remain resident; counted bridge lifetime was checked above.
+        (if (i32.eq (local.get $id) (i32.const 7))
           (then
-            (call $win16_cstr_to_pstr
-              (call $win16_far_to_guest (local.get $sel) (local.get $off))
-              (call $win16_name_scratch) (i32.const 0))
-            (local.set $ord (call $win16_mmsystem_ordinal
-              (call $g2w (call $win16_name_scratch))))
+            (if (local.get $sel)
+              (then
+                (call $win16_cstr_to_pstr
+                  (call $win16_far_to_guest (local.get $sel) (local.get $off))
+                  (call $win16_name_scratch) (i32.const 0))
+                (local.set $ord (call $win16_mmsystem_ordinal
+                  (call $g2w (call $win16_name_scratch)))))
+              (else (local.set $ord (call $win16_mmsystem_export_ordinal (local.get $off)))))
             (if (local.get $ord)
               (then (local.set $target
                 (i32.or (i32.shl (global.get $WIN16_THUNK_SEL) (i32.const 16))
-                        (call $win16_thunk_for (local.get $id) (local.get $ord)
-                                               (i32.const 0))))))))
+                  (call $win16_thunk_for (local.get $id) (local.get $ord) (i32.const 0))))))))
         ;; The same for KERNEL, USER and GDI, out of the small table of names
         ;; apps actually ask for by name rather than importing.
         (if (i32.and (i32.and (i32.ge_u (local.get $id) (i32.const 1))
@@ -20824,6 +20836,22 @@
           (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
         (call $win16_api_return (i32.const 8))
         (return (i32.const 1))))
+    ;; 703 UINT FAR PASCAL mciGetDeviceID(LPCSTR): one far alias pointer,
+    ;; WORD result. Resolve the real shared MCIAVI/host alias namespace.
+    (if (i32.eq (local.get $ordinal) (i32.const 703))
+      (then
+        (local.set $name (i32.const 0))
+        (if (call $win16_arg16 (i32.const 1))
+          (then (local.set $name (call $win16_far_to_guest
+            (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))))
+        (call $win16_call32_begin (i32.const 1))
+        (call $handle_mciGetDeviceIDA (local.get $name) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+        (call $win16_call32_end)
+        (i32.store offset=0 (global.get $reg_base)
+          (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+        (call $win16_api_return (i32.const 4))
+        (return (i32.const 1))))
     ;; 702 DWORD FAR PASCAL mciSendString(LPCSTR, LPSTR, UINT, HWND).
     ;; Nearest the far return: callback, length, output off/sel, command off/sel.
     ;; Use the shared parser directly: no Win32 scratch frame or stdcall park.
@@ -21658,6 +21686,46 @@
     (if (i32.ne (i32.shr_u (local.get $packed) (i32.const 12)) (local.get $module))
       (then (return (i32.const 0))))
     (i32.and (local.get $packed) (i32.const 0x0FFF)))
+
+  ;; Reverse the explicit dynamic-export table; unknown or unsupported
+  ;; ordinals return NULL even when another multimedia API has a similar name.
+  ;; Keep implemented ordinal-only APIs visible to existing bridge callers.
+  (func $win16_mmsystem_export_ordinal (param $ordinal i32) (result i32)
+    (local $p i32) (local $n i32)
+    (if (i32.or
+          (i32.and (i32.ge_u (local.get $ordinal) (i32.const 101))
+                   (i32.le_u (local.get $ordinal) (i32.const 107)))
+          (i32.and (i32.ge_u (local.get $ordinal) (i32.const 602))
+                   (i32.le_u (local.get $ordinal) (i32.const 607))))
+      (then (return (local.get $ordinal))))
+    (if (i32.or
+          (i32.and (i32.ge_u (local.get $ordinal) (i32.const 409))
+                   (i32.le_u (local.get $ordinal) (i32.const 412)))
+          (i32.and (i32.ge_u (local.get $ordinal) (i32.const 415))
+                   (i32.le_u (local.get $ordinal) (i32.const 418))))
+      (then (return (local.get $ordinal))))
+    (if (i32.or
+          (i32.and (i32.ge_u (local.get $ordinal) (i32.const 1210))
+                   (i32.le_u (local.get $ordinal) (i32.const 1212)))
+          (i32.or
+            (i32.and (i32.ge_u (local.get $ordinal) (i32.const 1214))
+                     (i32.le_u (local.get $ordinal) (i32.const 1215)))
+            (i32.or (i32.eq (local.get $ordinal) (i32.const 1219))
+              (i32.and (i32.ge_u (local.get $ordinal) (i32.const 1223))
+                       (i32.le_u (local.get $ordinal) (i32.const 1224))))))
+      (then (return (local.get $ordinal))))
+    (if (i32.eq (local.get $ordinal) (i32.const 202))
+      (then (return (local.get $ordinal))))
+    (local.set $p (global.get $WIN16_MMSYSTEM_NAMES))
+    (block $missing (loop $scan
+      (local.set $n (i32.load8_u (local.get $p)))
+      (br_if $missing (i32.eqz (local.get $n)))
+      (local.set $p (i32.add (local.get $p) (i32.add (local.get $n) (i32.const 1))))
+      (if (i32.eq (i32.load16_u (local.get $p)) (local.get $ordinal))
+        (then (return (local.get $ordinal))))
+      (local.set $p (i32.add (local.get $p) (i32.const 2)))
+      (br $scan)))
+    (i32.const 0))
 
   (func $win16_mmsystem_ordinal (param $name i32) (result i32)
     (call $win16_name_table_lookup (global.get $WIN16_MMSYSTEM_NAMES) (local.get $name)))
