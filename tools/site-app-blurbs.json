@@ -5,7 +5,7 @@
   "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
   "_sections": [
     { "title": "Strategy and simulation", "ids": ["heroes3_demo", "caesar3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
-    { "title": "Role-playing", "ids": ["fallout_demo"] },
+    { "title": "Role-playing", "ids": ["fallout_demo", "diablo2_demo"] },
     { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
     { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo", "freedoom2", "freedm"] },
     { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
@@ -17,6 +17,7 @@
   "_titles": { "pinball": "3D Pinball Space Cadet" },
   "_seo_comment": "Search title and description for pages whose desktop name is not what people type (\"nfs 2\", \"diablo 1\"). Search results and link previews only; the H1 keeps the program's name. Description at most 158 characters, or the build stops. Say demo, shareware or trial in one of the two.",
   "_seo": {
+    "diablo2_demo": { "title": "Play Diablo II in your browser | Demo", "description": "Explore the Rogue Encampment and fight monsters as a Barbarian in Blizzard’s original 2000 Diablo II demo." },
     "mcm": { "title": "Play Motocross Madness in your browser: free 1998 trial", "description": "Play Microsoft's original 1998 Motocross Madness trial free in your browser: a stunt quarry, a national race and 16 tricks. Nothing to install." },
     "fallout_demo": { "title": "Play Fallout in your browser: free 1997 demo", "description": "Play Interplay's original 1997 Fallout demo free in your browser. Explore the desert town of Scrapheap as Max Stone and fight turn-based battles." },
     "caesar3_demo": { "title": "Play Caesar III in your browser | Demo", "description": "Play the original Caesar III demo online. Build a Roman city in Aventine, lay roads, supply water and watch your first settlers move in." },
@@ -53,6 +54,10 @@
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "diablo2_demo": [
+      "Choose Single Player, select the Barbarian and enter a character name. Click the ground to move and click a monster to attack.",
+      "For the full game, visit [Blizzard’s Diablo II: Resurrected site](https://diablo2.blizzard.com/)."
+    ],
     "freedoom2": [
       "Freedoom Phase 2 is a freely distributed set of 32 Doom-compatible levels, graphics and sounds. This edition uses Freedoom 0.13.0 with the Windows SDL build of Doom Legacy 1.48.18.",
       "Source downloads: [Doom Legacy 1.48.18 (GPL)](https://sourceforge.net/projects/doomlegacy/files/1.48.18/doomlegacy_1.48.18_source.tar.bz2/download), [SDL 1.2.14 (LGPL)](https://www.libsdl.org/release/SDL-1.2.14.tar.gz), [SDL_mixer 1.2.11 (LGPL)](https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.11.tar.gz) and [Freedoom 0.13.0 (BSD-style license)](https://github.com/freedoom/freedoom/releases/tag/v0.13.0)."
@@ -134,6 +139,7 @@
   "blobby_volley": "Blobby Volley, the freeware volleyball game where two blobs keep a ball off their side of the net, against a friend on the same keyboard or the computer.",
   "winamp": "Winamp 2.91, extracted from its installer. The skinned main window, playlist and equalizer draw through SetWindowRgn, and MP3 playback runs the real in_mp3 decoder on its own thread.",
   "heroes2_demo": "The Heroes of Might and Magic II demo from New World Computing: turn-based fantasy strategy with heroes, towns and tactical battles.",
+  "diablo2_demo": "Blizzard’s original Diablo II shareware demo from 2000. Create a Barbarian and explore the wilderness around the Rogue Encampment.",
   "fallout_demo": "Explore Scrapheap in the original 1997 Fallout demo from Interplay. Play Max Stone in a ruined desert town: talk your way through, pick up gear and fight turn by turn.",
   "caesar3_demo": "Govern a Roman settlement in the original 1998 Caesar III demo from Impressions Games. Turn a roadside cluster of tents into a city with water, food and fire protection.",
   "heroes3_demo": "Play the original 1999 Heroes of Might and Magic III demo from New World Computing. Ride out from your castle, open treasure chests and face the Gnolls guarding the Ore Pit.",

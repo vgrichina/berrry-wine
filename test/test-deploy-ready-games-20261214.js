@@ -20,6 +20,8 @@ const iconManifest = require('../lib/app-icon-manifest.json');
 const ROOT = path.join(__dirname, '..');
 const C = 'test/binaries/candidates/';
 const GAMES = [
+  // Local release candidate; publication awaits the owner.
+  ['diablo2_demo', C + 'diablo-2-demo-installer/installed-extracted/', C + 'diablo-2-demo-installer/'],
   ['caesar3_demo', C + 'caesar-3-demo/installed/', C + 'caesar-3-demo/'],
   // Owner request 2026-12-21: the original Interactive Demo ZIP tree.
   ['fallout_demo', C + 'fallout-demo/falldemo/', C + 'fallout-demo/'],

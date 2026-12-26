@@ -2584,3 +2584,86 @@ Runs `20261219-d2-session` (frozen CLI, `tools/ctl.js`) and `20261219-d2-browser
 - **Not tested:** phones, sound by ear.
 
 The live page can be frozen and released with `WineFrozen.setEnabled(true|false, {force: true})`, so input is chosen while stopped and speed is measured on the real clock. A per-slice log in a page driver grows by thousands of records a second; it once looked like a 300 MB leak.
+
+## December 22 local release draft
+
+The isolated `scratch/runs/20261222-d2-release/` run verified all 25 installed
+payload size/SHA-256 identities and the local desktop/deploy manifest gates.
+Current-main WATX compiled successfully. The fresh Direct3D CLI route displayed
+the main menu, accepted Single Player and Barbarian selection, and rendered
+`TEST` in the character-name field. The 300-second outer deadline expired
+before town qualification, during a heavily loaded Mac session. The last
+sample after OK showed a black screen with the cursor. Chrome navigation also
+hit its deadline. These are incomplete release checks, with no runtime fault
+established. The run report retains the full release criteria and logs.
+
+### December 22 continuation
+
+The same run directory now contains a successful Boat WATX build and fresh
+software-rendered CLI route into the Rogue Encampment. The release registration's
+callback census needed a reviewed hash for the desktop-list move, and the local
+page screenshot now uses the new native 640×480 camp capture. Site generation
+completed on Boat.
+
+Default WebGL and the Glide entry both created a new Barbarian, walked into
+the Blood Moor, killed a zombie (33 XP on each character sheet), and returned
+from native Save & Exit to the desktop with exit code zero. The default route
+also consumed two belt potions. Both the Glide and the additional default
+renderer runs reported zero active apps after exit. Chrome's CDP GPU census
+identified the Apple M1 Metal renderer.
+
+The additional default-renderer route reached the Cold Plains, earned 244 XP,
+and survived a native death/respawn cycle followed by normal Save & Exit. At
+load 33–37, mixed combat windows measured 23.7–23.9 presents/s. The Gargantuan
+Beast Champion and Dark Hunter pack window (including the hero's death) fell
+to 19.6 presents/s, 67 estimated missing 40 ms ticks out of 312, and 43.9 ms
+guest execution time per present at load 42.3. The Chrome process tree used
+86 ms of cumulative CPU time per present in that window. The heavier fight
+therefore remains below the release performance target on this loaded Mac.
+Raw pacing, CPU, input observations, and rendered frames are retained under
+`scratch/runs/20261222-d2-release/perf-d3d/`.
+
+Gamebox subsequently rebuilt the identical WASM hash and passed the deploy,
+debug, callback-census and site-generation gates with the final screenshot.
+Fresh CLI attempts proved town movement, potion consumption and nonzero mixed
+PCM. The fixed input replay diverged, and the corrected adaptive navigation
+stalled at a camp boundary with XP zero. A native Save & Exit ultimately
+returned to the title. Native CLI Quit, earned CLI combat XP and explicit leak
+qualification remain incomplete. The local release remains blocked. No
+emulator runtime change was warranted by these observations.
+
+### 2026-12-23 — CLI combat, native quit and guest memory retirement
+
+Local release worktree, run `scratch/runs/20261223-d2-check/`. The CLI
+driver shortened waypoints when eight positions stayed close together and
+allowed 450 batches for Save & Exit. The Barbarian earned 33 XP and the
+native title menu quit with guest code 0. The final log still reports three
+abandoned parked critical-section entries. Six restores of the combat
+snapshot across two builds agreed on blocks, presents and endpoint pixels.
+
+Chrome heap snapshots after three exits showed three retained 512 MiB guest
+buffers. Cleaning up deferred PCM views and stale pointer moves reduced the
+count to two. Clearing the worker VLAN inbox view at import retirement brought
+it to zero in a three-launch menu test (12f42eb17). The last two idle backing
+store samples were both 357,953,351 bytes, including cached asset data.
+This is a bounded retirement check, with no long-duration soak claim.
+
+Release remains blocked on performance. On M1 Chrome, the Cold Plains pack
+approach averaged 20.2 presents/s. A separate 8.2-second surrounded melee
+averaged 17.2 presents/s with 53.1 guest elapsed ms per present against a
+40 ms budget. See `fix/win-d3d-pack.json` and `RELEASE-READY.md` in the run.
+
+### 2026-12-23 — Lower-load Chrome pack rerun
+
+At 5c3ddb518 (cleanup 12f42eb17), muted headless Chrome Threads on Apple M1
+Metal reached a Lightning Enchanted Cold Plains pack with a fresh Barbarian.
+The first 8.217 s of melee gave 205 presents (24.95/s, 69.85 aggregate Chrome CPU ms/present, 21.0 ms guest elapsed).
+The next 8.200 s included death and gave 201 (24.5/s, 64.93 CPU ms/present).
+The one-minute load ranged from 8.0 to 9.1. Both windows excluded travel and
+screenshots. Raw timestamp counts agree with WinePerf counter deltas.
+This meets the near-25 target in this encounter. A different pack previously
+ran at 17.2/s, so the result cannot isolate the cause of the difference.
+Respawn, Save & Exit, native quit and worker retirement succeeded. No 512 MiB
+guest backing store remained in the post-game heap. Late sliceDone messages
+still appeared after exit. See `scratch/runs/20261223-d2-quiet/`, especially
+`win-d3d-pack.json`, `win-d3d-pack2.json`, `resources.jsonl` and `roots.txt`.
