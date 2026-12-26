@@ -18,6 +18,7 @@ This list replaces all older priority notes. Keep it under 60 lines and update i
 **P1 — Tier A games, up to release-ready.** Done = gameplay in a fresh run on
 current main, sound, input and normal Quit work, consistently over 30 fps in
 busy scenes (or the game's own cap), and a perf-suite entry.
+- Owner1054 priority override: [SimCity for Windows 3.0 / SCW v1.0](docs/re-notes/simcity-classic-win3x.md) is active P1 playability work. Original 43 nonmusic members, registration and loader bridges are published; CLI resource-path fix `997858cc9` passes focused tests and locked FULL. Fresh ordinary New City accepts text, then fails before city-window creation; RMTOOLS query cause remains unproved. City/build/simulation/save/Quit remain OPEN; no bundled music.
 - Public Diablo demo and Caesar III: light gameplay regression checks only.
   Their perf-suite/fixed-work recording chases are PARKED (owner, 2026-12-22).
   Heroes III and Elasto Mania remain public regression work; [fresh Heroes III movement/reward, audio/input, ordinary Quit, full census and actual finish](docs/re-notes/heroes3-public-current-20261225.md) pass. [Fresh Elasto Shareware throttle/turn/motion, advancing original audio, normal Quit, full census, awaited actual finish and normal whole joins](docs/re-notes/elasto-registered-public-play-20261225.md) pass (`c76e71d54`); level completion and audio quality are not established. [Elasto Shareware timer/actor/HUD units](docs/re-notes/elasto-timing-light-20261225.md) are resolved offline, with current browser pacing and performance still unmeasured.
@@ -53,7 +54,7 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
       the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
 **P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
-1995-2002 demos. No retail games. Owner1054 priority override (2026-12-26): [SimCity for Windows 3.0 / SCW v1.0](docs/re-notes/simcity-classic-win3x.md) is **P1 playability work**, superseding its earlier catalog-only placement here. Original 43 individual nonmusic members are pinned; local registration/recovery and the original RMTOOLS description-loader correction are prepared. Fresh city/input/simulation/save/Quit remain OPEN; no bundled music.
+1995-2002 demos. No retail games. The owner1054 SimCity exception is tracked under P1 above.
 
 **Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
 
