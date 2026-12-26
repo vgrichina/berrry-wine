@@ -1774,10 +1774,10 @@
       (select (call $g2w (local.get $arg4)) (i32.const 0) (i32.ne (local.get $arg4) (i32.const 0)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
-  ;; ArrangeIconicWindows(hwndParent) → height occupied by icon rows.
+  ;; ArrangeIconicWindows(hwndParent) → height of one icon row (0 if empty).
   (func $handle_ArrangeIconicWindows (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (i32.store offset=0 (global.get $reg_base) (call $host_arrange_windows
-      (i32.const 2) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+      (i32.const 2) (local.get $arg0) (i32.const 0) (i32.const 0) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; Per-input-thread cursor state lives in shared memory so the browser's

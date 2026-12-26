@@ -8955,6 +8955,19 @@
     (i32.store offset=0 (global.get $reg_base) (i32.and (local.get $point) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 0)))
 
+  ;; USER.170 WORD FAR PASCAL ArrangeIconicWindows(HWND parent).
+  ;; Map the WORD handle before switching stacks; height returns in AX.
+  (func $win16_ArrangeIconicWindows
+    (local $parent i32)
+    (local.set $parent (call $win16_h32 (call $win16_arg16 (i32.const 0))))
+    (call $win16_call32_begin (i32.const 1))
+    (call $handle_ArrangeIconicWindows (local.get $parent) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 2)))
+
   ;; USER.120 LONG FAR PASCAL GetMessageTime(void). Reuse USER32's last
   ;; retrieved-message timestamp; querying must not sample the current clock.
   (func $win16_GetMessageTime
@@ -10493,6 +10506,10 @@
       (then (call $win16_UnregisterClass) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 107))
       (then (call $win16_DefWindowProc) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 228))
+      (then (call $win16_GetNextDlgTabItem) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 335))
+      (then (call $win16_GetInputState) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 334))
       (then (call $win16_GetQueueStatus) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 451))
@@ -10516,6 +10533,8 @@
       (then
         (if (i32.eqz (call $win16_incoming_send_yield)) (then (call $win16_GetMessage)))
         (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 170))
+      (then (call $win16_ArrangeIconicWindows) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 119))
       (then (call $win16_GetMessagePos) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 120))
@@ -19622,6 +19641,10 @@
       (then (call $win16_SetBrushOrg) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 443))
       (then (call $win16_SetDIBitsToDevice) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 441))
+      (then (call $win16_GetDIBits) (return (i32.const 1))))
+    (if (i32.eq (local.get $ordinal) (i32.const 58))
+      (then (call $win16_CreateHatchBrush) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 442))
       (then (call $win16_CreateDIBitmap) (return (i32.const 1))))
     (if (i32.eq (local.get $ordinal) (i32.const 445))
@@ -22455,3 +22478,62 @@
     (call $win16_call32_end)
     (i32.store (global.get $reg_base) (call $win16_h16 (i32.load (global.get $reg_base))))
     (call $win16_api_return (i32.const 18)))
+
+  ;; GDI.441 GetDIBits has the same 18-byte Pascal frame as SetDIBits.
+  ;; Win3 BITMAPINFOHEADER/RGBQUAD fields match the existing native backend.
+  (func $win16_GetDIBits
+    (local $dc i32) (local $bm i32) (local $start i32) (local $lines i32)
+    (local $bits i32) (local $info i32) (local $usage i32)
+    (local.set $dc (call $win16_h32 (call $win16_arg16 (i32.const 8))))
+    (local.set $bm (call $win16_h32 (call $win16_arg16 (i32.const 7))))
+    (local.set $start (call $win16_arg16 (i32.const 6)))
+    (local.set $lines (call $win16_arg16 (i32.const 5)))
+    (local.set $bits (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 4)) (call $win16_arg16 (i32.const 3))))
+    (local.set $info (call $win16_far_to_guest
+      (call $win16_arg16 (i32.const 2)) (call $win16_arg16 (i32.const 1))))
+    (local.set $usage (call $win16_arg16 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 7))
+    (call $win16_call32_arg (i32.const 5) (local.get $info))
+    (call $win16_call32_arg (i32.const 6) (local.get $usage))
+    (call $handle_GetDIBits (local.get $dc) (local.get $bm) (local.get $start)
+      (local.get $lines) (local.get $bits) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    (call $win16_api_return (i32.const 18)))
+
+  ;; GDI.58 CreateHatchBrush(int style, COLORREF color) -> HBRUSH.
+  (func $win16_CreateHatchBrush
+    (local $style i32) (local $color i32)
+    (local.set $style (call $win16_coord (call $win16_arg16 (i32.const 2))))
+    (local.set $color (call $win16_arg32 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 2))
+    (call $handle_CreateHatchBrush (local.get $style) (local.get $color)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store offset=0 (global.get $reg_base)
+      (call $win16_h16 (i32.load offset=0 (global.get $reg_base))))
+    (call $win16_api_return (i32.const 6)))
+
+  ;; USER.335 GetInputState(void) -> BOOL in AX. Use the shared Win98 USER
+  ;; queue's current keyboard/mouse-button classes without consuming input.
+  (func $win16_GetInputState
+    (call $input_idle_queue_created)
+    (call $msgwait_probe_input)
+    (i32.store (global.get $reg_base)
+      (i32.ne (i32.and (call $user_queue_status (i32.const 5)) (i32.const 0x00050000))
+        (i32.const 0)))
+    (call $win16_api_return (i32.const 0)))
+
+  ;; USER.228 GetNextDlgTabItem(HWND dialog, HWND control, BOOL previous).
+  (func $win16_GetNextDlgTabItem
+    (local $dialog i32) (local $control i32) (local $previous i32)
+    (local.set $dialog (call $win16_h32 (call $win16_arg16 (i32.const 2))))
+    (local.set $control (call $win16_h32 (call $win16_arg16 (i32.const 1))))
+    (local.set $previous (call $win16_arg16 (i32.const 0)))
+    (call $win16_call32_begin (i32.const 3))
+    (call $handle_GetNextDlgTabItem (local.get $dialog) (local.get $control)
+      (local.get $previous) (i32.const 0) (i32.const 0) (i32.const 0))
+    (call $win16_call32_end)
+    (i32.store (global.get $reg_base) (call $win16_h16 (i32.load (global.get $reg_base))))
+    (call $win16_api_return (i32.const 6)))
