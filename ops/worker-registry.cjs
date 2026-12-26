@@ -165,7 +165,23 @@ function verifyFleet(own, rowsFile, admission = false, hooks = {}) {
     const current = readIdentity(model.pid);
     if (!current || ['Z', 'X'].includes(current.state)) return false;
     a.equal(current.start, model.start, 'model identity changed during census');
-    a(worker(current), 'worker identity changed during census');
+    if (!worker(current)) {
+      // A model's fork can inherit its argv until exec replaces it with a tool.
+      // Exclude only that witnessed transition, never a registered model or a
+      // still-running unapproved Codex process. Authenticate the parent too.
+      a(!rows.some(x => x.child === model.pid), 'registered worker executable changed');
+      a.equal(current.uid, model.uid, 'fork UID changed during census');
+      a.equal(current.parent, model.parent, 'fork parent changed during census');
+      const parent = sampled.find(x => x.pid === model.parent);
+      a(parent && worker(parent), 'fork has no sampled worker parent');
+      a.deepEqual(model.args, parent.args, 'fork did not inherit worker argv');
+      a(rows.some(x => x.child === parent.pid && x.childStart === parent.start), 'unapproved fork parent');
+      const liveParent = readIdentity(parent.pid);
+      a(liveParent && worker(liveParent), 'fork worker parent unavailable');
+      a.equal(liveParent.start, parent.start, 'fork worker parent identity changed');
+      a.equal(liveParent.uid, model.uid, 'fork worker parent UID changed');
+      return false;
+    }
     a(rows.some(x => x.child === model.pid && x.childStart === model.start), 'unapproved model');
     return true;
   });
