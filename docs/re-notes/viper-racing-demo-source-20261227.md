@@ -1,8 +1,9 @@
 # P4 Viper Racing: split demo archive recovery lead
 
 2026-12-27. A preserved catalog identifies a candidate period demo set.
-Exact package identity, original publisher readme/licence and nonmusic asset
-mapping remain unresolved. No game files were acquired or run.
+Exact package identity, licence and nonmusic asset mapping remain unresolved.
+The follow-up below identifies an original demo readme from a separate disc
+copy. No game executable or assets were acquired or run.
 
 Apajalista's preserved MBnet listing describes **Viper Racing demo v2.2**,
 attributes it to Monster Games / Sierra Racing and dates its five volumes
@@ -24,6 +25,27 @@ warns that some offered files come from other sources and may not match the
 original version. The listing therefore does not prove that a complete,
 authentic set is currently retrievable.
 [First-part record and archive warning](https://apajalista.net/id?id=37745).
+
+## Original demo readme and distinct archive copies
+
+DiscMaster item 21659 exposes `Viper/README.TXT` beside an installer whose
+`DATA1.CAB/GameRoot` contains `Viper Racing Demo.exe` and `UnViper.dll`.
+The readme identifies **Demo 2.0**: Windows 95/98, DirectX 5+, Direct3D
+hardware with 2 MB video RAM, Pentium 166 MHz, 32 MB RAM, 40 MB disk and a
+mouse. The DirectX runtime is omitted from this demo.
+[Original demo readme](https://discmaster.textfiles.com/file/21659/PC%20Games%20EXE%20(CD-ROM%20Sampler%20Disc)(December%201998).BIN/Viper/README.TXT).
+
+That executable and a second copy under item 34327's
+`VIPERRAC/VIPER22.EXE/DATA1.CAB/GameRoot` are each cataloged as 388,608 bytes,
+but their archive-claimed digests differ. Neither is proved equivalent to the
+earlier five-part catalog set labeled 2.2. These are metadata identities,
+without locally verified whole-file hashes.
+[First installed folder](https://discmaster.textfiles.com/browse/21659/PC%20Games%20EXE%20(CD-ROM%20Sampler%20Disc)(December%201998).BIN/Viper/DATA1.CAB/GameRoot).
+
+A separate mirror lists a 12.26 MB Viper demo ZIP, but its linked URL returns
+HTTP 404 to HEAD; no ZIP body was fetched. Its package identity is unverified.
+[Mirror listing](https://sierrahelp.com/Misc/Demos.html).
+Evidence: `P4-viper-original-demo-readme-20261227`.
 
 ## Next recovery step
 
