@@ -4,7 +4,7 @@ const a = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {PF_FORKNOEXEC, PF_MEMALLOC_NOFS, collectProcesses, writeObservation, checkWatchdog} = require('../tools/watchdog-census.cjs');
+const {PF_FORKNOEXEC, PF_MEMALLOC_NOFS, PF_MEMALLOC, collectProcesses, writeObservation, checkWatchdog} = require('../tools/watchdog-census.cjs');
 const tiers = require('../tools/test-tiers.js');
 
 // SYNTHETIC procfs control observations, not live watchdogs or a reconstruction
@@ -324,15 +324,18 @@ async function refuses(samples, pattern, overrides) {
     let wall = 0, calls = 0; const c = setup([race(), single()], {now: () => wall, guard: () => { if (++calls === 2) wall = 100; }});
     await a.rejects(checkWatchdog(c.options), /deadline/); a.equal(c.recorded.length, 1);
   });
-  // Authored bracketed procfs reads model Linux memalloc_nofs_save/restore,
+  // Authored bracketed procfs reads model Linux allocation scope save/restore,
   // without reading retained run evidence or creating a live process.
   function bracket(before, after) {
     return {...before, statAfter: after.stat, statusAfter: after.status,
       cmdlineAfter: after.cmdline, cwdAfter: after.cwd};
   }
-  for (const [direction, from, to] of [['set', 0x400100, 0x440100], ['restore', 0x440100, 0x400100]]) {
-    await test(`unrelated filesystem NOFS scope ${direction} preserves full raw flags`, async () => {
-      a.equal(PF_MEMALLOC_NOFS, 0x40000);
+  a.equal(PF_MEMALLOC_NOFS, 0x40000);
+  a.equal(PF_MEMALLOC, 0x800);
+  for (const [scope, mask] of [['NOFS', PF_MEMALLOC_NOFS], ['MEMALLOC', PF_MEMALLOC],
+    ['NOFS+MEMALLOC', PF_MEMALLOC_NOFS | PF_MEMALLOC]]) {
+  for (const [direction, from, to] of [['set', 0x400100, 0x400100 | mask], ['restore', 0x400100 | mask, 0x400100]]) {
+    await test(`unrelated ${scope} scope ${direction} preserves full raw flags`, async () => {
       const unrelated = flags => row({pid: 200, start: '2000', args: ['tar', '-cf', '-'], flags});
       const sample = observation(row(), bracket(unrelated(from), unrelated(to)));
       const c = setup([sample]);
@@ -340,33 +343,79 @@ async function refuses(samples, pattern, overrides) {
       a.deepEqual(c.recorded, [sample]);
       a.notEqual(c.recorded[0].processes[1].stat, c.recorded[0].processes[1].statAfter);
     });
-    await test(`registered watchdog NOFS scope ${direction} retains exact identity`, async () => {
+    await test(`registered watchdog ${scope} scope ${direction} retains exact identity`, async () => {
       const sample = observation(bracket(row({flags: from}), row({flags: to})));
       const c = setup([sample]);
       a.equal((await checkWatchdog(c.options)).watchdogCount, 1);
       a.deepEqual(c.recorded, [sample]);
     });
+    await test(`fresh boundary watchdog ${scope} scope ${direction} is decoded`, async () => {
+      const sample = single(); sample.boundary.watchdog = bracket(row({flags: from}), row({flags: to}));
+      const c = setup([sample]);
+      a.equal((await checkWatchdog(c.options)).activeCensus.status, 'COMPLETE_CURRENT');
+      a.deepEqual(c.recorded, [sample]);
+    });
   }
-  await test('NOFS scope change on inherited child still needs witnessed exec', async () => {
-    const sample = observation(row(), bracket(inherited(), inherited({flags: PF_FORKNOEXEC | PF_MEMALLOC_NOFS})));
+  const scopedFork = () => observation(row(), bracket(inherited(), inherited({flags: PF_FORKNOEXEC | mask})));
+  await test(`${scope} scope change on inherited child still needs witnessed exec`, async () => {
+    const sample = scopedFork();
     const c = setup([sample, transition()]);
     a.equal((await checkWatchdog(c.options)).transitions.length, 1);
     a.deepEqual(c.recorded, [sample, transition()]);
   });
   for (const [label, change, error] of [
-    ['fork bit', {flags: PF_FORKNOEXEC | PF_MEMALLOC_NOFS}, /collection: flags/],
-    ['other flag', {flags: PF_MEMALLOC_NOFS | 0x80000}, /collection: flags/],
-    ['start', {flags: PF_MEMALLOC_NOFS, start: '2000'}, /collection: start/],
-    ['parent', {flags: PF_MEMALLOC_NOFS, parent: 99}, /collection: parent/],
-    ['UID', {flags: PF_MEMALLOC_NOFS, uid: 1001}, /UID changed/],
-    ['argv', {flags: PF_MEMALLOC_NOFS, args: ['other']}, /argv changed/],
-    ['CWD', {flags: PF_MEMALLOC_NOFS, cwd: '/elsewhere'}, /CWD changed/],
-  ]) await test(`NOFS plus ${label} change still refuses with raw`, () =>
+    ['fork bit', {flags: PF_FORKNOEXEC | mask}, /collection: flags/],
+    ['other flag', {flags: mask | 0x80000}, /collection: flags/],
+    ['start', {flags: mask, start: '2000'}, /collection: start/],
+    ['parent', {flags: mask, parent: 99}, /collection: parent/],
+    ['UID', {flags: mask, uid: 1001}, /UID changed/],
+    ['argv', {flags: mask, args: ['other']}, /argv changed/],
+    ['CWD', {flags: mask, cwd: '/elsewhere'}, /CWD changed/],
+    ['dead state', {flags: mask, state: 'Z'}, /state changed/],
+  ]) await test(`${scope} plus ${label} change still refuses with raw`, () =>
     refuses([observation(bracket(row(), row(change)))], error));
-  await test('NOFS cannot hide clearing inherited fork bit during bracketed read', () =>
-    refuses([observation(row(), bracket(inherited(), inherited({flags: PF_MEMALLOC_NOFS})))], /collection: flags/));
-  await test('NOFS cannot excuse an already execed duplicate', () =>
-    refuses([observation(row(), bracket(inherited({flags: 0}), inherited({flags: PF_MEMALLOC_NOFS})))], /genuine duplicate/));
+  await test(`${scope} cannot hide clearing inherited fork bit during bracketed read`, () =>
+    refuses([observation(row(), bracket(inherited(), inherited({flags: mask})))], /collection: flags/));
+  await test(`${scope} cannot excuse an already execed duplicate`, () =>
+    refuses([observation(row(), bracket(inherited({flags: 0}), inherited({flags: mask})))], /genuine duplicate/));
+  await test(`${scope} cannot excuse an execed watchdog after inherited observation`, () =>
+    refuses([scopedFork(), observation(row(), bracket(inherited({flags: 0}), inherited({flags: mask})))], /execed duplicate/));
+  await test(`${scope} cannot resolve a persistent inherited child by count`, async () => {
+    const c = setup([scopedFork()], {maxObservations: 3});
+    await a.rejects(checkWatchdog(c.options), /unresolved watchdog fork/); a.equal(c.recorded.length, 3);
+  });
+  await test(`${scope} cannot resolve a persistent inherited child by time`, () =>
+    refuses([scopedFork()], /unresolved watchdog fork/, {maxWaitMs: 0}));
+  const scopedSingle = () => observation(bracket(row(), row({flags: mask})));
+  await test(`${scope} cannot bypass complete-current enumeration`, async () => {
+    const sample = scopedSingle(); sample.boundary.processIDs.push(300);
+    await refuses([sample], /incomplete process census\/timeout/, {maxObservations: 1});
+  });
+  await test(`${scope} cannot bypass complete-current fresh authentication`, async () => {
+    const sample = scopedSingle(); sample.boundary.watchdog = row({start: '2000', flags: mask});
+    await refuses([sample], /watchdog start changed/);
+  });
+  await test(`${scope} cannot bypass the caller deadline`, () =>
+    refuses([scopedSingle()], /deadline/, {now: () => 101}));
+  await test(`${scope} cannot bypass elapsed observation time`, () =>
+    refuses([scopedSingle()], /deadline/, {monotonic: (() => { let calls = 0; return () => calls++ ? 51 : 0; })()}));
+  await test(`${scope} cannot bypass resource guard refusal`, () =>
+    refuses([scopedSingle()], /resource guard refusal/, {guard: () => { throw Error('resource guard refusal'); }}));
+  await test(`${scope} cannot bypass durable recorder failure`, async () => {
+    const c = setup([scopedSingle()], {record: () => { throw Error('durable write EIO'); }});
+    await a.rejects(checkWatchdog(c.options), /durable write EIO/); a(!c.events.includes('guard'));
+  });
+  }
+  // Every bit outside the two justified allocation scopes remains strict,
+  // including unsigned high bits and PF_FORKNOEXEC, in both directions.
+  for (let bit = 0; bit < 32; bit++) {
+    const mask = 2 ** bit;
+    if (mask === PF_MEMALLOC || mask === PF_MEMALLOC_NOFS) continue;
+    for (const direction of ['set', 'clear']) await test(`MEMALLOC cannot hide bit ${bit} ${direction}`, () => {
+      const from = direction === 'set' ? 0 : mask, to = direction === 'set' ? mask : 0;
+      return refuses([observation(bracket(row({flags: from}), row({flags: to + PF_MEMALLOC})))], /collection: flags/);
+    });
+  }
   await test('witnessed inherited fork then same-identity exec to tool', async () => {
     const c = setup([fork(), fork(), transition()]);
     const result = await checkWatchdog(c.options);
