@@ -591,3 +591,29 @@ app with `touchControls.edgeInset` (`mouseStrategyTouch` in lib/apps.js, unless
 Sides are those of the whole guest screen (`guestScreenBounds`), also when Fill
 shows a crop of it. `dpad.style: 'edge'` is the on-screen pad that does the same
 through `holdCursorAtEdge`, for a game with no scroll keys (Caesar III).
+
+## Empty input checks
+
+A cooperative main slice can establish that the renderer queue is empty and
+that every visible window has completed its native hover barrier. The first
+empty poll must run the normal host checks. Once established, the instance's
+`input_poll_quiet` flag lets GetMessage and PeekMessage skip checking the
+same empty host queue, fetching its token and reporting exhaustion. They
+still observe retained messages, posts, paint, hooks and timers. Enqueue
+through the renderer wake path. Creating or revealing a window, taking
+input, injecting paint or leaving the slice invalidates the flag.
+
+In the main Worker, two consecutive identical unfiltered idle reports
+can use a separate mode. The first acknowledgement is flushed before
+the Worker enables it. GetMessage and PeekMessage atomically read the
+published queue depth at THREAD_RPC slot 8. A nonzero depth or a narrower
+query restores the ordinary import path. RPC flush, asynchronous output
+and presentation also revoke this mode. Guarded observation, snapshot
+clocks and open event metadata prevent entry. JS retains the FIFO and
+publishes depth, while WASM answers repeated empty checks locally.
+
+After a detected empty PeekMessage loop yields
+15, the browser checks the input wake epoch again after clearing the yield.
+A new wake during the round trip schedules reentry immediately. A stable
+epoch permits the existing timer-bounded park. Ordinary empty peeks stay
+nonblocking. See test-wasm-input-poll.js and test-worker-input-slice-wake.js.

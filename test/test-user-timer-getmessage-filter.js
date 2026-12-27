@@ -40,7 +40,7 @@ const queueContract = {
     'src/09a-handlers4-late.wat': ['getmessage_hook_begin'],
   },
   values: {USER_QUEUE_NEWNESS:70000,LOCAL_POST_QUEUES:52000,INPUT_IDLE_STATE:90408,DISPDIB_STATE:90416,
-    PAINT_WORK_COUNTS:90432,
+    PAINT_WORK_COUNTS:90432,THREAD_RPC:90624,
     // Identity guest addressing; no NC/cursor/MM registration in these closures.
     GUEST_BASE:0,NC_FLAGS:0,CURSOR_THREAD_STATE:0,MM_TIMER_MAX:0},
   regions: `(region.declare-fixed $USER_QUEUE_STATUS (base 90000) (size 80) (align 8))
@@ -175,6 +175,22 @@ function run(artifacts, overrides) {
   const check=(name,fn)=>{try {fn();cases.push({name,pass:true});}
     catch(e){cases.push({name,pass:false,error:e.stack});}};
   const fresh=()=>fixture(module);
+  check('Worker quiet polls preserve USER timers and revoke on narrower queries', () => {
+    const f = fresh();
+    f.e.input_poll_quiet.value = 2;
+    f.row(0, A, 2);
+    assert.equal(f.get(0, 0, 0, 0), 1);
+    assert.equal(f.message()[1], 0x113);
+    assert.equal(f.calls.host_check_input || 0, 0);
+    for (const [hwnd, min, max] of [[B, 0, 0], [0, 0x201, 0x209]]) {
+      const scoped = fresh();
+      scoped.e.input_poll_quiet.value = 2;
+      scoped.get(hwnd, min, max, 0);
+      assert.equal(scoped.e.input_poll_quiet.value, 0);
+      assert.equal(scoped.calls.host_check_input, 1);
+      assert.equal(scoped.calls.host_input_pump_idle, 1);
+    }
+  });
   check('production NC readiness uses independent counters for masks 1, 4 and 5',()=>{
     const f=fresh(), base=f.e.PAINT_WORK_COUNTS.value;
     for(const mask of [1,4,5])assert.equal(f.e.ncPending(mask),0,'no NC work registered');

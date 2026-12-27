@@ -74,3 +74,77 @@ for(const scope of scopes)h.input_pump_idle(...scope);
 w.flushAsync();
 assert.deepEqual(seen(),scopes.filter((_,i)=>i!==1).map(a=>'idle:'+a.join(':')));
 console.log('PASS  idle input polls stay in the Worker; tokens still reach the page while an event is open');
+
+// The browser may revalidate the last main-thread top-level rect and
+// packed screen dimensions at each publication. Use real broker requests.
+{
+  const renderer = { canvas: { width: 800, height: 600 },
+    windows: { 8: { x: -5, y: 20, w: 640, h: 480 }, 9: { x: 0, y: 2, w: 8, h: 9, isChild: true } } };
+  const table = { get_window_rect: sigs.get_window_rect,
+    get_screen_size: { params: [], results: ['i32'] },
+    fs_get_file_size: { params: ['i32'], results: ['i32'] } };
+  let screens = 0, rects = 0;
+  const main = RPC.createMainBroker(memory, {
+    get_screen_size() { screens++; return renderer.canvas.width | renderer.canvas.height << 16; },
+    get_window_rect(id, p) {
+      rects++;
+      const { x, y, w, h } = renderer.windows[id];
+      new Int32Array(memory.buffer, p, 4).set([x, y, x + w, y + h]);
+    },
+    fs_get_file_size() { return 1; },
+  }, table);
+  const make = slot => RPC.createWorkerImports(memory, table, m => main.serveRpc(m.slot), { slot }).imports.host;
+  const primary = make(0);
+  function read(api, id = 8) {
+    const { x, y, w, h } = renderer.windows[id];
+    const dst = new Int32Array(memory.buffer, 0x2000, 4);
+    dst.fill(-999);
+    api.get_window_rect(id, 0x2000);
+    assert.deepEqual([...dst], [x, y, x + w, y + h]);
+    assert.equal(api.get_screen_size(), renderer.canvas.width | renderer.canvas.height << 16);
+  }
+  main.publish({geometryRenderer: renderer});
+  read(primary);
+  main.publish({tickMs: 20});
+  read(primary);
+  assert.deepEqual([screens, rects], [1, 1]);
+  renderer.windows[8].x = 42;
+  main.publish({inputPending: 1});
+  read(primary);
+  assert.deepEqual([screens, rects], [1, 2]);
+  renderer.canvas.width = 1024;
+  main.publish({tickMs: 30});
+  read(primary);
+  assert.deepEqual([screens, rects], [2, 2]);
+  primary.fs_get_file_size(1);
+  main.publish({tickMs: 40});
+  read(primary);
+  assert.deepEqual([screens, rects], [3, 3], 'discarded replies stay discarded');
+  read(primary, 9);
+  main.publish({tickMs: 50});
+  read(primary, 9);
+  assert.equal(rects, 5, 'child rect depends on its parent');
+  const other = make(2);
+  read(other);
+  main.publish({tickMs: 60});
+  read(other);
+  assert.deepEqual([screens, rects], [5, 7], 'no cross-thread reuse');
+  read(primary);
+  main.publish({geometryRenderer: null});
+  read(primary);
+  assert.deepEqual([screens, rects], [6, 9], 'disabling drops retained geometry');
+  main.publish({geometryRenderer: renderer});
+  read(primary);
+  const start = rects;
+  renderer.windows[8].w++;
+  main.publish({tickMs: 70});
+  renderer.windows[8].w--;
+  main.publish({tickMs: 80});
+  read(primary);
+  assert.equal(rects, start + 1, 'a later tick cannot re-arm an invalid rectangle');
+  renderer.windows[8].isChild = true;
+  main.publish({tickMs: 90});
+  read(primary);
+  assert.equal(rects, start + 2, 'reparenting requires a fresh answer');
+  console.log('PASS  published browser geometry revalidates only the main top-level answer');
+}

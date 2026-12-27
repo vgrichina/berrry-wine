@@ -36,14 +36,29 @@ assert.equal(glCalls.filter(name => name === 'flush').length, 1, 'duplicate stil
 assert.equal(glCalls.filter(name => name === 'errors').length, 2);
 assert.equal(executor.stats().presents, 2);
 
+executor.reuseFullCopies = true;
+copy(); present();
+assert.equal(copies.length, 2);
+assert.equal(executor.res.get(2).writes, 3);
+assert.equal(executor.stats().copies, 3);
+assert.equal(executor.stats().reusedCopies, 1);
+assert.equal(recorded.at(-1)[0], 'reused');
+copy({ filter: 1 });
+copy();
+assert.equal(copies.length, 4, 'filter changes require a fresh stretch');
+assert.throws(() => copy({ sx: 1 }), /src rect/);
+
 const rt = executor.res.get(1);
 executor.target = { rt, ds: null };
 executor._scissor = () => {};
 record('CLEAR', { mask: CONST.CLEAR_COLOR, colormask: 15, rgba: 0, z: 1, left: 0, top: 0, right: 2, bottom: 2 });
 copy(); present();
+assert.equal(copies.length, 5, 'source writes invalidate the stretch');
 assert.equal(recorded.at(-1)[0], 'full', 'source writes require transfer');
 copy({ dw: 3 }); present();
 assert.equal(recorded.at(-1)[0], 'full', 'partial copy cannot inherit full-copy provenance');
+copy();
+assert.equal(copies.length, 7, 'partial destination writes invalidate the stretch');
 record('UPLOAD', { id: 2, level: 0, face: 0, x: 0, y: 0, w: 1, h: 1, pitch: 4, src: 0, bytes: 4 });
 present(); present();
 assert.deepEqual(recorded.slice(-2).map(x => x[0]), ['full', 'reused']);

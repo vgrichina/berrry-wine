@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "5ab46580f8ddc1bf9a6884e3c2c668271210736dc79f3a29de58d9c5801d9065",
+      "sha256": "005687e8c8048213c23bcc68eb4c90771b8ebfa2ba7b62bdc01e2ad33fd619fe",
+      "reason": "The synchronous owner can certify an empty FIFO after a complete native pump. Repeated empty reads then clear the token without issuing a candidate. Enqueue and new windows revoke that proof. Existing retained events, validation, hook frames, filter admission, queue ownership and spin reentry are unchanged. No callback is moved across a lock or return. The main Worker additionally requires an identical unfiltered acknowledgement and atomically rechecks queue depth on every poll. New events return to the same host owner and metadata checks. Scoped peeks, armed observation and presentation boundaries retain ordinary imports."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "79eb98cf5eac5e28789fbea961c2af5f7a9c107b731067ff31f487681f5b0dd0",
+      "sha256": "77643333f1002a67c29b2baba229baf827423b90137372bf05d4b9c291f392da",
+      "reason": "Only a synchronous, single-app cooperative quantum lends its own exports to the renderer. A Worker rechecks the existing input wake epoch after clear_yield before sleeping on an empty PeekMessage. No new callback survives the quantum or owns a guest return."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "550f297aa59fea624b94750628fc6e375cab5a122cdcc609d578f8f885f838fa",
+      "sha256": "6c552595435d03140167ff971a339d5d2bca7105221f53efd6891cdc86a42651",
+      "reason": "A WeakMap retains a synchronous slice only through its try/finally, revokes the empty proof on new input, and suspends it for nested runs. Native ownership, generation, scoped acknowledgement and time-floor checks precede certification. Hidden windows stay uninitialized until shown. ShowWindow, positioning and MDI layout revoke the proof on reveal."
+    },
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "c0a71651944a4d8a2a78c1a385ff2fd3e6b884bb8889ae1f0be1487dd5eba673",
+      "sha256": "82e7c04e052c858d0aa90b1927cd5e1e708a1b8781e184119ba756f192350e21",
+      "reason": "Window registration, replacement and paint enqueue revoke the current synchronous input proof. These calls do not dequeue an event, retain a window or change callback routing. Hidden windows stay uninitialized until shown. ShowWindow, positioning and MDI layout revoke the proof on reveal."
+    }
+  ]
+}

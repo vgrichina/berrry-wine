@@ -112,6 +112,22 @@ function run(artifacts, overrides) {
   const check = (name, fn) => {try {fn();cases.push({name,pass:true});}
     catch(e) {cases.push({name,pass:false,error:e.stack});}};
   const fresh = () => fixture(module);
+  check('Worker quiet polls preserve USER timers and revoke on narrower queries', () => {
+    const f = fresh();
+    f.e.input_poll_quiet.value = 2;
+    f.row(0, A, 2);
+    assert.equal(f.peek(0, 0, 0, 0), 1);
+    assert.equal(f.message()[1], 0x113);
+    assert.equal(f.calls.host_check_input || 0, 0);
+    for (const [hwnd, min, max] of [[B, 0, 0], [0, 0x201, 0x209]]) {
+      const scoped = fresh();
+      scoped.e.input_poll_quiet.value = 2;
+      scoped.peek(hwnd, min, max, 0);
+      assert.equal(scoped.e.input_poll_quiet.value, 0);
+      assert.equal(scoped.calls.host_check_input, 1);
+      assert.equal(scoped.calls.host_input_pump_idle, 1);
+    }
+  });
   for (const remove of [0,1]) {
     for (const [label,min,max] of [['exact',0x113,0x113],['ranged',0x100,0x120],['all',0,0]]) {
       check(`${label} HWND B remove=${remove}: skip due A without consuming/queuing it`,()=>{

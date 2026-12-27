@@ -7271,6 +7271,14 @@
     (global.set $steps (i32.const 0))
     (i32.const 1))
 
+  ;; 1 = synchronous empty FIFO and completed hover barrier, revoked by
+  ;; the renderer. 2 = Worker duplicate unfiltered idle report, revoked
+  ;; at the next RPC boundary or Present. The Worker must still read the
+  ;; published queue depth on EVERY poll (THREAD_RPC slot 8).
+  (global $input_poll_quiet (mut i32) (i32.const 0))
+  (func (export "set_input_poll_quiet") (param $quiet i32)
+    (global.set $input_poll_quiet (local.get $quiet)))
+
   ;; A GetMessage that retrieved a message (it did not park on its thunk to
   ;; wait, and it consumed its stack frame) replaces the thread's extra info
   ;; with that message's, with full-width input metadata retained until delivery.
@@ -7482,6 +7490,11 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))))
+    (if (i32.eq (global.get $input_poll_quiet) (i32.const 2))
+      (then
+        (if (i32.or (i32.atomic.load offset=32 (global.get $THREAD_RPC))
+              (i32.or (local.get $arg1) (i32.or (local.get $arg2) (local.get $arg3))))
+          (then (global.set $input_poll_quiet (i32.const 0))))))
     (if (i32.ne (global.get $pending_input_packed) (i32.const 0))
       (then
         (call $native_user_event (i32.const 5) (global.get $pending_input_packed))
@@ -7491,8 +7504,13 @@
       (else
         ;; No cache — fetch from JS
         (call $native_user_event (i32.const 3) (i32.const 0))
-        (local.set $packed (call $host_check_input))
-        (global.set $pending_input_token (call $host_check_input_token))
+        (if (global.get $input_poll_quiet)
+          (then
+            (local.set $packed (i32.const 0))
+            (global.set $pending_input_token (i32.const 0)))
+          (else
+            (local.set $packed (call $host_check_input))
+            (global.set $pending_input_token (call $host_check_input_token))))
         (call $native_user_event (i32.const 4) (local.get $packed))
         (if (i32.ne (local.get $packed) (i32.const 0))
           (then
@@ -7802,8 +7820,9 @@
     ;; and let JS wake/re-enter this handler when input/post/paint/timer work
     ;; becomes available.
     (call $input_idle_queue_wait)
-    (call $host_input_pump_idle (global.get $current_thread_id)
-      (local.get $arg1) (local.get $arg2) (local.get $arg3))
+    (if (i32.eqz (global.get $input_poll_quiet))
+      (then (call $host_input_pump_idle (global.get $current_thread_id)
+        (local.get $arg1) (local.get $arg2) (local.get $arg3))))
     (global.set $message_wait_msg_ptr (local.get $msg_ptr))
     (global.set $yield_reason (i32.const 7))
     (global.set $yield_flag (i32.const 1))
@@ -7977,6 +7996,11 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))))
+    (if (i32.eq (global.get $input_poll_quiet) (i32.const 2))
+      (then
+        (if (i32.or (i32.atomic.load offset=32 (global.get $THREAD_RPC))
+              (i32.or (local.get $arg1) (i32.or (local.get $arg2) (local.get $arg3))))
+          (then (global.set $input_poll_quiet (i32.const 0))))))
     (if (i32.ne (global.get $pending_input_packed) (i32.const 0))
       (then
         (call $native_user_event (i32.const 5) (global.get $pending_input_packed))
@@ -7986,8 +8010,13 @@
       (else
         ;; No cache — fetch from JS
         (call $native_user_event (i32.const 3) (i32.const 0))
-        (local.set $packed (call $host_check_input))
-        (global.set $pending_input_token (call $host_check_input_token))
+        (if (global.get $input_poll_quiet)
+          (then
+            (local.set $packed (i32.const 0))
+            (global.set $pending_input_token (i32.const 0)))
+          (else
+            (local.set $packed (call $host_check_input))
+            (global.set $pending_input_token (call $host_check_input_token))))
         (call $native_user_event (i32.const 4) (local.get $packed))
         (if (i32.ne (local.get $packed) (i32.const 0))
           (then
@@ -8329,8 +8358,9 @@
     ;; detector. Every successful Peek remains observable work and breaks it.
     ;; A filtered empty query acknowledges only eligible windows and mouse
     ;; ranges; the host must not treat it as exhaustion of the whole thread.
-    (call $host_input_pump_idle (global.get $current_thread_id)
-      (local.get $arg1) (local.get $arg2) (local.get $arg3))
+    (if (i32.eqz (global.get $input_poll_quiet))
+      (then (call $host_input_pump_idle (global.get $current_thread_id)
+        (local.get $arg1) (local.get $arg2) (local.get $arg3))))
     ;; The block mark is the clock detector's "this loop is pumping an empty
     ;; queue" evidence for its polling-loop widening ($spin_poll_work_max).
     (if (local.get $spin_activity_marked)

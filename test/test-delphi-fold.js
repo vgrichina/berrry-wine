@@ -285,6 +285,8 @@ function rtti(w, b) {
   arr('a0', 0x08, 0, 'ansi');                     // an empty static array
   rec('r2', 0x60, [['ansi', 0], ['a1', 8], ['var', 0x28], ['intf', 0x38], ['wstr', 0x3C], ['dyn', 0x40], ['a0', 0x44]]);
   arr('a2', 0x60, 2, 'r2');                       // array of records of arrays of records
+  rec('value', 24, [['ansi', 16]]);
+  rec('small', 12, [['ansi', 4]]);
   rec('r3', 0xC8, [['a2', 0], ['ansi', 0xC4]]);
 }
 rtti(() => {}, () => {});   // T/PP addresses only
@@ -303,6 +305,8 @@ const INIT = [
   ['InitArray variant 3', IA, { edx: T.var, ecx: 3 }, 'n'],
   ['InitArray intf 1', IA, { edx: T.intf, ecx: 1 }, 'n'],
   ['InitArray dynarray 4', IA, { edx: T.dyn, ecx: 4 }, 'n'],
+  ['InitArray RValue 16', IA, { edx: RVALUE, ecx: 16 }, 'n'],
+  ['InitArray small 7', IA, { edx: T.small, ecx: 7 }, 'n'],
   ['InitArray RValue 3', IA, { edx: RVALUE, ecx: 3 }, 'n'],
   ['InitArray r2 2', IA, { edx: T.r2, ecx: 2 }, 'n'],
   ['InitArray a1 3 (static, nested)', IA, { edx: T.a1, ecx: 3 }, 'n'],
@@ -630,10 +634,10 @@ async function casesUnder(img, branchClock) {
 // Every batch budget from 1 to a call's block count: a batch that runs out
 // inside a helper must stop on the instruction, with the state, the threaded
 // body stops at -- the fold pays for a path only when the budget covers it.
-function everyBudget(off, on, tag) {
+function everyBudget(off, on, tag, cases = CASES) {
   let cut = 0;
   const bad = [];
-  for (const c of CASES) {
+  for (const c of cases) {
     layoutBuf(off, c.buf);
     const full = call(off, c.entry, c.regs).blocks;
     // the same full call in `on` too, so both start every budget from the
@@ -823,6 +827,63 @@ function compareMemoryCases(off, on) {
   for (const inst of [off,on]) { inst.e.set_branch_clock(1); inst.e.set_uop(0); }
 }
 
+// Use independent caller addresses and synthetic RTTI. Mutating the ADD
+// after warm-up must also stop grouping, even with the helper still cached.
+async function scriptArrays(img) {
+  const off = await delphiInstance(img, false, true);
+  const on = await delphiInstance(img, true, true, 0x37F);
+  const entry = STUB + 0x600, alt = STUB + 0x700;
+  for (const t of [off, on]) {
+    for (const pc of [entry, alt]) {
+      const code = [0x8B, 0xC3, 0x8B, 0xD6, 0x8B, 0x0D, ...le32(PP.value),
+        0xE8, ...le32(H.crec - pc - 15), 0x83, 0xC3, 24, 0x83, 0xC6, 24, 0x4F, 0x75, 0xE8, 0xC3];
+      t.mem.set(code, t.g2w(pc));
+    }
+  }
+  const cases = [];
+  for (const branch of [1, 0]) for (const tier of [0, 1]) {
+    for (const t of [off, on]) {
+      t.e.set_uop(tier);
+      t.e.set_branch_clock(branch);
+    }
+    for (const kind of ['save', 'restore', 'short', 'alias', 'source', 'destination', 'changed']) {
+      const pc = kind === 'restore' ? alt : entry;
+      const dst = pc === alt ? BUF + 512 : BUF;
+      const src = kind === 'alias' ? dst + 24 : pc === alt ? BUF : BUF + 512;
+      const regs = { ebx: dst, esi: src, edi: kind === 'short' ? 15 : 16 };
+      const buf = (w, b) => {
+        rtti(w, b);
+        for (const p of [dst, src]) for (let i = 0; i < 384; i += 4) {
+          w(p + i, i % 24 === 16 ? 0 : p + i * 913);
+        }
+        if (kind === 'source' || kind === 'destination') {
+          w((kind === 'source' ? src : dst) + 24 * 14 + 16, BUF + 1200);
+          w(BUF + 1192, 20);
+        }
+      };
+      if (kind === 'changed') {
+        // Change ADD ESI,24 to ADD ESI,25
+        // on a zero source so that the unaligned accesses stay harmless.
+        for (const t of [off, on]) poke(t, pc + 20);
+      }
+      const setup = (w, b) => {
+        buf(w, b);
+        if (kind === 'changed') for (let i = 0; i < 408; i += 4) w(src + i, 0);
+      };
+      for (const t of [off, on]) layoutBuf(t, setup);
+      const before = on.e.delphi_fold_stat(15);
+      const diffs = compare(call(off, pc, regs), call(on, pc, regs), branch, false);
+      const count = on.e.delphi_fold_stat(15) - before;
+      if ((kind === 'save' || kind === 'restore') ? count !== 1 : count === 1) diffs.push('CopyRecord folds ' + count);
+      if (diffs.length) fail('script ' + kind + ' ' + branch + '/' + tier + ' ' + diffs.join(', '));
+      if (kind === 'changed') for (const t of [off, on]) poke(t, pc + 20);
+      if (branch && !tier && (kind === 'save' || kind === 'restore')) cases.push({ name: kind, entry: pc, regs, buf });
+    }
+  }
+  for (const t of [off, on]) { t.e.set_branch_clock(1); t.e.set_uop(0); }
+  everyBudget(off, on, 'relocated script loops', cases.concat(CASES.filter(c => c.entry === IA)));
+}
+
 async function main() {
   bench.ensureBuilt();
   if (!fs.existsSync(EXE)) { console.log('SKIP: ' + path.relative(ROOT, EXE) + ' absent'); return; }
@@ -831,6 +892,7 @@ async function main() {
   everyBudget(off, on, 'branch clock');
   compareMemoryCases(off, on);
   await tierCases(img);
+  await scriptArrays(img);
   // the event pass was entered at each of its three heads, and stopped at one
   {
     const st = (k) => on.e.delphi_fold_stat(k);
@@ -995,8 +1057,8 @@ async function main() {
     if (dflt.e.get_gm_fold() !== 0x7F) fail(`default gm_fold ${dflt.e.get_gm_fold().toString(16)}, want 7f`);
     // eight bits since the GML evaluator (bit 7, 5037fad9d, off by default):
     // a ninth is dropped, bit 7 is kept
-    dflt.e.set_gm_fold(0x1FF);
-    if (dflt.e.get_gm_fold() !== 0xFF) fail(`set_gm_fold(0x1FF) kept ${dflt.e.get_gm_fold().toString(16)}, want ff`);
+    dflt.e.set_gm_fold(0x7FF);
+    if (dflt.e.get_gm_fold() !== 0x3FF) fail(`set_gm_fold(0x7FF) kept ${dflt.e.get_gm_fold().toString(16)}, want 3ff`);
   }
   // x87: one register in use (the scans push into the next, ST0 must
   // survive); a full stack (the first trip's push overflows, IE|SF: that

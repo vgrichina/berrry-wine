@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "c72978358b167c78dcf62c1fdef59507cddc47d548ba71f5af3584340691c4b2",
+      "sha256": "5f77d20d5865ca437723dada5bbe1a47d6553411c4c497b4b56be415a66cacca",
+      "reason": "Cooperative service Sleep readiness uses elapsed guest time modulo the existing 31-bit clock. Observing a deadline acquires no grant and touches no guest frame. Thread liveness, suspension, attach checks and actual dispatch remain with the scheduler."
+    }
+  ]
+}

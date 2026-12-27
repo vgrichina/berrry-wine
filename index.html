@@ -2848,6 +2848,12 @@ Resource-aware Win98 emulator
     // bodies instead of natively (on by default, decode-time; read at launch,
     // host.js; src/10-helpers-delphi-fold.wat).
     if (new URLSearchParams(location.search).has('no-delphi-fold')) window.WineSuperops.delphiFold = false;
+    if (new URLSearchParams(location.search).has('cache-geometry')) window.WineSuperops.cacheGeometry = true;
+    // Match the CLI --gm-fold mask. Omission preserves the module default.
+    const gmFoldParam = new URLSearchParams(location.search).get('gm-fold');
+    if (/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(gmFoldParam) && Number(gmFoldParam) <= 0x3ff) {
+      window.WineSuperops.gmFold = Number(gmFoldParam);
+    }
     // Trace heads: hot heads with no back edge become forward traces (on by
     // default, compile-time; read at launch, host.js). ?no-uop-trace-heads
     // turns them off; ?uop-trace-heads is still accepted and changes nothing.

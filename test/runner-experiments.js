@@ -268,8 +268,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --gm-fold=MASK: the Game Maker runner part of that fold (bit 0 the
   // variable-list scan, 1 the instance-table reads, 2 _FinalizeArray over
   // records, 3 the line collision scan, 4 the point collision scan, 5 the
-  // collision-event pass, 6 the object-filter instance loop); default 0x7F.
-  // Decode-time, every thread.
+  // collision-event pass, 6 the object-filter instance loop, 7 the GML
+  // evaluator, 8 script record copies, 9 single-string record arrays).
+  // Default 0x7F on every thread. Bits 8 and 9 are execution-time gates.
   const GM_FOLD = getArg('gm-fold', null);
   // --gml-diff: the GM 8 GML evaluator's differential test (bit 7 of
   // --gm-fold; 10-helpers-gml-eval.wat): each call its plan accepts runs as

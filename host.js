@@ -3727,6 +3727,9 @@ class WineAssembly {
     // ?no-delphi-fold turns it off. Decode-time.
     const delphiFold = (window.WineSuperops && window.WineSuperops.delphiFold === false) ? 0 : 1;
     if (this.instance.exports.set_delphi_fold) this.instance.exports.set_delphi_fold(delphiFold);
+    const gmFold = window.WineSuperops?.gmFold;
+    const setGmFold = Number.isInteger(gmFold) && typeof this.instance.exports.set_gm_fold === 'function';
+    if (setGmFold) this.instance.exports.set_gm_fold(gmFold);
     // Trace heads: hot heads with no back edge become forward traces
     // (07e $uc_form_trace) instead of no-backedge declines. On by default;
     // ?no-uop-trace-heads turns them off.
@@ -3835,6 +3838,7 @@ class WineAssembly {
       if (this.instance.exports.set_delphi_fold) {
         await this.guestWorker.callExport('set_delphi_fold', delphiFold);
       }
+      if (setGmFold) await this.guestWorker.callExport('set_gm_fold', gmFold);
       if (this.instance.exports.set_uop_trace_heads) {
         await this.guestWorker.callExport('set_uop_trace_heads', uopTraceHeads);
       }
@@ -4041,6 +4045,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_branch_clock', branchClock);
     this.threadManager.recordInheritedWasmGlobal('set_smc_same_block', smcSameBlock);
     this.threadManager.recordInheritedWasmGlobal('set_delphi_fold', delphiFold);
+    if (setGmFold) this.threadManager.recordInheritedWasmGlobal('set_gm_fold', gmFold);
     this.threadManager.recordInheritedWasmGlobal('set_uop_trace_heads', uopTraceHeads);
     this.threadManager.recordInheritedWasmGlobal('set_cpu_sse', cpuSSE);
     this.threadManager.recordInheritedWasmGlobal('set_x87_double', x87Double);
@@ -7089,6 +7094,7 @@ class WineAssembly {
           // its depth is published rather than asked for.
           const q = self.renderer && self.renderer.inputQueue ? self.renderer.inputQueue.length : 0;
           self.guestWorker.broker.publish({
+            geometryRenderer: globalThis.WineSuperops?.cacheGeometry ? self.hostCtx?.renderer ?? null : null,
             tickMs: self._guestTickMs(self.hostCtx && self.hostCtx.sharedAudio),
             inputPending: q,
             keys: self._workerKeyBitmap(),
@@ -7567,7 +7573,11 @@ class WineAssembly {
             park = Number.isFinite(r.timerDue) && r.timerDue >= 0
               ? Math.max(1, r.timerDue) : WineAssembly.MAX_PARK_SLEEP_MS;
           }
-          self._workerParkMain(park, perfSliceDoneAt, true);
+          // A key may arrive after the last empty peek, even while
+          // clear_yield is in flight. As with GetMessage, that wake had
+          // no timer to cancel. Re-enter the saved call without sleeping.
+          if (r.yield !== 15 || inputWakeEpoch === self._workerInputWakeEpoch)
+            self._workerParkMain(park, perfSliceDoneAt, true);
         } else if (r.yield === 11) {
           // Self-SuspendThread on the guest's MAIN thread: park it (runMain's
           // gate, _workerMainSelfSuspendParked) until another thread resumes
@@ -8668,7 +8678,9 @@ class WineAssembly {
         }
       }
       const before = now();
-      ex.run(quantum);
+      if (this.renderer?.runInputSlice && !this._browserNativeInput && !this._multiApp)
+        this.renderer.runInputSlice(ex, ex.run, quantum);
+      else ex.run(quantum);
       const ran = ex.get_last_run_blocks ? Math.max(0, ex.get_last_run_blocks()) : 0;
       const elapsed = Math.max(0, now() - before);
       blocks += ran;

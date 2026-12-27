@@ -150,7 +150,7 @@ class RendererProbe {
 }
 installInputHandlers(RendererProbe);
 
-const watchdog = setTimeout(() => { console.error('FAIL missing protocol event'); process.exit(1); }, 30000);
+let watchdog;
 (async () => {
   assert.strictEqual(RPC.SLOT.INPUT_WAKE, 9, 'JS and WAT reserve RPC slot 9 for input wake');
 
@@ -225,6 +225,8 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   // 100k budget, that completed paint is still held from the browser for the
   // duration of a second long slice. Exercise the actual browser drive loop
   // with a controllable Worker to keep the post-input slices short.
+  // The protocol timeout starts after compiling the guest harness.
+  watchdog = setTimeout(() => { console.error('FAIL missing protocol event'); process.exit(1); }, 30000);
   const loop = driveHost(memory);
   const pump = await loop.pumps.next();
   assert.deepStrictEqual(loop.calls, [], 'no slice before the awaited service pump completes');
@@ -400,6 +402,19 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   // Adverse result ordering: the guest already returned GetMessage wait when
   // a browser key arrives. The reply is still in flight, so no park exists
   // for the wake hook to cancel yet. It must not arm a stale sleep afterwards.
+  const spin = driveHost(memory);
+  (await spin.pumps.next()).resolve();
+  slice = await spin.slices.next();
+  spin.wine.guestWorker.callExport = async name => {
+    assert.strictEqual(name, 'clear_yield');
+    spin.r.handleKeyDown(0x45, { code: 'KeyE' });
+  };
+  slice.finish({ yield: 15, blocks: 0, timerDue: 50 });
+  assert.strictEqual((await spin.schedules.next()).delay, 0,
+    'a key during PeekMessage clear_yield cancels the pending park');
+  assert.strictEqual(spin.timers.size, 0);
+  await spin.stopAtPump();
+
   const raced = driveHost(memory);
   (await raced.pumps.next()).resolve();
   slice = await raced.slices.next();

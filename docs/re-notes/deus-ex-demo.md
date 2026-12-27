@@ -2416,3 +2416,20 @@ handlers use identical records so strict full replay works without flushing.
 The Training turn passed all 12 replays. Median CPU rose 0.52% versus
 generic aliases, with mixed signs across rounds. Keep disabled. Neon
 reviewed both ARM64 outputs. This is independent of the store-pair patch.
+
+### Liberty Island campaign, run 20261225-liberty
+
+762b17561, 640x480, cooperative branch clock, D3DIM null, 200000 batch
+size, 25 ms, seed 42. New Game, decline Training, Easy, JC Denton.
+With the game cursor at (329,342), mousemove:395:292 put it on Start Game.
+Held mousedown:320:240 for seven steps and released. Full input in route.txt.
+Two independent boots on Mac and Boat produced matching offline frames
+at the dock (save batch 2285) and Paul conversation (3162). Fixed-work
+replays agreed on block and present counts and the null command hashes.
+
+Dock walk and turn, batches 2287–2382, 30 presents, 659.4M micro-op visits.
+Paul dialogue, 3164–3259, 75 presents, 786.9M. Dock costs 2.1x the visits
+per present. V8 sampled uop_fast at 55.4/50.5% on Mac and 47.7/49.8% on
+Boat. No grouped region held 5% of entries across both. Start with the
+dock and attribute extra visits per present before attempting another fusion.
+No browser rate, full-state comparison or release qualification from this run.

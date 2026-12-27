@@ -5252,3 +5252,400 @@ requires roughly another millisecond per step in these windows, or lower
 host contention; optimizing the already nonblocking GPU transport would
 not address the measured main-worker limit. The publish hold remains in
 place pending sustained full-speed evidence.
+
+## 2026-12-25 — first generated Mines, fixed work on Boat
+
+At 762b17561, the frozen Classic route in
+`scratch/runs/20261225-spel-worlds/` completed the tutorial through
+ordinary movement, whip, rope and bomb controls. The journal image at
+39285 reads TUTORIAL CAVE COMPLETED. The next cave at batch 47158 shows
+four hearts, four bombs, four ropes and $0, a ladder, snakes, spikes and
+push blocks. The earlier repeated walk under the tutorial HUD is a
+different workload. The graphics journal can lose surface contents at
+rebase. Its latest present was reconstructed offline only for navigation.
+
+Use `proof/svgame.wasnap`, SHA-256
+`461a9a3fc7febd9945e058bf0a87c8007daae692765a859a90bfb64a5ca269af`,
+and the exact options and movement schedule in `proof/clean.sh`. The
+machine used Node 24.18.1, the registered Classic files and msvcrt.dll,
+null D3D9, branch clock, 100000 blocks per batch and a 1024x768 desktop.
+The plain [47159,47459) interval took 15.532 seconds of process CPU in
+one shared-host observation. The V8 profile and plain restore agreed on
+54 presents, 10029 draws, 98051388 blocks, and at 47461 guest hash
+`24abfb6ac44a8664`, 2802687 crossings, their digest and all host parts.
+An earlier pair verified at the timing endpoint and included verification
+overhead. Use the clean runs only.
+
+The sampled self shares include 17.7% in nativeInputPumpIdle, 4.8% in
+input_pump_idle, 20.1% in $uop_fast and 9.5% in $th_fpu_mem_ro. Test
+whether the repeated empty input scan is needed before changing the
+interpreter. Preserve first-window initialization and actual native
+pointer arrivals, including ownership and generation checks. These are
+diagnostic samples from a shared box. No speedup or browser cadence claim.
+
+Mac arm64 replay of that Boat save (scratch/runs/20261225-spel-mac)
+matched the plain and V8 runs on both hosts, including memory hash,
+guest hash, crossing count and digest, host parts and all three work
+counts. Mac plain CPU was 27.434 s under heavy load. Mac V8 self shares
+were 16.7% nativeInputPumpIdle, 4.7% input_pump_idle, 20.0% $uop_fast
+and 9.7% $th_fpu_mem_ro. Measure the actual Mines worker in Chrome
+before changing polling, since lib/guest-rpc.js already coalesces polls.
+
+### Second Mines floor and transition into Level 3
+
+Boat run `20261225-spel-worlds` continued through the Level 1 scoreboard
+and a second generated cave with the Snake Pit message. The second
+paired replay used `proof/svminesB.wasnap` at batch 70580 and measured
+[70581,70881). Plain CPU was 13.807 s for 112,319,422 guest blocks,
+60 presents and 12,741 draws. The plain and profiled replay agreed at
+70883 on guest hash de8518122050af34, 3,103,655 crossings, their digest
+and host parts. Input polling contributed 21.4% of self samples and
+`$uop_fast` 20.8%. Both caves use the headless null D3D9 executor.
+
+The in-game Level 2 completion screen at 89869 showed $4200 total
+and 1:05 cumulative time. To reproduce the stall below, restore
+`proof/svstallB.wasnap` with `--trace-api=Sleep`. EIP 0x865df7 is
+the return address. Thread 0xe1004 was waiting at 107366. After the
+fix, thread 0xe1005 replaced it and movement and jump controls worked
+on Level 3. Resume from `proof/svCentry.wasnap` per the run README.
+Later worlds and a complete playthrough remain unverified.
+
+### Mines input polling and the floor 2 transition (2026-12-25)
+
+The saved svgame renderer had 22 windows, only two visible. Waiting for
+every hidden window to initialize prevents an empty-poll shortcut. The
+cooperative path checks visible windows and invalidates on reveal. With
+the saved visibility and pump flags in a synthetic 50,000-peek test, the
+queue, token and idle imports each fell to one per synchronous slice.
+See scratch/runs/20261225-input-wake. Browser Worker FPS remains unmeasured.
+
+A separate Level 2 exit stall survived without a restore. The guest slept
+for 10 ms and the next cooperative turn crossed the service clock's 31-bit
+wrap. The recorded deadline 2147463833 then looked far in the future.
+Comparing elapsed service time from the start of Sleep restored progress.
+Boat replayed svBclear with X down/up at 89870/90040 and 91642/91782.
+Compare b52.png with svCentry.png at batch 93483 under
+scratch/runs/20261225-spel-worlds. The latter reached floor 3 using the
+isolated scheduler patch and original module. Use that module with those
+savepoints, since snapshots pin their Wasm hash.
+
+### 2026-12-25 | Worker polling on two generated Mines floors
+
+Scratch run 20261225-worker-poll used two separate Chrome 159 Threads
+sessions on the M1. Both entered START from the title after a tutorial
+death. The generated Mines 1-1 layouts averaged 17.99 and 12.77 GM steps/s
+on the loaded Mac. Both used the same build. Cave B retired 1.20M guest
+blocks per step against 623k on A. It had 447 JS input checks over 408
+steps and zero duplicate idle acknowledgements. Neither cave entered
+the new repeated-poll mode during its measured windows. The shortcut
+is exercised in startup and synthetic loops. The large CLI empty-pump
+share does not transfer to these gameplay windows. Profile the busier
+map by guest blocks per logical step before pursuing further input work.
+
+### 2026-12-25 | Generated Mines in Playwright WebKit 26 and separate CLI replays
+
+Scratch 20261225-mines-cpu, visible Apple GPU Threads. Four Mines 1-1
+windows (idle, jump/whip twice, idle) saw 352 JS checks and 320 idle
+reports over 307 GM steps. Zero consecutive duplicates in a batch and
+zero quiet activations, after 534 before measurement. Safari.app remains
+untested. The main guest Worker retired 987k of 1.179M blocks/step.
+host.js also adds lastWorkerSliceBlocks to the HUD. The loaded Mac ran
+9.52 steps/s alongside profiling, unsuitable for browser comparisons.
+
+Separate old-module CLI snapshots svgame and svminesB matched their
+respective Boat call digests, snapshot parts, draw, present and block
+counts. Hashes and globals differed with histograms enabled. T0
+PeekMessage returns at 0x470d89 averaged 17,130 and 17,031 per present.
+Overall retired blocks per present rose only 3.1% between those layouts.
+The largest positive 256-byte dispatch delta was in Delphi string
+helpers at 0x405900 (+816 entries/present). System.Move and _CopyRecord
+also increased (+204 and +189). Dispatch entries omit internal uop work.
+These rooms did not reproduce the Chrome spread. Capture the same busy
+browser room with main Worker guest counters before targeting a helper.
+
+### 2026-12-25 | Chrome main Worker, two generated Mines 1-1 layouts
+
+See scratch/runs/20261225-mines-main/REPORT.md. Snake Pit to second
+layout, main blocks per GM step rose from 482k to 863k. Three uop
+programs (0x406e16, 0x4ad973, 0x4ad7bd) rose from zero to 267k
+blocks/step, about 70% of that increase. The jump/whip comparison
+repeated it (2k vs 270k). CPU profiles put uop_fast plus uop_run at
+45% and 53% of sampled Worker time. Blocks are not CPU percentages.
+
+The 0x4ad6df and 0x4ad880 instance-list loops call 0x4ad780 and
+0x4ad930. Both request dynamic array lengths twice per entry. Check
+the requested vs existing lengths, ownership and allocator effects
+in a matched busy replay before considering a guarded same-length
+path. Keep the normal Delphi behavior on shared arrays. Repeated
+polling appeared in pause (127 activations over 135 steps), then
+disappeared on resume (zero over 78). No production edits in this run.
+
+### 2026-12-25 | Boat floor 3 array resizing
+
+In scratch/runs/20261225-mines-array, svCentry recorded 63020 calls
+from the four hot sites (4ad7a1, 4ad7bd, 4ad954, 4ad973). All requested
+944 existing elements, refcount one, unchanged pointer. The allocator
+still needs its tag and capacity guards. The scratch-only WAT prototype
+also needs the uop compiler to recognize the helper boundary.
+
+Boat replayed the two x86 list loops with the recorded 342-instance
+order and parent links, reconstructed memory and preallocated rows.
+CPU medians were 49.318 to 28.686 ms, median paired reduction 43.07%
+over 13 warm pairs, identical 3024179 charged blocks and fixture state.
+This is a loop benchmark only. See REPORT.md for the patch, guard
+limitations, native captures and validation still needed before enabling.
+
+### 2026-12-25 | Whole-game validation of the array shortcut
+
+Boat 20261225-array-game earned three new Mines checkpoints on the
+isolated trial module. Each passed five pairs of 300-batch replays with
+matching guest hash, parts, crossing digest, block counts and null GPU
+commands. Median CPU change (on versus off) was −5.0%, +3.1%, +2.1%
+on floors 1–3. Only 6/15 pairs got faster. Floor 3 handled 182846 calls
+per timed window, yet paired results ranged from 21.8% faster to 15.2%
+slower. Keep the shortcut disabled. The loop-only improvement has not
+translated into a measurable whole-game benefit. See REPORT.md and
+metrics.json in that run for the order, CPU affinity and raw pairs.
+
+### 2026-12-26 | Mines 3 script argument traffic
+
+Boat run 20261226-gm-next, array-game checkpoint svCentry, batches
+93544..93843. The 16-record argument loops at 0x529198 and 0x529297
+accounted for 260560/467617 _CopyRecord calls. Managed string pointers
+were null on both sides in 8135/8142 whole saves and 6515/8143 whole
+restores. Test one guarded loop at a time, starting with saves. Check
+source tags separately because destination scalar fields may be stale.
+The existing individual copy fold already succeeded 457990 times.
+Round (9080) led named builtins, followed by abs (2567) and
+collision_line (2062). These are dynamic calls, not CPU shares.
+
+### 2026-12-26 | Mines 3 evaluator registration and list rebuilds
+
+Boat 20261226-gm-active, svCentry. Check gml_eval_stat(1) before
+interpreting mask 255. All six Delphi code groups were occupied on
+restore, one fully redundant. ge_check passed but dfold_op returned
+zero. Conservatively covering the evaluator with the redundant slot in
+both arms gave 92,571 native evaluations in 300 batches. Five paired
+CPU changes ranged from -2.20% to +8.37% with a -0.21% median. The
+guest hashes differed despite matching commands. Leave it disabled.
+Two raw SW differences were confined to the TOP field, with actual
+TOP/tag matching. See REPORT.md for limitations.
+
+Separate probes counted 47,302 visits per list loop in play, none
+after Escape, and no inner row growth. Timer return 49a613 explained
+933,324 of 954,285 visits to 4238e8 in play. A private Wasm fixture
+rebuilt both lists byte-for-byte over the captured 342-instance order.
+It omits guest machine state and fallback semantics. Test those before
+integrating. Raw listings and profiles are in the same run ID on Boat.
+
+### 2026-12-26 | Guarded instance-list updates
+
+Boat 20261226-gm-lists. Scratch only at 762b17561 plus arr.patch,
+set_arr_on(2). The two update calls at 4ad780 and 4ad930 cost 66
+and 64 + 18 per visited ancestor respectively on the preallocated
+fixture. Normal threaded and opt-in uop DFOLD paths reproduced the
+fixture state and budget cuts. Default mask fixture CPU fell from
+57.015 to 18.469 ms per 46 double passes. The 38-batch Mines 3
+WARP window handled 13,669 updates. Seven paired CPU changes ranged
+from -31.16% to +29.51%, median -1.71%. Keep disabled. Snake Pit had
+zero hits in the short control. The strict comparison differed only
+on the 16 UOP_HOT pages. With those translation counters explicitly
+private and matching cache flushes, Node, d8 and SpiderMonkey passed
+guest hashes. See REPORT.md for the experimental scope and limitations.
+
+### 2026-12-26 | Chrome Worker and Delphi 16-slot initialization
+
+Boat 20261226-gm-chrome, Chrome 151. The earlier list handler had
+zero activations across two live generated 1-1 layouts. The busy
+Mines 3 replay did hit it, but paired Worker CPU remained noisy.
+In the 26-step svCentry probe all 13,223 round/abs/floor/frac calls
+had numeric inputs and results. 6,238 round arguments had operator
+roots and 2,842 variable roots. All 1,576 floor/frac arguments were
+abs calls. The helper-body-only cost was small relative to 526fc0.
+
+Scratch init.patch on top of arr.patch, mode 4. Validate one Delphi
+type plan against all sixteen 24-byte records. Keep the sixteen
+managed-string stores and final register and flag effects. Paired
+full-call fixtures saved 24–29% CPU. In a live main level 251,822
+hits in 331 enabled steps, 330 control steps, median paired main
+Worker CPU -3.25% with range -19.25% to +25.37%. No established
+gameplay improvement. Keep disabled. See REPORT.md and results on
+Boat. No production runtime change.
+
+### 20261226-gm-combined — Boat, Delphi argument and script loops
+
+Isolated full.patch and REPORT.md in scratch/runs/20261226-gm-combined.
+Both 16-record save/restore loops at 529198 and 529297 saved 86–88%
+CPU in all-null fixtures. Cleanup alone was inconsistent. All 20 Chrome
+Mines 3 guest hashes matched. The 38-batch replay used 7.29% more CPU
+at the paired median. On one live main layout, enabling initialization,
+cleanup and copying cut main Worker CPU per step by 12.93% across six
+pairs (661 steps). Queue wait also fell and the dispatch count changes
+with grouping. Keep disabled. Isolate copy and copy plus initialization
+on multiple layouts before considering a general implementation.
+
+### 2026-12-26 — Generic Delphi record loops and Chrome stalls
+
+Run `scratch/runs/20261226-gm-split/REPORT.md` includes fixtures, WARP
+results, live timing and the Chrome trace summary. From a fresh build
+(`bash tools/build.sh`) compare `?app=spelunky_classic&threads&perf` with
+the same URL plus `&gm-fold=0x37f&cache-geometry`. The default mask stays
+0x7f. Bit 0x100 groups a verified 16-record copy loop with null managed
+strings. Bit 0x200 batches eligible Delphi record array initialization.
+The separate geometry switch revalidates published main-window coordinates
+and screen dimensions. Use the ordinary paths on guard failures.
+
+All 42 fixed-work replays matched across Mines 3 and Snake Pit. Paired
+CPU changes for both folds were -0.60% and +0.53% respectively. In an
+active main level on a temporary four-vCPU Boat machine, the two folds
+and geometry cache reduced mean main Worker CPU from 31.84 to 30.04 ms
+per step. Logical cadence went from 15.36 to 15.09 steps/s. Another
+main-level trace showed 21 Chrome canvas GL waits taking 3.85 s of
+10.52 s. The machine ran software graphics and experienced CPU steal.
+No evidence here establishes a steady 30 FPS or supports changing defaults.
+
+### 2026-12-26 — CPU follow-up on Mines 3 and Snake Pit
+
+See `scratch/runs/20261226-gm-mix/REPORT.md`. At mask 895 the main
+instance executed 5.27M LDX32 and 6.22M PUSH32/POP32 operations in
+Mines 3. The x87 service saw 207,763 FLD m80 and 102,020 FRNDINT.
+SEAMS and DFOLD did not improve both levels. A single-decode FLD m80
+with the regular push reserving a stack slot saved 2.4–5.3% in a tight
+loop but paired whole-window CPU changed by +2.61% and +0.84% on shared
+Boat. The other version split out the exact-image writer and slowed
+the fixture. Keep both patches in scratch. All 114 timed replay hashes
+matched. Stock test-x87-fast-arms.js case 376 diverged in both the
+original and first trial. Direct old/new comparisons agreed across 2,000
+seeds per mode per trial. No new hardware graphics or display FPS result.
+
+### 2026-12-26 — Combined Delphi, input, presentation and GameMaker trials
+
+See `scratch/runs/20261226-gm-bundle/REPORT.md`. Two shared Boat Chrome
+main layouts yielded 1,447 logical steps across five modes. Skipping
+580 repaint requests for already reused pictures gave inconsistent timing.
+Delphi batching plus geometry caching and quiet polling lowered synchronous
+wait from 2.58 to 0.87 and 3.14 to 0.61 ms/step. No steady 30 FPS.
+The 56 initial and 40 partially compacted CPU replays matched, but the
+numeric evaluator never ran in the latter or either browser capture.
+Merging a new invalidation range with a nearby existing one as well
+activated the evaluator. Both EF and AEF then failed final guest hashes
+on both floors, including differences in guest stack and virtual backing.
+Keep this experiment disabled. A mask alone does not prove execution.
+
+### 2026-12-26 — Numeric evaluation memory audit and adjacent loads
+
+See `scratch/runs/20261226-gm-effects/REPORT.md`. On Mines 3 and Snake
+Pit all 116 differing mapped words were at +12 or +28 of 40-byte
+variable rows (value padding and tail). The other fields of the 68
+affected rows matched at 224 main run returns. The final stack still
+differed, including 17 words above the final Mines 3 ESP. Keep the
+numeric evaluator disabled. The first x87 diagnostic mismatch would
+produce identical FNSTSW AX under the runtime's TOP composition.
+
+An experimental adjacent LDX32 shortcut passed 42 targeted cases and
+all 28 fixed-work replays. Median paired CPU changes were -6.08% and
++9.67% respectively on shared Boat. No consistent gain. Scratch only.
+
+### 2026-12-26 — Translator-selected adjacent loads
+
+See `scratch/runs/20261226-ldx-translate/REPORT.md` and `translate.patch`.
+The trial moves pair selection into uc_encode_write and keeps the
+second load available for an ordinary window miss. All 36 timed and
+four profiling replays matched on Boat. All 164 histogram bins agreed.
+At most 1.18% of dispatches on Mines 3 and 1.47% in Snake Pit could
+be avoided. Paired median CPU changed by +2.74% and -2.53% respectively,
+within substantial variation. No consistent gain. Scratch only.
+
+### Three dispatch changes together on Boat, 2026-12-26
+
+See `scratch/runs/20261226-gm-wide/REPORT.md`. Adjacent POPs,
+adjacent PUSHes and LDX32 followed by PUSH covered about 7% of
+dispatches together. All 64 timed and audit guest hashes matched.
+The combined median paired CPU change was +13.46% on Mines 3 and
+-1.47% on Snake Pit. No individual pattern improved both medians.
+Scratch only. Separate idle timer polls from active simulation next.
+
+### 2026-12-26 | Boat frame-wait attribution
+
+See `scratch/runs/20261226-gm-phase/REPORT.md`. The live return
+slot for 49a64c accounts for 62.3% and 68.4% of replay uops in Mines 3
+and Snake Pit. Outside that wait the timer helper is 0.37% and 1.00%.
+Two variable-read programs and three binary-expression programs
+together are 27.9% and 30.9% of remaining uops. Prioritize those
+together. Recorded polling is fixed and may differ from live Chrome.
+All 14 replay guest hashes matched. Diagnostic only.
+
+### 2026-12-26 | Expression-path dispatch groups
+
+See `scratch/runs/20261226-gm-frame/REPORT.md`. Three generic sequences
+for cleanup and frame setup/teardown together changed paired non-wait
+replay CPU by -4.15% on Mines 3 and +1.22% on Snake Pit, with wide
+variation. All 32 guest hashes matched. Keep in scratch. The numeric
+evaluator remains disabled and the clock park remains time bounded.
+
+### 2026-12-26 | Coordinate getter stack effects
+
+See `scratch/runs/20261226-gm-exact/REPORT.md`. For 3599 unqualified
+x/y reads, restoring 26 guest stack words reduced differing main-stack
+snapshots from 25/224 to zero. The first missing word was 0x525e0a.
+With diagnostic counting outside hashed memory both variants passed
+the endpoint verifier. Preserve the intermediate stack checks. The
+private counter is for this experiment only. Non-wait paired CPU was
++9.15% and -14.32% respectively on Mines 3 and Snake Pit. Wider
+expression and row padding effects remain unresolved. Scratch only.
+
+### 2026-12-26 | Instance reads with constant arithmetic
+
+See `scratch/runs/20261226-gm-rows/REPORT.md`. Version-gated scratch
+trial with 9227 hits including 492 binary expressions. Both levels
+matched the sampled stack, registers and previously affected records.
+All 34 non-diagnostic guest hashes matched. Diagnostic runs failed the
+hash with five counter words changed per level on inspected pages.
+Median paired non-wait CPU changed by +10.84% on Mines 3 and -5.41%
+on Snake Pit. Keep disabled. No live FPS measurement.
+
+### 2026-12-26 | Direct stack writer for expression trials
+
+See `scratch/runs/20261226-gm-compact/REPORT.md`. A checked mapping
+for the entire frame reduced ge_run code size 6.2% on V8 and 13.0%
+on Ion. All 50 hashes and 224 sampled returns matched. Paired median
+active CPU vs ordinary execution rose 2.63% on Mines 3 and 10.33% on
+Snake Pit. Shared Boat results were noisy. Keep the evaluator disabled.
+
+### 2026-12-26 | Live Chrome step deadlines on shared Boat
+
+See `scratch/runs/20261226-gm-deadlines/REPORT.md`. A generated main
+level ran at 5.59 logical steps/s untraced. All 87 intervals missed
+33.33 ms. In the separate trace, 11 GL completion waits occupied 6.45
+of 15.28 seconds. Median step intervals were 642 ms with overlapping
+waits and 110 ms without. Untraced main Worker CPU was 41.16 ms/step
+plus 33.68 ms runnable wait. Same-launch CDP identified SwiftShader
+despite an Intel WebGL string. No hardware FPS inference or default change.
+
+### 2026-12-26 | Live Canvas2D and repaint trial
+
+See `scratch/runs/20261226-gm-canvas/REPORT.md`. Chrome 151 on shared
+Boat, SwiftShader, two generated main levels. Ordinary vs suppressed
+repaint on verified picture reuse gave 7.97 vs 10.32 steps/s with
+default Canvas2D and 11.76 vs 12.56 with software Canvas2D. The latter
+removed the traced GL waits. Dropping vertices alone gave mixed results.
+Bypassing all WebGL executor work gave 29.53 logical steps/s with zero
+pictures and p95 39.61 ms. Isolate draw submission vs clear, copy and
+present next. Layout and load varied. No shipping changes.
+
+### 2026-12-26 | Main level draw batching and repeated stretches
+
+See `scratch/runs/20261226-gm-submit/{trial,isolate,direct,pixels}.json`.
+Shared Boat Chrome 151 SwiftShader with software Canvas2D and prior repaint
+reuse. Pooled logical steps/s in a mirrored trial were 13.13 baseline,
+15.80 batching adjacent compatible sprite draws, 14.67 skipping redundant
+full stretches and 17.66 combined (binding check had no hits). Combined
+p95 gaps were 92 and 66 ms. Replay of 4,308 draws over 12 frames and
+six repeated stretches matched every byte. Later combined controls
+fell to 11.06 steps/s, with 27.37 when PRESENT was suppressed. Direct
+readPixels delivery gave 10.12 vs 10.05. Load varied substantially.
+Separate bitmap transfer from final presentation draw in future profiles.
+
+Only the stretch optimization moved into the executor behind the disabled
+reuseFullCopies option with onReusePresent. Browser timings above used
+the scratch prototype. Reuse, transport and D3D9 stretch tests passed.

@@ -6262,6 +6262,15 @@ async function main() {
   // startup/inspection/yield exports. Do not select a Worker here until those
   // paths also stop mutating the local instance's guest registers.
   const localMainOwner = require('../lib/guest-main-owner').createGuestMainOwner({ localExports: instance.exports });
+  // The injected queues change between local runs. Once inside a run,
+  // only renderer producers can append. Observers need every crossing.
+  const inputOwner = { ...localMainOwner, run(steps) {
+    if (!renderer?.runInputSlice || WORKER_THREADS || mainSchedulerObserver ||
+        replayRecorder || cliObservation || crossingCensus || guardedInput?.hasReceipts() ||
+        inputEvent || inputQueue?.length || crossThreadMsgs.length)
+      return localMainOwner.run(steps);
+    return renderer.runInputSlice(instance.exports, localMainOwner.run, steps);
+  }};
   const mainOwner = hasFlag('d3dim-render-owner') ? Object.freeze({ ...localMainOwner,
     async run(steps) {
       const result = localMainOwner.run(steps);
@@ -6269,7 +6278,7 @@ async function main() {
       await d3dimExecutionOwner.turn();
       return result;
     },
-  }) : localMainOwner;
+  }) : inputOwner;
   if (hasFlag('d3dim-render-owner')) {
     if (ctx.d3dimBackend !== 'software' || ctx.gpuStreamDump || WORKER_THREADS)
       throw new Error('--d3dim-render-owner requires cooperative guest scheduling and software rendering without a stream dump');

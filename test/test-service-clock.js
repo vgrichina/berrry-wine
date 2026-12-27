@@ -148,6 +148,21 @@ function evaluate(parts, total=4000, idle=0) {
   assert.equal(tm.releaseSemaphore(sem,1,0),1);
   assert.equal(tm.resolveWait(request,siblingState,{}).result,0,'signal wins immediately');
   assert.equal(tm.waitSingle(sem,0,1),0x102,'idle and deadline probes did not duplicate a grant');
+  // A cooperative Sleep can end on either side of the 31-bit wrap.
+  const wrap = 2 ** 31;
+  f.clock.advanceIdle(wrap - 5 - f.clock.batchTicks());
+  tm._mainSleepUntil = wrap + 100;
+  Object.assign(t, {sleepUntil:wrap + 5, lastSleepMs:10, sleepCount:1});
+  assert.equal(tm.hasDueSleeper(), false);
+  assert.equal(tm.serviceIdleDelay(), 10);
+  f.clock.advanceIdle(6);
+  assert.equal(tm.serviceIdleDelay(), 4, 'crossing zero does not wake a sleeper early');
+  f.clock.advanceIdle(4);
+  assert.equal(tm.hasDueSleeper(), true);
+  assert.equal(tm.serviceIdleDelay(), 0);
+  t.sleepUntil = 2147463833;
+  assert.equal(tm.hasDueSleeper(), true, 'overdue before rollover stays due');
+  assert.equal(tm.serviceIdleDelay(), 0);
   // Non-consuming reads cannot mint time; fractional work survives partitions.
   const before=f.clock.batchTicks();for(let n=0;n<1000;n++)assert.equal(f.clock.getTicks(),before);
   if (!process.env.SERVICE_CLOCK_CASE) {

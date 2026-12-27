@@ -395,6 +395,7 @@
   "lib/render-worker.js#transfers": "unclassified",
   "lib/render-worker.js#used": "unclassified",
   "lib/render-worker.js#waiters": "unclassified",
+  "lib/renderer-input.js#inputSlices": "transient",
   "lib/renderer-input.js#_diKeyboardClients": "renderer",
   "lib/renderer-input.js#_directInputMousePoints": "renderer",
   "lib/renderer-input.js#_extendedDomCodes": "renderer",

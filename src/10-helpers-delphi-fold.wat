@@ -1244,6 +1244,121 @@
       (else (call $di_ia_plan (local.get $p) (local.get $ti) (local.get $n) (i32.const 0)))))
     (if (i32.or (i32.lt_s (local.get $b) (i32.const 0)) (global.get $di_bad)) (then (return (i32.const -1))))
     (local.get $b))
+  ;; _InitializeArray of records with one AnsiString. All elements have
+  ;; the same layout. Check the original plan once, with the destination
+  ;; extent covering *every* element so later stores cannot alter RTTI.
+  (func $di_string_array (param $p i32) (param $ti i32) (param $n i32) (result i32)
+    (local $size i32) (local $off i32) (local $len i32) (local $cost i32)
+    (block $no
+      (br_if $no (i32.gt_u (i32.sub (local.get $n) (i32.const 2)) (i32.const 62)))
+      (br_if $no (i32.ne (call $gl8 (local.get $ti)) (i32.const 14)))
+      (local.set $size (call $gl32 (i32.add (local.get $ti)
+        (i32.add (call $gl8 (i32.add (local.get $ti) (i32.const 1))) (i32.const 2)))))
+      (br_if $no (i32.gt_u (i32.sub (local.get $size) (i32.const 4)) (i32.const 252)))
+      (local.set $off (i32.sub (call $d_one_str_field (local.get $ti)) (i32.const 1)))
+      (br_if $no (i32.gt_u (local.get $off) (i32.sub (local.get $size) (i32.const 4))))
+      (local.set $len (i32.mul (local.get $size) (local.get $n)))
+      (br_if $no (i32.lt_u (i32.add (local.get $p) (local.get $len)) (local.get $p)))
+      (br_if $no (global.get $dbg_any))
+      (br_if $no (global.get $watch_addr))
+      (br_if $no (global.get $selective_watch_on))
+      (br_if $no (i32.eq (call $palette_span_resolve (local.get $p) (local.get $len) (i32.const 1))
+                         (global.get $NULL_SENTINEL)))
+      (global.set $di_lo (local.get $p))
+      (global.set $di_hi (i32.add (local.get $p) (local.get $len)))
+      (global.set $di_work (i32.const 0))
+      (global.set $di_bad (i32.const 0))
+      (br_if $no (i32.ne (call $di_ia_plan (local.get $p) (local.get $ti) (i32.const 1) (i32.const 0))
+                         (i32.const 16)))
+      (br_if $no (global.get $di_bad))
+      ;; Six outer branches, ten per element. RET charges itself.
+      (local.set $cost (i32.add (i32.const 6) (i32.mul (local.get $n) (i32.const 10))))
+      (br_if $no (i32.eqz (call $d_can (local.get $cost))))
+      (call $d_charge (local.get $cost))
+      (loop $again
+        (call $gs32 (i32.add (local.get $p) (local.get $off)) (i32.const 0))
+        (local.set $p (i32.add (local.get $p) (local.get $size)))
+        (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+        (br_if $again (i32.gt_u (local.get $n) (i32.const 1))))
+      ;; The last iteration supplies all visible register and flag effects.
+      (call $di_ia_run (local.get $p) (local.get $ti) (i32.const 1))
+      (return (i32.const 1)))
+    (i32.const 0))
+
+  ;; Resolve a read and exclude aliases with the bulk destination, including
+  ;; the pointer chain to the field type. A failed proof leaves the ordinary
+  ;; single-record fold in charge.
+  (func $dc_read (param $p i32) (param $len i32) (param $dst i32) (result i32)
+    (local $a i32)
+    (local.set $a (call $palette_span_resolve (local.get $p) (local.get $len) (i32.const 0)))
+    (if (i32.eq (local.get $a) (global.get $NULL_SENTINEL)) (then (return (i32.const 0))))
+    (if (call $palette_spans_overlap (local.get $dst) (i32.const 384) (local.get $a) (local.get $len))
+      (then (return (i32.const 0))))
+    (local.get $a))
+
+  ;; GM script argument save/restore. Entered at the signature-checked
+  ;; Delphi _CopyRecord with a validated 24-byte record, one string at +16
+  ;; and the checked FILD Move for both the prefix and the tail. Inspect
+  ;; the live caller on every admission. Neither its VA, the helper's VA
+  ;; nor the address of the typeinfo pointer is part of the signature.
+  (func $dc_script (param $entry i32) (param $dst i32) (param $src i32) (param $ti i32) (result i32)
+    (local $a i32) (local $b i32) (local $sp i32) (local $ret i32) (local $pc i32)
+    (local $slot i32) (local $f i32) (local $i i32)
+    (block $no
+      (br_if $no (i32.ne (i32.load offset=12 (global.get $reg_base)) (local.get $dst)))
+      (br_if $no (i32.ne (i32.load offset=24 (global.get $reg_base)) (local.get $src)))
+      (br_if $no (i32.and (i32.or (local.get $dst) (local.get $src)) (i32.const 3)))
+      (br_if $no (i32.eqz (call $d_can (i32.const 384))))
+      (br_if $no (global.get $dbg_any))
+      (br_if $no (global.get $watch_addr))
+      (br_if $no (global.get $selective_watch_on))
+      (br_if $no (global.get $native_store_on))
+      (br_if $no (i32.atomic.load offset=4 (global.get $WRITER_SESSION)))
+      (br_if $no (global.get $pending_armed))
+      (br_if $no (global.get $nsm_depth))
+      (br_if $no (global.get $dao_status))
+      (local.set $a (call $palette_span_resolve (local.get $dst) (i32.const 384) (i32.const 1)))
+      (br_if $no (i32.eq (local.get $a) (global.get $NULL_SENTINEL)))
+      (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+      (br_if $no (i32.eqz (local.tee $sp (call $dc_read (i32.sub (local.get $sp) (i32.const 128))
+        (i32.const 132) (local.get $a)))))
+      (local.set $ret (i32.load offset=128 (local.get $sp)))
+      (br_if $no (i32.eqz (local.tee $pc (call $dc_read (i32.sub (local.get $ret) (i32.const 15))
+        (i32.const 24) (local.get $a)))))
+      ;; mov eax,ebx / mov edx,esi / mov ecx,[slot] / call _CopyRecord
+      (br_if $no (i32.ne (i32.load (local.get $pc)) (i32.const 0xd68bc38b)))
+      (br_if $no (i32.ne (i32.load16_u offset=4 (local.get $pc)) (i32.const 0x0d8b)))
+      (br_if $no (i32.ne (i32.load8_u offset=10 (local.get $pc)) (i32.const 0xe8)))
+      (br_if $no (i32.ne (i32.add (local.get $ret) (i32.load offset=11 (local.get $pc))) (local.get $entry)))
+      ;; add ebx,24 / add esi,24 / dec edi / jnz back to the first mov
+      (br_if $no (i64.ne (i64.load offset=15 (local.get $pc)) (i64.const 0x754f18c68318c383)))
+      (br_if $no (i32.ne (i32.load8_u offset=23 (local.get $pc)) (i32.const 0xe8)))
+      (br_if $no (i32.eqz (local.tee $slot (call $dc_read (i32.load offset=6 (local.get $pc))
+        (i32.const 4) (local.get $a)))))
+      (br_if $no (i32.ne (i32.load (local.get $slot)) (local.get $ti)))
+      (br_if $no (i32.ne (call $gl8 (local.get $ti)) (i32.const 14)))
+      (local.set $f (call $gl8 (i32.add (local.get $ti) (i32.const 1))))
+      (br_if $no (i32.eqz (call $dc_read (local.get $ti) (i32.add (local.get $f) (i32.const 18)) (local.get $a))))
+      (local.set $f (call $gl32 (i32.add (local.get $ti) (i32.add (local.get $f) (i32.const 10)))))
+      (br_if $no (i32.eqz (call $dc_read (local.get $f) (i32.const 4) (local.get $a))))
+      (br_if $no (i32.eqz (call $dc_read (call $gl32 (local.get $f)) (i32.const 1) (local.get $a))))
+      (br_if $no (i32.eqz (local.tee $b (call $dc_read (local.get $src) (i32.const 384) (local.get $a)))))
+      (br_if $no (call $palette_spans_overlap (local.get $sp) (i32.const 132) (local.get $b) (i32.const 384)))
+      (loop $next
+        (br_if $no (i32.or (i32.load offset=16 (i32.add (local.get $a) (local.get $i)))
+                           (i32.load offset=16 (i32.add (local.get $b) (local.get $i)))))
+        (local.set $i (i32.add (local.get $i) (i32.const 24)))
+        (br_if $next (i32.lt_u (local.get $i) (i32.const 384))))
+      ;; All string assignments are nil to nil. Consume fifteen iterations
+      ;; (21 body branches + RET + JNZ + CALL each). Run the last normally.
+      (memory.copy (local.get $a) (local.get $b) (i32.const 360))
+      (call $d_charge (i32.const 360))
+      (i32.store offset=12 (global.get $reg_base) (i32.add (local.get $dst) (i32.const 360)))
+      (i32.store offset=24 (global.get $reg_base) (i32.add (local.get $src) (i32.const 360)))
+      (i32.store offset=28 (global.get $reg_base) (i32.const 1))
+      (return (i32.const 1)))
+    (i32.const 0))
+
   ;; zero n dwords at p
   (func $di_zero (param $p i32) (param $n i32)
     (block $d (loop $l
@@ -2512,6 +2627,18 @@
             (br_if $fallback (i32.eqz (call $d_rc_ok (i32.add (local.get $eax) (local.get $off)))))
             (local.set $size (call $gl32 (i32.add (local.get $ecx)
               (i32.add (call $gl8 (i32.add (local.get $ecx) (i32.const 1))) (i32.const 2)))))
+            (block $one
+              (br_if $one $SVC)
+              (br_if $one (i32.eqz (i32.and (global.get $gm_fold) (i32.const 0x100))))
+              (br_if $one (i32.ne (i32.load offset=28 (global.get $reg_base)) (i32.const 16)))
+              (br_if $one (i32.ne (i32.and (local.get $op) (i32.const 0xbff)) (i32.const 0x905)))
+              (br_if $one (i32.ne (local.get $size) (i32.const 24)))
+              (br_if $one (i32.ne (local.get $off) (i32.const 16)))
+              (br_if $one (i32.eqz (call $dc_script (local.get $entry) (local.get $eax) (local.get $edx) (local.get $ecx))))
+              (local.set $eax (i32.load offset=12 (global.get $reg_base)))
+              (local.set $edx (i32.load offset=24 (global.get $reg_base)))
+              (i32.store (global.get $reg_base) (local.get $eax))
+              (i32.store offset=8 (global.get $reg_base) (local.get $edx)))
             (local.set $s (call $gl32 (i32.add (local.get $edx) (local.get $off))))
             (local.set $d (call $gl32 (i32.add (local.get $eax) (local.get $off))))
             (local.set $rs (call $d_rc (local.get $s)))
@@ -2624,6 +2751,11 @@
         ;; = p, edx = typeinfo, ecx = n): plain stores, as the bodies' MOVs
         (if (i32.or (i32.eq (local.get $id) (i32.const 6)) (i32.eq (local.get $id) (i32.const 7)))
           (then
+            (if (i32.and (i32.eq (local.get $id) (i32.const 7))
+                         (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x200)) (i32.const 0)))
+              (then (if (call $di_string_array (local.get $eax) (local.get $edx) (local.get $ecx))
+                (then (call $dfold_tick (local.get $id) (i32.const 0))
+                      (br $dfold_out (i32.const 0))))))
             (local.set $f (call $di_plan (i32.eq (local.get $id) (i32.const 6)) (local.get $eax) (local.get $edx) (local.get $ecx)))
             (br_if $fallback (i32.lt_s (local.get $f) (i32.const 0)))
             (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
@@ -2753,9 +2885,10 @@
   ;; line collision scan, 4 point collision scan, 5 collision-event pass, 6
   ;; object-filter instance loop, 7 the GML expression evaluator
   ;; (10-helpers-gml-eval.wat).
-  ;; Decode-time per instance, like set_delphi_fold.
+  ;; Bits 8 (script copies) and 9 (single-string record initialization)
+  ;; are checked at execution. The other bits apply at decode time.
   (func (export "set_gm_fold") (param $mask i32)
-    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0xFF))))
+    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x3FF))))
   (func (export "get_gm_fold") (result i32) (global.get $gm_fold))
   ;; 0 native, 1 fallback, 2 partial, 3 CAS lost, 4 SMC group drops,
   ;; 11-19 native per helper id, 21-29 fallback per id
