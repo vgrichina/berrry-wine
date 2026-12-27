@@ -26,6 +26,34 @@ full game or assume that a missing soundtrack is an authorized distribution.
 The historical `www.dexterity.com/vendor.htm` reference is a lead, not a
 verified current transfer location. [Same readme, vendor and licence sections](https://oldgamesdownload.com/readme/dweep-windows-readme-english/).
 
+## Archived 1.05 inventory and import triage
+
+DiscMaster item 29937 exposes an installed folder under
+`ibm3218/EVLDWEEP.ZIP/dweep_setup.exe/{app}`. Its extracted `Dweep.exe`
+is cataloged as 491,520 bytes with BLAKE3
+`6f6857436c734118afd5067e472333b9f8193d779221c8cfdbe62ffa89451047`.
+That is the archive's whole-file digest, not a locally verified full-file hash.
+The extracted version resource identifies **1.05**.
+[Archive folder](https://discmaster.textfiles.com/browse/29937/ibm3210-3219/ibm3218.tar/ibm3218/EVLDWEEP.ZIP/dweep_setup.exe/%7Bapp%7D).
+
+Four strictly bounded HTTP 206 reads retrieved 16,384 bytes of PE headers and
+import metadata. All import pages lie in `.rdata`, outside `.rsrc`; no full
+executable or embedded audio resource was fetched. The i386 PE32 imports
+263 functions from 11 libraries, including DirectDraw, DirectSound and WinMM.
+Against published `51f808a78`, 259 of its 261 named imports occur in the API
+table. `GrayStringA` and `DocumentPropertiesA` are absent. The two ordinal
+imports map statically to `DirectSoundCreate` and `InitCommonControls`.
+This establishes names and static mappings, not handler correctness or
+whether the two missing imports are reached during gameplay.
+[Program metadata](https://discmaster.textfiles.com/browse/29937/ibm3210-3219/ibm3218.tar/ibm3218/EVLDWEEP.ZIP/dweep_setup.exe/%7Bapp%7D/Dweep.exe).
+
+The folder includes `.dwm` files, opaque `Dweep.DWP`, `Bonus.DWP` and
+`Dweep.DAT`, and an original `Readme.htm`. Metadata identifies `Stage1.dwm`
+as type-1 MIDI music. The executable also contains WAVE resources whose role
+is unclassified. Those music, opaque data and audio resources were not
+retrieved; a complete nonmusic allowlist is still missing. Follow-up evidence:
+`P4-dweep-original-file-inventory-20261227`.
+
 ## Next recovery step
 
 Locate authorized supplied/local/connected original shareware material, then
@@ -40,7 +68,9 @@ differently named copies have not been ruled out. Exact package identity,
 current availability, asset classification and subset terms remain open.
 No original launch, gameplay, audio, input, speed or normal Quit is proved.
 
-This direct coordinator investigation used no worker startup, game/archive/
+The initial source investigation used no worker startup, game/archive/
 media download, browser game session, runtime lease, source/registry change,
 compiler, FULL build, remote box or manual cleanup. Evidence:
 `P4-dweep-root-source-20261227`.
+The inventory follow-up added only document/metadata requests and the bounded
+PE-header/import reads described above; no game was launched.
