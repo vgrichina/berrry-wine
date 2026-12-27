@@ -140,6 +140,7 @@ const UNIONS = {
       // --- font (type 4) ---
       '$handle_GetFontData':         'GdiFont',    // 09a4:1255 handle is DC+88
       '$gdi_bitmap_font_bind':       'GdiFont',    // 10b:1007 callers all font_create
+      '$gdi_font_raster_cell_height':'GdiFont',    // 10b: selected DC font, GdiFont.strike
       '$gdi_bitmap_font_selected':   'GdiFont',    // 10b:1069 `+4 == 4`
       '$gdi_bitmap_font_height':     'GdiFont',    // 10b:1152 handle is DC+88
       '$gdi_font_height':            'GdiFont',    // 10f:616 `+4 == 4`
