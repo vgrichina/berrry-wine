@@ -3,8 +3,7 @@
 Run: `scratch/runs/P1-simcity-font-ui-fresh-20261227/`.
 
 Fresh ordinary New City on current published main renders readable **Funds
-$20,000**, **Jan 1900**, **Residential: $1.00** and **More residential zones
-needed.** This validates the visible effect of the published raster-font fix.
+$20,000**, **Jan 1900** and **More residential zones needed.** This validates the visible effect of the published raster-font fix.
 The strict watcher census then cancelled the scope before advancing simulation,
 construction, save/reload, ordinary Quit or actual client.finish. The task is
 failed and closed; whole P1 acceptance remains false.
