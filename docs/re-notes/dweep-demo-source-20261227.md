@@ -74,3 +74,19 @@ compiler, FULL build, remote box or manual cleanup. Evidence:
 `P4-dweep-root-source-20261227`.
 The inventory follow-up added only document/metadata requests and the bounded
 PE-header/import reads described above; no game was launched.
+
+## Matching archive readme and opaque data
+
+The co-located `Readme.htm` is now inspected directly. Its requirements match
+the earlier reproduction, and its shareware terms likewise require original,
+unaltered files and notices. Association with the archived 1.05 executable is
+established by location; the readme itself has no numeric version marker.
+It supplies no DWP asset map or permission for a selective nonmusic subset.
+[Matching readme](https://discmaster.textfiles.com/file/29937/ibm3210-3219/ibm3218.tar/ibm3218/EVLDWEEP.ZIP/dweep_setup.exe/%7Bapp%7D/Readme.htm).
+
+Archive metadata reports `Dweep.DWP` as 15,178 bytes, `Bonus.DWP` as 2,490
+bytes and `Dweep.DAT` as 2,144,034 bytes. All three remain classified as
+unknown data. Their metadata and archive-claimed digests are retained in
+`P4-dweep-matching-readme-20261227`; their contents were not fetched.
+The remaining recovery blockers are asset classification, locally verified
+complete package identity and the applicable subset distribution terms.
