@@ -3,7 +3,7 @@
 2026-12-27. A preserved catalog identifies a candidate period demo set.
 Exact package identity, licence and nonmusic asset mapping remain unresolved.
 The follow-up below identifies an original demo readme from a separate disc
-copy. No game executable or assets were acquired or run.
+copy. No complete game executable or assets were acquired or run.
 
 Apajalista's preserved MBnet listing describes **Viper Racing demo v2.2**,
 attributes it to Monster Games / Sierra Racing and dates its five volumes
@@ -46,6 +46,26 @@ A separate mirror lists a 12.26 MB Viper demo ZIP, but its linked URL returns
 HTTP 404 to HEAD; no ZIP body was fetched. Its package identity is unverified.
 [Mirror listing](https://sierrahelp.com/Misc/Demos.html).
 Evidence: `P4-viper-original-demo-readme-20261227`.
+
+## Entry executable import profile
+
+Two strict HTTP 206 reads retrieved only the 1,024-byte PE header and
+2,048-byte import section of item 21659's entry executable. Both ranges end
+before its resource section at file offset 25,600; no resource bytes or full
+executable were fetched. It is an i386 PE32 with 66 imports: 54 named APIs
+from KERNEL32, USER32 and DDRAW, plus 12 WSOCK32 ordinals.
+
+All 54 names occur in the published API table at `5f517a4a2`; all 12
+ordinals have static loader mappings. This establishes lookup coverage only,
+without proving handler behavior, calls reached or gameplay. Process-launch
+imports and the small code section suggest a launcher; that role is not
+proved from execution. The cabinet separately lists `GameData/race.bin`,
+`debug.bin`, seven `.res` files and other data. Their contents and the
+actual racing engine's API requirements remain unclassified. None was fetched.
+[Installed data listing](https://discmaster.textfiles.com/browse/21659/PC%20Games%20EXE%20(CD-ROM%20Sampler%20Disc)(December%201998).BIN/Viper/DATA1.CAB/GameData).
+
+Evidence: `P4-viper-demo-imports-20261227`. No game was launched and no
+emulator source was changed.
 
 ## Next recovery step
 
