@@ -202,16 +202,19 @@ function closeBoundary(raw, rows, expected, children) {
   const lost = rows.filter(row => !after.includes(row.pid) || !ids.includes(row.pid));
   for (const row of lost) {
     a(row.pid !== expected.pid && !children.has(row.pid) && !looksLikeWatchdog(row.args), 'known watchdog/tracked identity lost at boundary');
-    a(!after.includes(row.pid), 'observed identity lost without prior list absence');
   }
-  const missing = [...new Set([...raw.errors.map(x => x.pid), ...lost.map(row => row.pid)])];
+  // A row lost only at the closing list has no earlier directory/list absence
+  // proof. Do not resolve it or accept this scan. After validating all other
+  // absence evidence, require a wholly new scan within the original bounds.
+  const lateLoss = lost.some(row => after.includes(row.pid));
+  const missing = [...new Set([...raw.errors.map(x => x.pid), ...lost.filter(row => !after.includes(row.pid)).map(row => row.pid)])];
   a(Array.isArray(boundary.absenceProbes) && boundary.absenceProbes.length === missing.length, 'missing boundary absence probes');
   for (const pid of missing) {
     const probes = boundary.absenceProbes.filter(x => x.pid === pid);
     a(probes.length === 1 && probes[0].present === false && probes[0].error?.code === 'ENOENT', 'no boundary directory absence');
     a(!after.includes(pid) && !ids.includes(pid), 'missing PID present at boundary');
   }
-  if (ids.some(pid => !rows.some(row => row.pid === pid))) return null;
+  if (lateLoss || ids.some(pid => !rows.some(row => row.pid === pid))) return null;
   return {status: 'COMPLETE_CURRENT', at: boundary.completedAt, processIDs: ids, absentPIDs: missing,
     watchdog: {pid: fresh.pid, start: fresh.start, uid: fresh.uid}};
 }

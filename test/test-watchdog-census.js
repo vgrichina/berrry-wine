@@ -146,9 +146,58 @@ async function refuses(samples, pattern, overrides) {
   ]) await test(`complete boundary ${label} refuses with raw`, () => {
     const sample = boundary(race()); change(sample); return refuses([sample], error);
   });
-  await test('fully observed identity loss without earlier list absence refuses', () => {
+  await test('late fully observed loss requires a new complete scan without promoting the first raw', async () => {
     const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
-    return refuses([sample], /observed identity lost/);
+    const c = setup([sample, single()]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(c.recorded, [sample, single()]);
+    a.deepEqual(result.transitions, []); a.deepEqual(result.activeCensus.absentPIDs, []);
+    a.deepEqual(c.events, ['collect', 'record', 'guard', 'wait', 'guard', 'collect', 'record', 'guard']);
+  });
+  await test('bracketed zombie with empty argv disappearing only at final list also requires fresh scan', async () => {
+    const sample = boundary(observation(row(), row({pid: 300, state: 'Z', args: []})), [100]);
+    const c = setup([sample, single()]); const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(result.transitions, []);
+    a.deepEqual(c.recorded, [sample, single()]);
+  });
+  await test('late-loss sample cannot authorize success at count one', () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
+    return refuses([sample], /incomplete process census\/timeout/, {maxObservations: 1});
+  });
+  await test('persistent late loss exhausts original count with every raw retained', async () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
+    const c = setup([sample], {maxObservations: 10});
+    await a.rejects(checkWatchdog(c.options), /incomplete process census\/timeout/);
+    a.equal(c.recorded.length, 10); a(c.recorded.every(r => JSON.stringify(r) === JSON.stringify(sample)));
+  });
+  for (const [label, change, error] of [
+    ['expected loss', r => { r.boundary.processIDs = []; }, /absent at boundary/],
+    ['inherited candidate loss', r => { r.processes[1] = inherited({pid: 300}); }, /known watchdog\/tracked/],
+    ['genuine duplicate loss', r => { r.processes[1] = execed({pid: 300, args: expected.args}); }, /known watchdog\/tracked/],
+    ['other duplicate retained', r => { r.processes.push(execed({args: expected.args})); r.processIDs.push(101);
+      r.processIDsAfter.push(101); r.boundary.processIDs.push(101); }, /watchdog candidate/],
+    ['bracketed reuse', r => { r.processes[1].statAfter = row({pid: 300, start: '2000'}).stat; }, /collection: start/],
+    ['partial row', r => { r.processes[1].cmdlineAfter = null; }, /invalid cmdline/],
+    ['boundary I/O', r => { r.boundary.errors.push({field: 'processIDs', code: 'EIO'}); }, /error decision boundary/],
+    ['malformed list', r => { r.boundary.processIDs.push(100); }, /boundary enumeration/],
+  ]) await test(`late loss with ${label} refuses before another collection`, async () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]); change(sample);
+    const c = await refuses([sample, single()], error); a.equal(c.recorded.length, 1);
+  });
+  await test('tracked late-loss identity never gets reclassified as unrelated exit', () => {
+    const sample = boundary(transition(), [100]);
+    return refuses([fork(), sample], /known watchdog\/tracked/);
+  });
+  await test('fresh scan after late loss still refuses a genuine duplicate', () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
+    return refuses([sample, observation(row(), execed({args: expected.args}))], /genuine duplicate/);
+  });
+  await test('late loss cannot extend observation time or bypass resampling guard', async () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
+    await refuses([sample], /incomplete process census\/timeout/, {maxWaitMs: 0});
+    let guards = 0;
+    const c = setup([sample, single()], {guard: () => { if (++guards === 2) throw Error('resample guard'); }});
+    await a.rejects(checkWatchdog(c.options), /resample guard/); a.equal(c.recorded.length, 1);
   });
   function departed(sample, pid) {
     sample.processIDsAfter = sample.processIDsAfter.filter(x => x !== pid);
@@ -156,6 +205,13 @@ async function refuses(samples, pattern, overrides) {
     sample.boundary.absenceProbes.push({pid, present: false, error: {code: 'ENOENT', message: 'synthetic directory absent'}});
     return sample;
   }
+  await test('late loss cannot hide an invalid absence proof for a different observed row', async () => {
+    const sample = departed(boundary(observation(row(), row({pid: 300, args: ['tool']}),
+      row({pid: 301, args: ['other-tool']})), [100, 301]), 300);
+    sample.boundary.processIDs = [100];
+    sample.boundary.absenceProbes[0] = {pid: 300, present: null, error: {code: 'EIO'}};
+    const c = await refuses([sample, single()], /boundary directory absence/); a.equal(c.recorded.length, 1);
+  });
   await test('fully read unrelated process exit resolves only with fresh directory and both list absences', async () => {
     const sample = departed(boundary(observation(row(), row({pid: 300, args: ['tool']}))), 300), c = setup([sample]);
     const result = await checkWatchdog(c.options);
