@@ -8,6 +8,9 @@ const {performance} = require('node:perf_hooks');
 // Linux v6.12 include/linux/sched.h; kernel/fork.c sets this bit and
 // fs/exec.c clears it. An inherited argv alone is NOT evidence of a fork.
 const PF_FORKNOEXEC = 0x40;
+// Linux v6.12 sched.h and sched/mm.h: memalloc_nofs_save/restore changes
+// this filesystem-allocation scope bit without changing process identity.
+const PF_MEMALLOC_NOFS = 0x00040000;
 const alive = x => !['Z', 'X', 'x'].includes(x.state);
 const sameArgs = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const looksLikeWatchdog = args => args.some(x => path.posix.basename(x) === 'work-watchdog.js');
@@ -84,7 +87,10 @@ function decode(raw) {
   const rows = raw.processes.map(row => {
     a(Number.isSafeInteger(row.pid) && row.pid > 0, 'invalid process PID');
     const x = parseStat(row.stat, row.pid), after = parseStat(row.statAfter, row.pid);
-    for (const key of ['start', 'parent', 'flags']) a.equal(after[key], x[key], 'process changed during collection: ' + key);
+    for (const key of ['start', 'parent']) a.equal(after[key], x[key], 'process changed during collection: ' + key);
+    // Keep both complete flag words in raw evidence. Only the documented NOFS
+    // scope bit may differ; PF_FORKNOEXEC and every other bit must be stable.
+    a.equal((after.flags ^ x.flags) & ~PF_MEMALLOC_NOFS, 0, 'process changed during collection: flags');
     a(alive(x) === alive(after), 'process state changed during collection');
     const uids = parseUID(row.status);
     a.deepEqual(parseUID(row.statusAfter), uids, 'UID changed during collection');
@@ -183,4 +189,4 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
   a.fail('unresolved watchdog fork');
 }
 
-module.exports = {PF_FORKNOEXEC, collectProcesses, writeObservation, checkWatchdog};
+module.exports = {PF_FORKNOEXEC, PF_MEMALLOC_NOFS, collectProcesses, writeObservation, checkWatchdog};

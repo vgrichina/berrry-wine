@@ -4,7 +4,7 @@ const a = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {PF_FORKNOEXEC, collectProcesses, writeObservation, checkWatchdog} = require('../tools/watchdog-census.cjs');
+const {PF_FORKNOEXEC, PF_MEMALLOC_NOFS, collectProcesses, writeObservation, checkWatchdog} = require('../tools/watchdog-census.cjs');
 const tiers = require('../tools/test-tiers.js');
 
 // SYNTHETIC procfs control observations, not live watchdogs or a reconstruction
@@ -56,6 +56,49 @@ async function refuses(samples, pattern, overrides) {
     a.equal(result.watchdogCount, 1); a.equal(result.observations, 1); a.equal(result.signalsSent, 0);
     a.deepEqual(result.transitions, []); a.equal(c.recorded.length, 1);
   });
+  // Authored bracketed procfs reads model Linux memalloc_nofs_save/restore,
+  // without reading retained run evidence or creating a live process.
+  function bracket(before, after) {
+    return {...before, statAfter: after.stat, statusAfter: after.status,
+      cmdlineAfter: after.cmdline, cwdAfter: after.cwd};
+  }
+  for (const [direction, from, to] of [['set', 0x400100, 0x440100], ['restore', 0x440100, 0x400100]]) {
+    await test(`unrelated filesystem NOFS scope ${direction} preserves full raw flags`, async () => {
+      a.equal(PF_MEMALLOC_NOFS, 0x40000);
+      const unrelated = flags => row({pid: 200, start: '2000', args: ['tar', '-cf', '-'], flags});
+      const sample = observation(row(), bracket(unrelated(from), unrelated(to)));
+      const c = setup([sample]);
+      a.equal((await checkWatchdog(c.options)).watchdogCount, 1);
+      a.deepEqual(c.recorded, [sample]);
+      a.notEqual(c.recorded[0].processes[1].stat, c.recorded[0].processes[1].statAfter);
+    });
+    await test(`registered watchdog NOFS scope ${direction} retains exact identity`, async () => {
+      const sample = observation(bracket(row({flags: from}), row({flags: to})));
+      const c = setup([sample]);
+      a.equal((await checkWatchdog(c.options)).watchdogCount, 1);
+      a.deepEqual(c.recorded, [sample]);
+    });
+  }
+  await test('NOFS scope change on inherited child still needs witnessed exec', async () => {
+    const sample = observation(row(), bracket(inherited(), inherited({flags: PF_FORKNOEXEC | PF_MEMALLOC_NOFS})));
+    const c = setup([sample, transition()]);
+    a.equal((await checkWatchdog(c.options)).transitions.length, 1);
+    a.deepEqual(c.recorded, [sample, transition()]);
+  });
+  for (const [label, change, error] of [
+    ['fork bit', {flags: PF_FORKNOEXEC | PF_MEMALLOC_NOFS}, /collection: flags/],
+    ['other flag', {flags: PF_MEMALLOC_NOFS | 0x80000}, /collection: flags/],
+    ['start', {flags: PF_MEMALLOC_NOFS, start: '2000'}, /collection: start/],
+    ['parent', {flags: PF_MEMALLOC_NOFS, parent: 99}, /collection: parent/],
+    ['UID', {flags: PF_MEMALLOC_NOFS, uid: 1001}, /UID changed/],
+    ['argv', {flags: PF_MEMALLOC_NOFS, args: ['other']}, /argv changed/],
+    ['CWD', {flags: PF_MEMALLOC_NOFS, cwd: '/elsewhere'}, /CWD changed/],
+  ]) await test(`NOFS plus ${label} change still refuses with raw`, () =>
+    refuses([observation(bracket(row(), row(change)))], error));
+  await test('NOFS cannot hide clearing inherited fork bit during bracketed read', () =>
+    refuses([observation(row(), bracket(inherited(), inherited({flags: PF_MEMALLOC_NOFS})))], /collection: flags/));
+  await test('NOFS cannot excuse an already execed duplicate', () =>
+    refuses([observation(row(), bracket(inherited({flags: 0}), inherited({flags: PF_MEMALLOC_NOFS})))], /genuine duplicate/));
   await test('witnessed inherited fork then same-identity exec to tool', async () => {
     const c = setup([fork(), fork(), transition()]);
     const result = await checkWatchdog(c.options);
