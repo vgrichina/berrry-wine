@@ -140,13 +140,16 @@ async function main() {
           const outProc = out.readUInt32LE(8), outName = out.readUInt32LE(40);
           assert.equal(outProc, proc, 'procedure points to independently executed owned code');
           assert.deepEqual(read(outProc, 8), procBytes);
-          assert.equal(outName, record.name, 'class pointer names the supplied, owned registration string');
+          assert(outName >= 0x10000, 'class pointer names private registered storage');
+          assert.notEqual(outName, record.name, 'class name is independent of caller storage');
           assert.deepEqual(read(outName, record.nameBytes.length), record.nameBytes, 'literal registration encoding and NUL');
           assert.equal(out.readUInt32LE(0), 48, 'WNDCLASSEX cbSize at +0');
           assert.equal(out.readUInt32LE(24), largeIcon, 'created large icon identity at +24');
           assert.equal(out.readUInt32LE(44), smallIcon, 'distinct created small icon identity at +44');
-          assert.deepEqual(out, record.literal, 'literal 48-byte WNDCLASSEX, validated referents and supplied handles');
-          record.literal.copy(expected, offset);
+          const literal = Buffer.from(record.literal);
+          literal.writeUInt32LE(outName, 40); // referent independently validated above
+          assert.deepEqual(out, literal, 'literal 48-byte WNDCLASSEX, validated referents and supplied handles');
+          literal.copy(expected, offset);
           const identity = record.identity;
           if (identity) assert.deepEqual(out, identity, 'A/W and linear/shared identity');
           else record.identity = out;

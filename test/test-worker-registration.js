@@ -109,6 +109,34 @@ function reject(edit) { const x = facts(); edit(x); a.throws(() => reg.checkFact
   a.equal(reg.verifyFleet(x.own,'unused',false,{root,listModels:()=>x.models,readRows:()=>x.rows,identity:pid=>{if(pid===101){ended=true;return null;}return pid===201&&ended?null:identity(pid);},resources:()=>({ram:x.ram,disk:x.disk})}).modelCount,1); checks++;
   a.throws(()=>reg.verifyFleet(x.own,'unused',false,{root,listModels:()=>x.models,readRows:()=>x.rows,identity:pid=>pid===101?null:identity(pid),resources:()=>({ram:x.ram,disk:x.disk})}),/launcher absent/);checks++;
 
+  // fork() briefly exposes the parent's Codex argv before the tool execs bash.
+  // The actual model remains registered; the same-identity shell is not a model.
+  function forkCensus(edit = () => {}) {
+    const f = facts(2), parent = f.models[1];
+    const sampled = {...parent, pid: 400, start: 'fork1', parent: parent.pid, args: [...parent.args]};
+    const current = {...sampled, args: ['/bin/bash', '-c', 'true']};
+    const state = {f, sampled, current, parent: {...parent}};
+    edit(state);
+    const read = pid => pid === sampled.pid ? state.current : pid === parent.pid ? state.parent : f.models.concat(f.launchers).find(y => y.pid === pid) || null;
+    return reg.verifyFleet(f.own, 'unused', false, {root, listModels: () => [...f.models, sampled], readRows: () => f.rows,
+      identity: read, resources: () => ({ram:f.ram, disk:f.disk})});
+  }
+  a.equal(forkCensus().modelCount, 2); checks++;
+  for (const edit of [
+    s => { s.current.start = 'reused'; },
+    s => { s.current.uid++; },
+    s => { s.current.parent = 1; },
+    s => { s.sampled.args = [...s.sampled.args, '--different']; },
+    s => { s.parent.start = 'reused-parent'; },
+    s => { s.parent.args = ['/bin/bash']; },
+    s => { s.parent = null; },
+    s => { s.f.rows.pop(); },
+    s => { s.current.args = [...s.sampled.args]; },
+    s => { s.f.rows.push({child:s.sampled.pid, childStart:s.sampled.start}); },
+  ]) { a.throws(() => forkCensus(edit)); checks++; }
+  a.throws(() => reg.verifyFleet(x.own, 'unused', false, {root, listModels: () => x.models, readRows: () => x.rows,
+    identity: pid => pid === 201 ? {...identity(pid), args: ['/bin/bash']} : identity(pid), resources: () => ({ram:x.ram,disk:x.disk})})); checks++;
+
   const one = fixture(); const held = await one.message('held');
   a.equal(reg.identity(held.row.child).args[0], '/bin/bash');
   a(fs.existsSync(path.join(one.out,'worker-registration.json'))); a(!fs.existsSync(path.join(one.out,'target-started.json'))); checks++;

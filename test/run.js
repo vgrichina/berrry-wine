@@ -3195,7 +3195,7 @@ async function main() {
     win16StageModule: (name, id) => {
       if (!ctx.exports || !ctx.exports.win16_dll_staging) return false;
       const dir = path.dirname(EXE_PATH);
-      let bytes = null;
+      let bytes = null, resolvedPath = null;
       for (const f of win16FileCandidates(name)) {
         const p = path.join(dir, f);
         if (!fs.existsSync(p)) continue;
@@ -3206,6 +3206,7 @@ async function main() {
         const resident = residentWin16Module(ctx.vfs, name);
         if (resident) {
           bytes = resident.bytes;
+          resolvedPath = resident.path;
           if (resident.format === 'w32inst') return (bytes.length | 0x80000000) >>> 0;
         }
       }
@@ -3216,6 +3217,16 @@ async function main() {
       if (bytes.length > room) return false;
       const base = ctx.exports.win16_dll_staging(id);
       const memory = new Uint8Array(ctx.getMemory());
+      // Preserve the actual resident file, including non-DLL suffixes (MRL).
+      // Resource reopening uses the same module-owned pathname as the browser.
+      if (resolvedPath && ctx.exports.win16_dll_path_alloc) {
+        if (resolvedPath.length >= 260 || resolvedPath.includes(String.fromCharCode(0))) return false;
+        if (Array.from(resolvedPath).some(c => c.charCodeAt(0) > 255)) return false;
+        const pathBase = ctx.exports.win16_dll_path_alloc(id);
+        if (!pathBase || pathBase + 260 > memory.length) return false;
+        memory.fill(0, pathBase, pathBase + 260);
+        memory.set(Uint8Array.from(resolvedPath, c => c.charCodeAt(0)), pathBase);
+      }
       memory.fill(0, base, base + room);
       memory.set(bytes, base);
       return bytes.length;

@@ -10,6 +10,7 @@ const {neLifecycleImage}=require('./helpers/ne-lifecycle-image');
 const R=require('../lib/region-map.generated');
 const {ThreadManager}=require('../lib/thread-manager');
 const {invokeNeEntrySync}=require('../lib/ne-invoke');
+const {VirtualFS}=require('../lib/filesystem');
 
 async function main() {
   // WA_TEST_WASM names a candidate module; default to the built one, as the
@@ -18,8 +19,10 @@ async function main() {
   assert(fs.existsSync(wasmPath),'prebuilt module required (run tools/build.sh or set WA_TEST_WASM): '+wasmPath);
   const module=await WebAssembly.compile(fs.readFileSync(wasmPath));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
-  let vfs;
-  const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{},get vfs(){return vfs;}});
+  // File probes and DLL lookup must observe the same maintained filesystem.
+  // Filesystem imports retain this VFS when the host imports are constructed.
+  const vfs=new VirtualFS();
+  const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{},vfs});
   imports.host.memory=memory;
   const raw=(await WebAssembly.instantiate(module,imports)).exports;
   const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer),wa=p=>raw.guest_to_wasm(p)>>>0;
@@ -65,7 +68,7 @@ async function main() {
       assert.notEqual(wa(stack),(stack-0x400000+e.get_guest_base())>>>0,'actual sparse stack');
     }
     e.set_eip(fixture.entry);e.set_esp(stack);write(stack,0);
-    vfs={files:new Map([['c:\\outlaws\\demo.dll',{data:source}]]),_resolvePath:p=>p.toLowerCase()};
+    vfs.files.clear();vfs.files.set('c:\\outlaws\\demo.dll',{data:source,attrs:0x20});
     finished=0;events=[];
   }
   function run() {

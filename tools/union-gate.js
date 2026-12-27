@@ -140,6 +140,7 @@ const UNIONS = {
       // --- font (type 4) ---
       '$handle_GetFontData':         'GdiFont',    // 09a4:1255 handle is DC+88
       '$gdi_bitmap_font_bind':       'GdiFont',    // 10b:1007 callers all font_create
+      '$gdi_font_raster_cell_height':'GdiFont',    // 10b: selected DC font, GdiFont.strike
       '$gdi_bitmap_font_selected':   'GdiFont',    // 10b:1069 `+4 == 4`
       '$gdi_bitmap_font_height':     'GdiFont',    // 10b:1152 handle is DC+88
       '$gdi_font_height':            'GdiFont',    // 10f:616 `+4 == 4`
@@ -191,11 +192,11 @@ const UNIONS = {
     bySite: {
       // Win16 SelectObject recording validates type 1|2 before the shared style,
       // then branches explicitly on type == 1 to copy the pen or brush data.
-      '09e-win16-api.wat:17145': 'GdiPenBrush',
-      '09e-win16-api.wat:17159': 'GdiPen',
-      '09e-win16-api.wat:17160': 'GdiPen',
-      '09e-win16-api.wat:17162': 'GdiBrush',
-      '09e-win16-api.wat:17163': 'GdiBrush',
+      '09e-win16-api.wat:17164': 'GdiPenBrush',
+      '09e-win16-api.wat:17178': 'GdiPen',
+      '09e-win16-api.wat:17179': 'GdiPen',
+      '09e-win16-api.wat:17181': 'GdiBrush',
+      '09e-win16-api.wat:17182': 'GdiBrush',
       // $gdi_object_delete_full (10e:2576) — the union's own dispatch. Each arm
       // is guarded by an explicit `+4 == N` and frees a different +24.
       '10e-gdi-metafile.wat:2859': 'GdiBitmap',    // bits,        under `type == 3`

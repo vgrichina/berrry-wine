@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_CreateWindowExA",
+      "baseSHA256": "09d3067b0aab5c12bcf4f45cf3eb077da1a5a6a1d4643509c48e7ccb0bb3c45c",
+      "sha256": "38e91107919a2677576ad54d41ee3dcd7285cf31cbbd14663d60b510d3ddef42",
+      "reason": "Reserve the registered class cbWndExtra before creation callbacks. If the requested storage cannot be allocated, release the new window record (and the host surface if already made), return HWND zero, and remove exactly the existing 52-byte stdcall frame. The successful creation path keeps its existing callback targets, retained CREATESTRUCT payload, hook continuation and callback ownership. Repeated class attachment reuses storage without clearing callback state; destruction frees only the current window block. The public imported-USER regression verifies creation, word/long access, per-window isolation, invalid offsets and recreation. No callback target, admission, tracing, nonlocal API or cancellation policy changes."
+    }
+  ]
+}

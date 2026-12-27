@@ -328,7 +328,9 @@ async function main() {
     ['USERCALL',builtinImage('USER',60)],['GDICALL',builtinImage('GDI',87,true)],
     ['FPUCALL',builtinImage('WIN87EM',1)],
     ['TOOLA',builtinImage('TOOLHELP',76,true)],['TOOLB',builtinImage('TOOLHELP',76,true)],
-    ['TOOLBAD',builtinImage('TOOLHELP',80)],
+    // TOOLHELP80 is implemented TimerCount and requires a far argument.
+    // Use a genuinely absent export to exercise the unsupported dispatcher.
+    ['TOOLBAD',builtinImage('TOOLHELP',65535)],
     ['USERBAD',builtinImage('USER',65535)],
     ['SHELLNAME',builtinImage('SHELL','ShellAbout')],
     ['TOOLNAME',builtinImage('TOOLHELP','UNKNOWN_EXPORT')],
@@ -383,7 +385,7 @@ async function main() {
   for(const name of ['TOOLBAD','USERBAD']) {
     const id=builtins.load(name);hostLogTail.length=0;
     assert.throws(()=>builtins.call(id,'VALUE'),WebAssembly.RuntimeError);
-    assert(hostLogTail.includes(name==='TOOLBAD'?(namedSlot('TOOLHELP')<<16)|80:(2<<16)|65535),
+    assert(hostLogTail.includes(name==='TOOLBAD'?(namedSlot('TOOLHELP')<<16)|65535:(2<<16)|65535),
       'trap reaches the original unsupported dispatcher entry');
     clean();builtins.release(id);clean();onlyModule(0,0);
   }

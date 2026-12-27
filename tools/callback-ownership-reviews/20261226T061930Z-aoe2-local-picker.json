@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "7fc06b53676cd3293d545f45e77c84ed6e835b6a69d97e456e27128963a0d312",
+      "sha256": "ac479febd22deae36ed801711d799c9296d286ef04d6d6575d411edc530ddf8d",
+      "reason": "P3-aoe2-picker-availability-light-20261226: reviewed the three-line addition of the existing registered aoe2 demo to LOCAL_CANDIDATE_APPS. The same-run pinned index initializer removed its handwritten option because all three selector catalogs omitted aoe2. The local-only tuple restores ordinary picker availability under the existing candidates/localhost/prod policy; no public catalog, file manifest, guest configuration, callback, timer, async path, invocation ownership or lifetime behavior changes. The focused real selector/search/launcher pre-input regression fails before the addition and passes after it, preserving disabled/hidden/duplicate refusal and public/prod exclusion. The prior original remains failed and closed; no post-fix browser or guest validation is claimed. Existing pending ownership assertions are unchanged."
+    }
+  ]
+}

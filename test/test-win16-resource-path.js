@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
-const { stageReceiver, resourceDll } = require('./win16-path-stage-helper');
+const { stageReceiver, cliStageReceiver, resourceDll } = require('./win16-path-stage-helper');
 
 const extraWat = `
   (func (export "t_init")
@@ -65,10 +65,10 @@ const extraWat = `
     (call $win16_FreeLibrary))
 `;
 
-(async () => {
+async function run(mode) {
   const { exports: e, memory, hostCtx, host } = await bootRenderHarness({ extraWat, fonts: 'none' });
   e.t_init();
-  const fixture = resourceDll(), firstPath = 'c:\\windows\\temp\\art.dll';
+  const fixture = resourceDll(), firstPath = 'c:\\windows\\temp\\art.mrl';
   hostCtx.vfs.files.set(firstPath, { data: fixture.bytes, attrs: 0x20 });
   const m = () => new Uint8Array(memory.buffer);
   function register(id, name) {
@@ -79,7 +79,8 @@ const extraWat = `
   register(13, 'ART');
   // The old staging contract loses the nested VFS pathname. Exercise the
   // actual loader/resource/file APIs, not a mocked resource return.
-  const legacy = stageReceiver({ ...e, win16_dll_path_alloc: undefined }, memory, hostCtx.vfs);
+  const receiver = mode === 'cli' ? cliStageReceiver : stageReceiver;
+  const legacy = receiver({ ...e, win16_dll_path_alloc: undefined }, memory, hostCtx.vfs);
   const size = legacy._stageWin16Module('ART', 13);
   assert.equal(size, fixture.bytes.length);
   assert.equal(e.load_ne_dll_sized(13, size), 1);
@@ -87,7 +88,7 @@ const extraWat = `
   assert.notEqual(h, 0);
   assert.equal(e.t_load(h), 0, 'a fabricated root pathname cannot reopen the nested DLL');
 
-  const selected = stageReceiver(e, memory, hostCtx.vfs);
+  const selected = receiver(e, memory, hostCtx.vfs);
   const cpuNames = ['get_eip', 'get_esp', 'get_eax', 'get_edx'];
   const cpuBefore = cpuNames.map(n => e[n]());
   assert.equal(selected._stageWin16Module('ART', 13), size);
@@ -149,4 +150,5 @@ const extraWat = `
   assert.deepEqual(m().slice(table - 16, table), left);
   assert.deepEqual(m().slice(table + 37 * 4, table + 37 * 4 + 16), right);
   console.log('PASS Win16 selected nested module pathname: real huge-resource bytes, filename bounds, AccessResource seek, unload and slot reuse');
-})().catch(err => { console.error(err); process.exitCode = 1; });
+}
+(async () => { for (const mode of ['browser', 'cli']) { console.log('actual staging body:', mode); await run(mode); } })().catch(err => { console.error(err); process.exitCode = 1; });

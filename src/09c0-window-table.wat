@@ -717,28 +717,49 @@
   ;; Registered classes may reserve cbWndExtra bytes addressed by nonnegative
   ;; Get/SetWindowLong indices. Keep the first four LONG slots independent of
   ;; GWL_USERDATA; authentic WinHelp uses offsets 4, 8, and 12 concurrently.
-  ;; Each window owns $WND_EXTRA_STRIDE (40) bytes, Win9x's cbWndExtra limit.
+  ;; The storage descriptor freezes the declared length for this window's
+  ;; lifetime. A class re-registration must not resize existing windows.
+  (func $wnd_extra_storage (param $slot i32) (result i32)
+    (i32.add (global.get $WINDOW_EXTRA_STORAGE)
+      (i32.shl (local.get $slot) (i32.const 3))))
+
   (func $wnd_extra_addr (param $slot i32) (param $index i32) (result i32)
+    (local $p i32)
+    (local.set $p (i32.load (call $wnd_extra_storage (local.get $slot))))
+    (if (local.get $p)
+      (then (return (i32.add (call $g2w (local.get $p)) (local.get $index)))))
     (i32.add (global.get $WINDOW_EXTRA_TABLE)
       (i32.add (i32.mul (local.get $slot) (global.get $WND_EXTRA_STRIDE))
         (local.get $index))))
 
   (func $wnd_extra_reset_slot (param $slot i32)
+    (local $desc i32) (local $p i32)
+    (local.set $desc (call $wnd_extra_storage (local.get $slot)))
+    (local.set $p (i32.load (local.get $desc)))
+    (if (local.get $p) (then (call $heap_free (local.get $p))))
+    (i32.store (local.get $desc) (i32.const 0))
+    ;; Unknown/builtin classes retain their existing inline extent until a
+    ;; registered class is attached before creation callbacks.
+    (i32.store offset=4 (local.get $desc) (global.get $WND_EXTRA_STRIDE))
     (call $zero_memory (call $wnd_extra_addr (local.get $slot) (i32.const 0))
       (global.get $WND_EXTRA_STRIDE)))
 
-  ;; True when a LONG at byte offset $index lies wholly inside the window's
-  ;; extra bytes. Unsigned, so a negative index is refused too.
-  (func $wnd_extra_long_index_ok (param $index i32) (result i32)
-    (i32.le_u (local.get $index)
-      (i32.sub (global.get $WND_EXTRA_STRIDE) (i32.const 4))))
+  ;; True only when the entire scalar lies in the allocated extent. Avoid
+  ;; subtracting its width from a smaller extent (unsigned underflow).
+  (func $wnd_extra_index_ok (param $slot i32) (param $index i32) (param $width i32) (result i32)
+    (local $size i32)
+    (if (i32.ge_u (local.get $slot) (global.get $MAX_WINDOWS))
+      (then (return (i32.const 0))))
+    (local.set $size (i32.load offset=4 (call $wnd_extra_storage (local.get $slot))))
+    (i32.and (i32.ge_u (local.get $size) (local.get $width))
+      (i32.le_u (local.get $index) (i32.sub (local.get $size) (local.get $width)))))
 
   (func $wnd_extra_get (param $hwnd i32) (param $index i32) (result i32)
     (local $slot i32)
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.or
           (i32.lt_s (local.get $slot) (i32.const 0))
-          (i32.eqz (call $wnd_extra_long_index_ok (local.get $index))))
+          (i32.eqz (call $wnd_extra_index_ok (local.get $slot) (local.get $index) (i32.const 4))))
       (then (return (i32.const 0))))
     (i32.load (call $wnd_extra_addr (local.get $slot) (local.get $index))))
 
@@ -747,7 +768,7 @@
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.or
           (i32.lt_s (local.get $slot) (i32.const 0))
-          (i32.eqz (call $wnd_extra_long_index_ok (local.get $index))))
+          (i32.eqz (call $wnd_extra_index_ok (local.get $slot) (local.get $index) (i32.const 4))))
       (then (return (i32.const 0))))
     (local.set $p (call $wnd_extra_addr (local.get $slot) (local.get $index)))
     (local.set $old (i32.load (local.get $p)))
@@ -1087,15 +1108,40 @@
       (i32.const 30)))
 
   (func $wnd_set_class_slot_from_name (param $hwnd i32) (param $class_name_guest i32)
-    (local $idx i32) (local $slot i32)
+    (drop (call $wnd_set_class_slot_with_extra (local.get $hwnd) (local.get $class_name_guest))))
+
+  ;; Creation can report allocation failure; existing class attachment users
+  ;; keep the void wrapper above (and its unchanged call-frame contract).
+  (func $wnd_set_class_slot_with_extra (param $hwnd i32) (param $class_name_guest i32) (result i32)
+    (local $idx i32) (local $slot i32) (local $size i32) (local $desc i32) (local $p i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
-    (if (i32.eq (local.get $idx) (i32.const -1)) (then (return)))
+    (if (i32.eq (local.get $idx) (i32.const -1)) (then (return (i32.const 0))))
     (local.set $slot (call $class_find_slot (call $class_name_key (local.get $class_name_guest))))
     (if (i32.or (i32.lt_s (local.get $slot) (i32.const 0))
                 (i32.ge_u (local.get $slot) (global.get $MAX_CLASSES)))
       (then (local.set $slot (i32.const 0xFF))))
+    ;; Top-level creation resolves the class twice, before and after the
+    ;; host surface is made. Do not allocate twice or reset callback state.
+    (if (i32.eq (i32.load8_u (i32.add (global.get $WND_CLASS_SLOT_TABLE) (local.get $idx)))
+                (local.get $slot))
+      (then (return (i32.const 1))))
+    (if (i32.ne (local.get $slot) (i32.const 0xFF))
+      (then
+        (local.set $size (i32.load offset=12 (call $class_wndclass_addr (local.get $slot))))
+        (if (i32.lt_s (local.get $size) (i32.const 0))
+          (then (global.set $last_error (i32.const 87)) (return (i32.const 0))))
+        (if (i32.gt_u (local.get $size) (global.get $WND_EXTRA_STRIDE))
+          (then
+            (local.set $p (call $heap_alloc (local.get $size)))
+            (if (i32.eqz (local.get $p))
+              (then (global.set $last_error (i32.const 8)) (return (i32.const 0))))
+            (call $zero_memory (call $g2w (local.get $p)) (local.get $size))))
+        (local.set $desc (call $wnd_extra_storage (local.get $idx)))
+        (i32.store (local.get $desc) (local.get $p))
+        (i32.store offset=4 (local.get $desc) (local.get $size))))
     (i32.store8 (i32.add (global.get $WND_CLASS_SLOT_TABLE) (local.get $idx))
-      (local.get $slot)))
+      (local.get $slot))
+    (i32.const 1))
 
   ;; ---- GetClassLong / SetClassLong ----
   ;;
@@ -1776,10 +1822,40 @@
     (i32.load (i32.add (region.addr $CLASS_SMALL_ICON 0)
       (i32.shl (local.get $slot) (i32.const 2)))))
 
+  ;; A registration owns its spelling, not the caller's WNDCLASS or string.
+  ;; Keep the original A/UTF-16 bytes (not the narrowed lookup key), including
+  ;; the terminator. Scalar guest reads also work across mapped page edges.
+  ;; Allocate before LOCK_WND; no heap operation or host call under that lock.
+  (func $class_copy_name (param $name i32) (param $wide i32) (result i32)
+    (local $size i32) (local $step i32) (local $copy i32) (local $i i32)
+    (local.set $step (i32.add (i32.const 1) (local.get $wide)))
+    (loop $length
+      (local.set $size (i32.add (local.get $size) (local.get $step)))
+      (br_if $length
+        (if (result i32) (local.get $wide)
+          (then (call $gl16 (i32.sub (i32.add (local.get $name) (local.get $size)) (local.get $step))))
+          (else (call $gl8 (i32.sub (i32.add (local.get $name) (local.get $size)) (local.get $step)))))))
+    (local.set $copy (call $heap_alloc (local.get $size)))
+    (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+    (loop $bytes
+      (call $gs8 (i32.add (local.get $copy) (local.get $i))
+        (call $gl8 (i32.add (local.get $name) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bytes (i32.lt_u (local.get $i) (local.get $size))))
+    (local.get $copy))
+
   (func $class_table_register_icons (param $name_wa i32) (param $wndclass_wa i32)
                                    (param $wide i32) (param $small_icon i32) (result i32)
     (local $hash i32) (local $i i32) (local $ptr i32) (local $empty i32) (local $atom i32)
+    (local $name i32) (local $old_name i32)
     (local.set $hash (call $class_name_hash (local.get $name_wa)))
+    (if (local.get $wndclass_wa)
+      (then
+        (local.set $name (i32.load offset=36 (local.get $wndclass_wa)))
+        (if (i32.ge_u (local.get $name) (i32.const 0x10000))
+          (then
+            (local.set $name (call $class_copy_name (local.get $name) (local.get $wide)))
+            (if (i32.eqz (local.get $name)) (then (return (i32.const 0))))))))
     (local.set $empty (i32.const -1))
     (local.set $i (i32.const 0))
     (call $lock_wnd_acquire)
@@ -1790,16 +1866,20 @@
       (if (i32.eq (i32.atomic.load (local.get $ptr)) (local.get $hash))
         (then
           (local.set $atom (i32.load offset=4 (local.get $ptr)))
+          (local.set $old_name (i32.load offset=44 (local.get $ptr)))
           (i32.atomic.store (local.get $ptr) (i32.const 0))
           (if (local.get $wndclass_wa)
             (then (call $memcpy (i32.add (local.get $ptr) (i32.const 8))
               (local.get $wndclass_wa) (i32.const 40)))
             (else (call $zero_memory (i32.add (local.get $ptr) (i32.const 8)) (i32.const 40))))
+          (i32.store offset=44 (local.get $ptr) (local.get $name))
           (i32.store8 (i32.add (region.addr $CLASS_NAME_WIDE 0) (local.get $i)) (local.get $wide))
           (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
             (i32.shl (local.get $i) (i32.const 2))) (local.get $small_icon))
           (i32.atomic.store (local.get $ptr) (local.get $hash))
           (call $lock_wnd_release)
+          (if (i32.ge_u (local.get $old_name) (i32.const 0x10000))
+            (then (call $heap_free (local.get $old_name))))
           (return (local.get $atom))))
       ;; Track first empty
       (if (i32.and (i32.eqz (i32.atomic.load (local.get $ptr)))
@@ -1819,6 +1899,7 @@
           (then (call $memcpy (i32.add (local.get $ptr) (i32.const 8))
             (local.get $wndclass_wa) (i32.const 40)))
           (else (call $zero_memory (i32.add (local.get $ptr) (i32.const 8)) (i32.const 40))))
+        (i32.store offset=44 (local.get $ptr) (local.get $name))
         (i32.store8 (i32.add (region.addr $CLASS_NAME_WIDE 0) (local.get $empty)) (local.get $wide))
         (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
           (i32.shl (local.get $empty) (i32.const 2))) (local.get $small_icon))
@@ -1827,6 +1908,8 @@
         (call $lock_wnd_release)
         (return (local.get $atom))))
     (call $lock_wnd_release)
+    (if (i32.ge_u (local.get $name) (i32.const 0x10000))
+      (then (call $heap_free (local.get $name))))
     (i32.const 0)
   )
 
@@ -1964,6 +2047,7 @@
   (func $class_table_unregister (param $name_wa i32) (param $hinstance i32) (result i32)
     (local $hash i32) (local $slot i32) (local $i i32)
     (local $ptr i32) (local $wnd_ptr i32)
+    (local $name i32)
     ;; USER's built-in control classes belong to the system, not the caller.
     (if (call $builtin_ctrl_class_id_key (local.get $name_wa))
       (then (return (i32.const 1411)))) ;; ERROR_CLASS_DOES_NOT_EXIST
@@ -2010,6 +2094,7 @@
           (return (i32.const 1412)))) ;; ERROR_CLASS_HAS_WINDOWS
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $window_scan)))
+    (local.set $name (i32.load offset=44 (local.get $ptr)))
     (i32.atomic.store (local.get $ptr) (i32.const 0))
     (call $zero_memory (i32.add (local.get $ptr) (i32.const 4)) (i32.const 44))
     (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
@@ -2019,6 +2104,8 @@
         (i32.mul (local.get $slot) (global.get $CLASS_EXTRA_STRIDE)))
       (global.get $CLASS_EXTRA_STRIDE))
     (call $lock_wnd_release)
+    (if (i32.ge_u (local.get $name) (i32.const 0x10000))
+      (then (call $heap_free (local.get $name))))
     (i32.const 0))
 
   ;; Look up wndproc by class name (WASM addr); returns 0 if not found.

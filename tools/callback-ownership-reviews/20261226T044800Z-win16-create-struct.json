@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "3f2f3ee295c4628d61a74f9974d8ed2b85f7b3344a5c699835bcede5cdcecd9e",
+      "sha256": "c9cc155d2025a441dadfd400920aae7072e586c648a6f3afa652ce552a4ade65",
+      "reason": "Existing synchronous Win16 CreateWindow continuation retains its invocation-owned stack CREATESTRUCT16 through WM_CREATE, after WM_NCCREATE. Its existing CREATE_SIZE continuation releases exactly that 34-byte structure and six-byte redirected/size record once the callback returns; optional WM_SIZE still uses the original HWND/result continuation. Nested creation owns a separate stack record; no global scratch, callback producer, asynchronous delivery, lifecycle bypass or native dispatch is added. Authored public NE CreateWindow/Ex test reads packed fields and original caller payloads, including nested MINMAX/CREATE, and checks balanced Pascal frames/preserved registers. Unrelated callback ownership remains pending."
+    }
+  ]
+}

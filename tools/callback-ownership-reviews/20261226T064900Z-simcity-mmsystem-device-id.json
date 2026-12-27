@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_mmsystem",
+      "baseSHA256": "1d8ea4cbb3ad52afe8a3dd22f1694fcf5e00cce1d53657642796c2f2bcd09401",
+      "sha256": "82f458c0f54f5b6e28ce18ca027c1cbf39f3d1a89cdb1a87b26fcf0668afe13c",
+      "reason": "SimCity MMSYSTEM703: borrow one far alias pointer for the existing synchronous mciGetDeviceIDA resolver (WAT MCIAVI then host alias namespace). No retained pointer, allocation, callback, async work or new device owner. Existing call32 scratch ownership is restored before far Pascal return4; only WORD AX is returned. Existing 702 retry/allocation and 712 modal continuation lifetimes are unchanged. Tested in P2-P1-simcity-mm-qualification-continuation-20261226."
+    }
+  ]
+}

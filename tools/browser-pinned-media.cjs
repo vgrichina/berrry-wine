@@ -26,12 +26,21 @@ function createPinnedReader({root, repository = root, commit, files, media, modu
     assert(!entries.has(p), 'duplicate pinned path: ' + p);
     assert(Number.isSafeInteger(row.bytes) && row.bytes >= 0, 'missing pinned length: ' + p);
     assert.match(row.sha256, /^[a-f0-9]{64}$/, 'missing pinned SHA: ' + p);
+    if (kind === 'git' && row.oid !== undefined)
+      assert.match(row.oid, /^[a-f0-9]{40}$/, 'invalid pinned Git OID: ' + p);
     entries.set(p, Object.freeze({...row, kind}));
   }
   for (const row of files) add(row, 'git');
   for (const row of media) add(row, 'disk');
   add(wasm, 'module');
   const base = fs.realpathSync(root);
+  const gitBase = fs.realpathSync(repository);
+  const maxGitBytes = 24e6;
+  function matchesGit(row, bytes) {
+    return bytes.length === row.bytes && hash(bytes) === row.sha256 &&
+      (row.oid === undefined || crypto.createHash('sha1')
+        .update('blob ' + bytes.length + '\0').update(bytes).digest('hex') === row.oid);
+  }
   function read(requestPath) {
     let p = canonicalPath(requestPath);
     if (p.startsWith('binaries/')) p = 'test/' + p;
@@ -39,8 +48,22 @@ function createPinnedReader({root, repository = root, commit, files, media, modu
     assert(row, 'unauthorized pinned path: ' + p);
     let bytes;
     if (row.kind === 'git') {
-      if (!cache.has(p)) cache.set(p, cp.execFileSync('git', ['show', commit + ':' + p],
-        {cwd: repository, maxBuffer: 24e6, stdio: ['ignore', 'pipe', 'ignore']}));
+      if (!cache.has(p)) {
+        // Published physical bytes avoid a process per source file. Missing,
+        // changed or symlinked paths still come from the immutable Git view.
+        let physical;
+        try {
+          const file = path.join(gitBase, p);
+          const stat = fs.statSync(file);
+          if (row.bytes <= maxGitBytes && stat.isFile() && stat.size === row.bytes &&
+              fs.realpathSync(file) === file) {
+            const candidate = fs.readFileSync(file);
+            if (matchesGit(row, candidate)) physical = candidate;
+          }
+        } catch { /* The immutable fallback remains authoritative. */ }
+        cache.set(p, physical || cp.execFileSync('git', ['show', commit + ':' + p],
+          {cwd: repository, maxBuffer: maxGitBytes, stdio: ['ignore', 'pipe', 'ignore']}));
+      }
       bytes = cache.get(p);
     } else {
       const diskPath = canonicalPath(row.file || p);
@@ -50,6 +73,9 @@ function createPinnedReader({root, repository = root, commit, files, media, modu
     }
     assert.equal(bytes.length, row.bytes, 'pinned length: ' + p);
     assert.equal(hash(bytes), row.sha256, 'pinned SHA: ' + p);
+    if (row.kind === 'git' && row.oid !== undefined)
+      assert.equal(crypto.createHash('sha1').update('blob ' + bytes.length + '\0')
+        .update(bytes).digest('hex'), row.oid, 'pinned Git OID: ' + p);
     // Git bytes remain cached across calls and need caller isolation. Disk and
     // module reads already own a fresh buffer, which can pass to the caller.
     return row.kind === 'git' ? Buffer.from(bytes) : bytes;

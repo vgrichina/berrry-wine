@@ -1292,6 +1292,26 @@
           (i32.or (load.field.memarg GdiFont flags (local.get $object)) (i32.const 1)))
         (store.field.memarg GdiFont strike (local.get $object) (local.get $best)))))
 
+  ;; A style substitute keeps the cell selected from an installed raster
+  ;; family. Otherwise a bold Helv request below the smallest installed cell
+  ;; escapes the raster mapper through the outline fallback and becomes a
+  ;; two-pixel font. Preserve the LOGFONT request; only realization uses the
+  ;; bound strike's metadata. Unbound/scalable faces have no raster minimum.
+  (func $gdi_font_raster_cell_height (param $handle i32) (param $request i32)
+        (result i32)
+    (local $object i32) (local $strike i32)
+    (if (i32.le_s (local.get $request) (i32.const 0))
+      (then (return (local.get $request))))
+    (local.set $object (call $gdi_object_record (local.get $handle)))
+    (if (i32.eqz (local.get $object)) (then (return (local.get $request))))
+    (local.set $strike (load.field.memarg GdiFont strike (local.get $object)))
+    (if (i32.eqz (local.get $strike)) (then (return (local.get $request))))
+    (if (i32.and
+          (i32.eq (i32.load (local.get $strike)) (i32.const 1))
+          (i32.lt_s (local.get $request) (i32.load offset=20 (local.get $strike))))
+      (then (return (i32.load offset=20 (local.get $strike)))))
+    (local.get $request))
+
   ;; TrueType substitutes must be rasterized at the font's mapped device
   ;; height, not at its untransformed logical height. WordZap asks for a
   ;; 10-unit Tms Rmn font in an anisotropic 434/187 DC: synthesizing a 10px
@@ -1301,7 +1321,8 @@
         (result i32)
     (local $dc i32) (local $height i32) (local $negative i32)
     (local $win i32) (local $vp i32)
-    (local.set $height (call $gdi_font_height (local.get $handle)))
+    (local.set $height (call $gdi_font_raster_cell_height (local.get $handle)
+      (call $gdi_font_height (local.get $handle))))
     (local.set $negative (i32.lt_s (local.get $height) (i32.const 0)))
     (if (local.get $negative)
       (then (local.set $height (i32.sub (i32.const 0) (local.get $height)))))
@@ -1357,8 +1378,8 @@
             ;; The bound strike was chosen at CreateFont time by face name and
             ;; height alone, so a bold or italic request can land on the
             ;; upright regular strike of the same face. When the style does not
-            ;; match, a scalable substitute rasterized at the exact requested
-            ;; style is closer to what was asked for than a mismatched bitmap;
+            ;; match, a scalable substitute supplies the requested style while
+            ;; preserving the installed family's realized cell minimum;
             ;; when it does match, the bitmap wins, because an installed strike
             ;; is pixel-exact and an outline rasterized at UI sizes is not.
             (if (i32.or
@@ -1452,7 +1473,8 @@
     (if (local.get $object)
       (then
         (local.set $request (load.field.memarg GdiFont height (local.get $object)))
-        (local.set $height (local.get $request))
+        (local.set $height (call $gdi_font_raster_cell_height
+          (local.get $handle) (local.get $request)))
         ;; A positive request is a cell height, and an installed raster strike
         ;; cannot be shrunk: below its dfPixHeight Win98 hands back the whole
         ;; cell. SimCity 2000's power-plant picker asks MS Sans Serif for an

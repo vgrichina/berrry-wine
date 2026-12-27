@@ -81,6 +81,13 @@ async function publicPE(module) {
       literal.writeUInt32LE(procedure,4);literal.writeUInt32LE(p,36);put(wc,literal);
       owned.push([p,nameBytes],[wc,Buffer.from(literal)]);
       const atom=api('RegisterClass'+(wide?'W':'A'),wc);assert(atom>=0xc000&&atom<=0xffff);
+      // Registration owns the string; pointer identity with caller storage is
+      // not a public contract. Validate the referent before binding its stable
+      // address into the independently authored structure/guard oracles.
+      const description=alloc(40);assert.equal(api('GetClassInfo'+(wide?'W':'A'),instance,atom,description),1);
+      const retained=rd(description+36);assert(retained>=0x10000);assert.notEqual(retained,p);
+      assert.deepEqual(read(retained,nameBytes.length),nameBytes,'owned encoded class name');
+      literal.writeUInt32LE(retained,36);
       const ex=Buffer.from(literal48,'hex');assert.equal(ex.length,48);literal.copy(ex,4);
       const c={name,wide,p,atom,wc,literal,ex,procedure,registered:true};
       for(const suffix of ['A','W'])c[suffix]=text(name,suffix==='W');
