@@ -60,12 +60,36 @@ ordinals have static loader mappings. This establishes lookup coverage only,
 without proving handler behavior, calls reached or gameplay. Process-launch
 imports and the small code section suggest a launcher; that role is not
 proved from execution. The cabinet separately lists `GameData/race.bin`,
-`debug.bin`, seven `.res` files and other data. Their contents and the
-actual racing engine's API requirements remain unclassified. None was fetched.
+`debug.bin`, seven `.res` files and other data. The entry-only inspection did
+not establish their roles or the racing engine requirements; the race-binary
+follow-up below narrows that gap.
 [Installed data listing](https://discmaster.textfiles.com/browse/21659/PC%20Games%20EXE%20(CD-ROM%20Sampler%20Disc)(December%201998).BIN/Viper/DATA1.CAB/GameData).
 
 Evidence: `P4-viper-demo-imports-20261227`. No game was launched and no
 emulator source was changed.
+
+## Race binary import profile
+
+Archive metadata classifies `race.bin` (1,233,408 bytes) and `debug.bin`
+(1,484,288 bytes) as executables. Two further strict HTTP 206 reads establish
+`race.bin` as i386 PE32 and retrieve its header/import section only: 6,144
+bytes total, ending before its resource section at file offset 896,512.
+Neither complete binary nor resource/audio data was fetched.
+
+This candidate engine imports 189 functions from ten DLLs, including DDRAW,
+DSOUND, DINPUT, WINMM and TAPI32. At published `c5b0689da`, 161 of 171
+named imports appear in the API table. The ten absent names are
+`CreateMailslotA`, `GetCurrencyFormatA`, `ClearCommError`,
+`SetCommTimeouts`, `GetCommModemStatus`, `GetCommProperties`,
+`SetCommState`, `GetCommState`, `lineGetCallInfo` and
+`lineDeallocateCall`. All 18 WSOCK32 ordinals have published static mappings;
+103 maps to `WSAAsyncGetHostByName`.
+
+These are static lookup findings. Which calls run in single-player mode,
+handler correctness, dynamic dependencies and gameplay remain unknown. No
+Tier A fix is inferred from this Tier C profile. Original asset classification,
+package identity and distribution terms still block corpus preparation.
+Evidence: `P4-viper-race-bin-imports-20261227`.
 
 ## Next recovery step
 
