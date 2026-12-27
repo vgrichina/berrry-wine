@@ -1,0 +1,186 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const a = require('node:assert/strict');
+const {performance} = require('node:perf_hooks');
+
+// Linux v6.12 include/linux/sched.h; kernel/fork.c sets this bit and
+// fs/exec.c clears it. An inherited argv alone is NOT evidence of a fork.
+const PF_FORKNOEXEC = 0x40;
+const alive = x => !['Z', 'X', 'x'].includes(x.state);
+const sameArgs = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const looksLikeWatchdog = args => args.some(x => path.posix.basename(x) === 'work-watchdog.js');
+
+function parseStat(raw, pid) {
+  a(typeof raw === 'string', 'missing stat');
+  const end = raw.lastIndexOf(')');
+  a(end > 0 && raw.slice(0, raw.indexOf(' ')) === String(pid), 'invalid stat PID');
+  const fields = raw.slice(end + 2).trim().split(/\s+/);
+  a(fields.length >= 20 && /^[RSDZTtXxKWPIN]$/.test(fields[0]), 'invalid stat state');
+  a(/^\d+$/.test(fields[1]) && /^\d+$/.test(fields[6]) && /^[1-9]\d*$/.test(fields[19]), 'invalid stat identity/flags');
+  const parent = Number(fields[1]), flags = Number(fields[6]);
+  a(Number.isSafeInteger(parent) && Number.isSafeInteger(flags) && flags <= 0xffffffff, 'invalid stat numbers');
+  return {pid, state: fields[0], parent, flags, start: fields[19]};
+}
+function parseUID(raw) {
+  a(typeof raw === 'string', 'missing status');
+  const match = raw.match(/^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/m);
+  a(match, 'missing UID');
+  const ids = match.slice(1).map(Number);
+  a(ids.every(x => Number.isSafeInteger(x) && x >= 0), 'invalid process UIDs');
+  return ids;
+}
+function parseArgs(raw) {
+  a(typeof raw === 'string' && (raw === '' || raw.endsWith('\0')), 'invalid cmdline');
+  return raw === '' ? [] : raw.slice(0, -1).split('\0');
+}
+
+// Read-only collection. Retain every attempted read, including errors, rather
+// than filtering or asserting while collecting. Re-read identity around argv.
+function collectProcesses({expected, tracked = [], proc = '/proc', io = fs}) {
+  const raw = {version: 1, at: new Date().toISOString(), processIDs: [], processes: [], errors: []};
+  const attempt = (target, key, fn) => {
+    try { target[key] = fn(); }
+    catch (e) { target[key] = null; raw.errors.push({pid: target.pid ?? null, field: key, code: e.code || null, message: e.message}); }
+  };
+  attempt(raw, 'processIDs', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
+  const pids = [...new Set([...(raw.processIDs || []), expected.pid, ...tracked])];
+  for (const pid of pids) {
+    const row = {pid};
+    const file = name => path.join(proc, String(pid), name);
+    attempt(row, 'stat', () => io.readFileSync(file('stat'), 'utf8'));
+    attempt(row, 'status', () => io.readFileSync(file('status'), 'utf8'));
+    attempt(row, 'cmdline', () => io.readFileSync(file('cmdline'), 'utf8'));
+    // Kernel tasks have no CWD. Read it only for identities this gate needs.
+    const relevant = pid === expected.pid || tracked.includes(pid) ||
+      (typeof row.cmdline === 'string' && looksLikeWatchdog(row.cmdline.split('\0')));
+    if (relevant) attempt(row, 'cwd', () => io.readlinkSync(file('cwd')));
+    attempt(row, 'cmdlineAfter', () => io.readFileSync(file('cmdline'), 'utf8'));
+    if (relevant) attempt(row, 'cwdAfter', () => io.readlinkSync(file('cwd')));
+    attempt(row, 'statusAfter', () => io.readFileSync(file('status'), 'utf8'));
+    attempt(row, 'statAfter', () => io.readFileSync(file('stat'), 'utf8'));
+    raw.processes.push(row);
+  }
+  return raw;
+}
+
+// Caller supplies a NEW path per observation. Failure to durably preserve raw
+// data is itself a refusal; never overwrite a first-failure receipt.
+function writeObservation(file, raw) {
+  const fd = fs.openSync(file, 'wx', 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(raw, null, 2) + '\n'); fs.fsyncSync(fd); }
+  finally { fs.closeSync(fd); }
+  const dir = fs.openSync(path.dirname(file), 'r');
+  try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+}
+
+function decode(raw) {
+  a.equal(raw.version, 1, 'unknown observation version');
+  a(Array.isArray(raw.errors) && raw.errors.length === 0, 'process collection error');
+  a(Array.isArray(raw.processIDs) && Array.isArray(raw.processes), 'unknown process census');
+  a(raw.processIDs.every(x => Number.isSafeInteger(x) && x > 0), 'invalid process list');
+  a.equal(new Set(raw.processIDs).size, raw.processIDs.length, 'duplicate process list');
+  const rows = raw.processes.map(row => {
+    a(Number.isSafeInteger(row.pid) && row.pid > 0, 'invalid process PID');
+    const x = parseStat(row.stat, row.pid), after = parseStat(row.statAfter, row.pid);
+    for (const key of ['start', 'parent', 'flags']) a.equal(after[key], x[key], 'process changed during collection: ' + key);
+    a(alive(x) === alive(after), 'process state changed during collection');
+    const uids = parseUID(row.status);
+    a.deepEqual(parseUID(row.statusAfter), uids, 'UID changed during collection');
+    const args = parseArgs(row.cmdline);
+    a.deepEqual(parseArgs(row.cmdlineAfter), args, 'argv changed during collection');
+    return {...after, uid: uids[0], uids, args, cwd: row.cwd, cwdAfter: row.cwdAfter};
+  });
+  a.equal(new Set(rows.map(x => x.pid)).size, rows.length, 'duplicate process observation');
+  a(raw.processIDs.every(pid => rows.some(x => x.pid === pid)), 'incomplete process census');
+  a(rows.every(x => raw.processIDs.includes(x.pid)), 'unlisted process observation');
+  return rows;
+}
+function authenticate(x, expected) {
+  a(x && alive(x), 'registered watchdog missing/dead');
+  a.equal(x.pid, expected.pid); a.equal(x.start, expected.start, 'watchdog start changed');
+  a.equal(x.uid, expected.uid, 'watchdog UID changed');
+  a(x.uids.every(uid => uid === expected.uid), 'watchdog mixed UIDs');
+  a.equal(x.cwd, expected.root, 'watchdog CWD changed');
+  a.equal(x.cwdAfter, expected.root, 'watchdog CWD changed during collection');
+  a.deepEqual(x.args, expected.args, 'watchdog argv changed');
+  a.equal(x.flags & PF_FORKNOEXEC, 0, 'registered watchdog has not execed');
+}
+
+// This is an observation gate only. It allocates no guest capability, changes
+// no resource/count guard and sends no signals. Every call starts a NEW census;
+// it cannot accept a child using an earlier call's transition evidence.
+async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
+  maxObservations = 10, intervalMs = 10, collect = collectProcesses,
+  guard = () => {}, now = Date.now, monotonic = () => performance.now(),
+  wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+  a(expected && Number.isSafeInteger(expected.pid) && expected.pid > 0, 'registered PID required');
+  a(typeof expected.start === 'string' && /^[1-9]\d*$/.test(expected.start), 'registered start required');
+  a(Number.isSafeInteger(expected.uid) && expected.uid >= 0, 'registered UID required');
+  a(typeof expected.root === 'string' && path.isAbsolute(expected.root) && path.resolve(expected.root) === expected.root, 'registered root required');
+  a(Array.isArray(expected.args) && expected.args.length >= 2 && expected.args.every(x => typeof x === 'string') && looksLikeWatchdog(expected.args), 'registered argv required');
+  a.equal(typeof record, 'function', 'durable raw recorder required');
+  a(Number.isFinite(deadline), 'caller deadline required');
+  a(Number.isInteger(maxWaitMs) && maxWaitMs >= 0 && maxWaitMs <= 1000, 'invalid observation bound');
+  a(Number.isInteger(maxObservations) && maxObservations >= 1 && maxObservations <= 20, 'invalid observation count');
+  a(Number.isInteger(intervalMs) && intervalMs >= 1 && intervalMs <= 100, 'invalid observation interval');
+  const begun = monotonic(), children = new Map(), transitions = [];
+  let parent;
+  for (let index = 0; index < maxObservations; index++) {
+    let raw;
+    try { raw = await collect({expected, tracked: [...children.keys()]}); }
+    catch (e) { raw = {version: 1, errors: [{field: 'collector', code: e.code || null, message: e.message}], processIDs: [], processes: []}; }
+    // Detach from injected collectors/recorders. All process decisions follow
+    // the awaited durable receipt, including collection errors and timeouts.
+    const serialized = JSON.stringify(raw);
+    await record(JSON.parse(serialized), index);
+    raw = JSON.parse(serialized);
+    a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
+    await guard();
+    const rows = decode(raw), watchdog = rows.find(x => x.pid === expected.pid);
+    authenticate(watchdog, expected);
+    if (parent === undefined) parent = watchdog.parent;
+    a.equal(watchdog.parent, parent, 'watchdog parent changed');
+    for (const child of children.values()) {
+      const current = rows.find(x => x.pid === child.pid);
+      a(current && alive(current), 'fork missing/dead before witnessed transition');
+      for (const key of ['start', 'uid', 'parent']) a.equal(current[key], child[key], 'fork identity changed: ' + key);
+      a(current.uids.every(uid => uid === expected.uid), 'fork mixed UIDs');
+      a.equal(current.cwd, expected.root, 'fork CWD changed');
+      a.equal(current.cwdAfter, expected.root, 'fork CWD changed during collection');
+      if (current.flags & PF_FORKNOEXEC) {
+        a(sameArgs(current.args, expected.args) && !child.resolved, 'inherited fork argv/flags changed');
+      } else {
+        a(current.args.length > 0 && !looksLikeWatchdog(current.args), 'execed duplicate watchdog');
+        if (!child.resolved) transitions.push({pid: child.pid, start: child.start, uid: child.uid, parent: child.parent,
+          inheritedObservation: child.index, execObservation: index, args: current.args});
+        child.resolved = true;
+      }
+    }
+    for (const candidate of rows.filter(x => looksLikeWatchdog(x.args) && x.pid !== expected.pid)) {
+      a(alive(candidate), 'dead watchdog candidate');
+      if (children.has(candidate.pid)) continue;
+      a.equal(candidate.parent, expected.pid, 'second watchdog has no registered parent');
+      a.equal(candidate.uid, expected.uid, 'fork UID mismatch');
+      a(candidate.uids.every(uid => uid === expected.uid), 'fork mixed UIDs');
+      a.equal(candidate.cwd, expected.root, 'fork CWD mismatch');
+      a.equal(candidate.cwdAfter, expected.root, 'fork CWD changed during collection');
+      a.deepEqual(candidate.args, expected.args, 'fork argv not inherited');
+      a(candidate.flags & PF_FORKNOEXEC, 'genuine duplicate watchdog');
+      a(BigInt(candidate.start) >= BigInt(expected.start), 'fork predates registered parent');
+      children.set(candidate.pid, {...candidate, index, resolved: false});
+    }
+    if ([...children.values()].every(x => x.resolved)) {
+      a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
+      return {pass: true, watchdogCount: 1, watchdog: {pid: watchdog.pid, start: watchdog.start, uid: watchdog.uid},
+        observations: index + 1, transitions, signalsSent: 0};
+    }
+    a(index + 1 < maxObservations && now() + intervalMs < deadline &&
+      monotonic() - begun + intervalMs <= maxWaitMs, 'unresolved watchdog fork/timeout');
+    await wait(intervalMs);
+  }
+  a.fail('unresolved watchdog fork');
+}
+
+module.exports = {PF_FORKNOEXEC, collectProcesses, writeObservation, checkWatchdog};
