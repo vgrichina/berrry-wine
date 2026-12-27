@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const cp = require('node:child_process');
+const crypto = require('node:crypto');
 const {hash, createPinnedReader, createPinnedHandler} = require('../tools/browser-pinned-media.cjs');
 
 const repository = path.resolve(__dirname, '..');
@@ -73,6 +74,140 @@ try {
     assert.deepEqual(read(row.request), row.bytes, row.request + ' restored valid bytes');
   }
   assert.deepEqual(read('empty.bin'), Buffer.alloc(0));
+
+  // The physical source view is only a way to obtain already-pinned bytes.
+  // Git fallback still supplies immutable bytes for a dirty or absent path.
+  const physical = path.join(root, 'physical-source');
+  fs.mkdirSync(physical);
+  const sourceFile = path.join(physical, gitPath);
+  const oid = crypto.createHash('sha1').update('blob ' + gitBytes.length + '\0')
+    .update(gitBytes).digest('hex');
+  const sourcePin = {...pin(gitPath, gitBytes), oid};
+  const sourceOptions = {root, repository: physical, commit, files: [sourcePin],
+    media: [], module: {...pin('build/wine-assembly.wasm', moduleBytes), file: 'prepared.bin'}};
+  let sourceControls = 0;
+  function sourceControl(name, prepare, check, expectedGitCalls) {
+    fs.rmSync(sourceFile, {force: true, recursive: true});
+    prepare();
+    const nativeGit = cp.execFileSync, calls = [];
+    cp.execFileSync = function (file, args, options) {
+      assert.equal(file, 'git', name);
+      assert.deepEqual(args, ['show', commit + ':' + gitPath], name);
+      assert.equal(options.cwd, physical, name);
+      calls.push(args);
+      return nativeGit.call(this, file, args, {...options, cwd: repository});
+    };
+    try {check(createPinnedReader(sourceOptions));}
+    finally {cp.execFileSync = nativeGit;}
+    assert.equal(calls.length, expectedGitCalls, name + ' immutable Git fallback count');
+    sourceControls++;
+  }
+  const putSource = () => fs.writeFileSync(sourceFile, gitBytes);
+  const validSource = sourceRead => assert.deepEqual(sourceRead(gitPath), gitBytes);
+  sourceControl('exact SHA and OID uses physical bytes', putSource, validSource, 0);
+  sourceControl('SHA-only existing pins use physical bytes', putSource, () => {
+    const options = {...sourceOptions, files: [pin(gitPath, gitBytes)]};
+    assert.deepEqual(createPinnedReader(options)(gitPath), gitBytes);
+  }, 0);
+  sourceControl('physical Git caller buffers remain isolated', putSource, sourceRead => {
+    const first = sourceRead(gitPath), second = sourceRead(gitPath);
+    assert.notStrictEqual(first, second);
+    first.fill(0); second.fill(1); validSource(sourceRead);
+    assert.deepEqual(fs.readFileSync(sourceFile), gitBytes);
+  }, 0);
+  sourceControl('later physical drift cannot replace cached immutable source', putSource, sourceRead => {
+    validSource(sourceRead);
+    fs.writeFileSync(sourceFile, Buffer.alloc(gitBytes.length, 88));
+    validSource(sourceRead);
+  }, 0);
+  sourceControl('new reader rejects same-length physical drift', () => {
+    fs.writeFileSync(sourceFile, Buffer.alloc(gitBytes.length, 88));
+  }, validSource, 1);
+  sourceControl('new reader rejects physical length drift', () => {
+    fs.writeFileSync(sourceFile, Buffer.concat([gitBytes, Buffer.from([0])]));
+  }, sourceRead => {
+    const nativeRead = fs.readFileSync;
+    fs.readFileSync = function (file, ...args) {
+      assert.notEqual(file, sourceFile, 'known size mismatch is never read');
+      return nativeRead.call(this, file, ...args);
+    };
+    try {validSource(sourceRead);} finally {fs.readFileSync = nativeRead;}
+  }, 1);
+  sourceControl('absent physical source uses Git', () => {}, validSource, 1);
+  sourceControl('directory physical source uses Git', () => fs.mkdirSync(sourceFile), validSource, 1);
+  const inside = path.join(physical, 'inside');
+  fs.writeFileSync(inside, gitBytes);
+  sourceControl('inside symlink uses Git', () => fs.symlinkSync(inside, sourceFile), validSource, 1);
+  const outside = path.join(root, 'outside');
+  fs.writeFileSync(outside, gitBytes);
+  sourceControl('outside symlink even with exact bytes uses Git', () => {
+    fs.symlinkSync(outside, sourceFile);
+  }, validSource, 1);
+  sourceControl('dangling symlink uses Git', () => fs.symlinkSync('absent', sourceFile), validSource, 1);
+  sourceControl('unauthorized physical file never served', putSource, sourceRead => {
+    assert.throws(() => sourceRead('inside'), /unauthorized pinned path/);
+    assert.throws(() => sourceRead('../CLAUDE.md'), /noncanonical pinned path/);
+  }, 0);
+  sourceControl('wrong OID refuses even with exact SHA and Git fallback', putSource, () => {
+    const wrong = {...sourceOptions, files: [{...sourcePin, oid: '0'.repeat(40)}]};
+    assert.throws(() => createPinnedReader(wrong)(gitPath), /pinned Git OID/);
+  }, 1);
+  sourceControl('wrong pinned SHA refuses physical and immutable bytes', putSource, () => {
+    const wrong = {...sourceOptions, files: [{...sourcePin, sha256: '0'.repeat(64)}]};
+    assert.throws(() => createPinnedReader(wrong)(gitPath), /pinned SHA/);
+  }, 1);
+  sourceControl('wrong pinned length refuses physical and immutable bytes', putSource, () => {
+    const wrong = {...sourceOptions, files: [{...sourcePin, bytes: gitBytes.length + 1}]};
+    assert.throws(() => createPinnedReader(wrong)(gitPath), /pinned length/);
+  }, 1);
+  sourceControl('malformed OID refuses before reads', putSource, () => {
+    for (const bad of [null, '', 'HEAD', 'z'.repeat(40)])
+      assert.throws(() => createPinnedReader({...sourceOptions,
+        files: [{...sourcePin, oid: bad}]}), /invalid pinned Git OID/);
+  }, 0);
+  const largeFile = path.join(physical, 'oversize-source');
+  const largeFD = fs.openSync(largeFile, 'wx');
+  try {fs.ftruncateSync(largeFD, 24e6 + 1);} finally {fs.closeSync(largeFD);}
+  const nativeRead = fs.readFileSync, boundedGit = cp.execFileSync;
+  let limitedFallback = 0;
+  fs.readFileSync = function (file, ...args) {
+    assert.notEqual(file, largeFile, 'oversize physical source is never read');
+    return nativeRead.call(this, file, ...args);
+  };
+  cp.execFileSync = function (file, args, options) {
+    assert.equal(file, 'git');
+    assert.deepEqual(args, ['show', commit + ':oversize-source']);
+    assert.equal(options.maxBuffer, 24e6);
+    limitedFallback++;
+    throw Object.assign(Error('authored maxBuffer refusal'), {code: 'ENOBUFS'});
+  };
+  try {
+    const largeRead = createPinnedReader({...sourceOptions,
+      files: [{path: 'oversize-source', bytes: 24e6 + 1, sha256: '0'.repeat(64)}]});
+    assert.throws(() => largeRead('oversize-source'), /maxBuffer refusal/);
+    assert.equal(limitedFallback, 1);
+    sourceControls++;
+  } finally {fs.readFileSync = nativeRead; cp.execFileSync = boundedGit;}
+  // A directory symlink is rejected too, even when its target is in the view.
+  fs.mkdirSync(path.join(physical, 'real-directory'));
+  fs.writeFileSync(path.join(physical, 'real-directory', 'file'), gitBytes);
+  fs.symlinkSync('real-directory', path.join(physical, 'linked-directory'));
+  const nativeGit = cp.execFileSync;
+  let directoryFallback = 0;
+  cp.execFileSync = function (file, args, options) {
+    assert.equal(file, 'git');
+    assert.deepEqual(args, ['show', commit + ':linked-directory/file']);
+    directoryFallback++;
+    return Buffer.from(gitBytes); // Authored immutable-object response.
+  };
+  try {
+    const linkedRead = createPinnedReader({...sourceOptions,
+      files: [{...sourcePin, path: 'linked-directory/file'}]});
+    assert.deepEqual(linkedRead('linked-directory/file'), gitBytes);
+    assert.equal(directoryFallback, 1);
+    sourceControls++;
+  } finally {cp.execFileSync = nativeGit;}
+  console.log('pinned reader physical source controls PASS ' + sourceControls);
 
   // A bad member must not hide valid members or contribute bytes to WAB1.
   const memberPaths = [diskPaths[0].request, diskPaths[1].request, 'empty.bin', gitPath];
