@@ -9,6 +9,13 @@ proved independently by an authored NE regression through public USER
 imports. The retained road gesture's final guest callbacks and notice text
 were not recorded; the exact blank-body cause remains unknown.
 
+Fix **517756d7e4982caa534b143f1b610243d852bd88** is published. A fresh
+original run no longer raises the custom notice on the ordinary road/land
+gesture. Two road tiles remain visible with the pointer away and survive
+ordinary Save City and Load City. This establishes construction. Advancing
+simulation remains unproved: status/date fields still show dashes after
+explicitly selecting Fastest and waiting 30 seconds. The broader P1 is open.
+
 This investigation implements Windows 98 guest API behavior so the original
 game can construct roads. Disassembly and input analysis concern only the
 emulated guest, never real-user capture or security research. Music is
@@ -109,16 +116,82 @@ Physical-build modules include the held foreign WIP and are explicitly
 not original-game runtime authority. A separate current-Git input compile
 with only the six owned source overlays records all actual source and
 frontend reads, tail and compatibility module hashes, and Node identity.
-Publication must bind those exact reads to the resulting main commit before
-any original construction run. The old cb/bb module proof remains historical.
+All 175 actual compiler inputs were bound to published 517756d7e before
+the original run. Tail module SHA-256 is
+`cb16cc3bd87a289410f87656ad5f78efae51e241f9c87384a3396fe367de7644`
+(2999014 bytes); compatibility module is
+`f308c8a890df56b7005d30b9f75a58c223fa1d51d42d674c4411860aae16183b`
+(3002094 bytes). The old cb/bb module proof remains historical.
 
 ## Original-run status
 
-Fresh original construction run and its distinct ROOT native/browser grant
-are pending. No new construction, simulation, save/reload or game-exit
-claim is made here yet. The prior 18000-word overflow, missing tail, failed
-scopes and rejected guardian-role grants remain immutable. Current175
-input proof and the 15-guardian-chain controls must be re-established for
-the changed production module before the fresh run.
+ROOT's distinct native/browser grant at 2026-12-27 00:24:37.549 UTC admits
+this worker and its exact launcher. The fresh actual transport probe, all
+seven inherited leases, actual current root selection, 15-guardian chain,
+four raw-before-assert watchdog controls and two-model limit remain strict.
+The 79 retained callers were hash-verified and rebound; the final pre-run
+freeze contains 83 scripts. The source/module/media preflight verifies 43
+registered nonmusic files. Threads OFF is selected through maintained UI
+before ordinary Launch. No trace is armed.
+
+The current geometry in `responses/033.json` identifies the road button
+1002 and RIVER SCWEDIT. These are fresh observations, not reused handles.
+The correct road-button click at CSS (65,342), followed by clear land
+(160,330) held for 540 ms, produces `fixed-road-land-attempt.png` without
+the old custom notice. This first screenshot alone does not establish a
+built tile. After activating RIVER through its title and repeating the
+ordinary road/land gesture at (180,345),
+`fixed-active-river-road-attempt.png` shows two gray road tiles. Both remain
+in `road-tiles-pointer-away.png` after the pointer moves to the File menu.
+`ordinary-save-result.png` shows the readable RIVER saved acknowledgement;
+`river-reloaded-roads.png` restores both tiles in the same locations.
+This is the construction evidence, independent of unknown save metadata.
+
+The supported ordinary route is: Launch with Music=No, Load City RIVER,
+activate the RIVER edit window, choose the upper-right road tool, click
+clear brown terrain, then File → Save City and File → Load City RIVER.
+Coordinates above describe only this recorded viewport; re-observe geometry
+in any later scope. Overlapping map surfaces and status dashes remain.
+
+`ordinary-saved-river.cty` is the uniquely earned 27248-byte output, SHA-256
+`6e30c76c71a6b9af41c0c48773b5a443671726840335fadc31622f4dda5e5d66`.
+It is recoverable exactly from the base64 resident-file observation in
+`responses/069.json`. It differs from this run's imported input in **67
+bytes**, enumerated in `saved-city-diff.json`. Their field semantics remain
+unknown; no advancement or construction is inferred from those bytes. The
+prior scope's two changed bytes at 3026/3027 remain separately unknown.
+
+The fresh queue has 103 complete atomic exchanges plus distinct finish
+command 103; the browser records 104 commands including guarded final quit,
+479 events and 27 host input records. `fresh-original-proof.json` pins the
+complete records, current geometry, selected named screenshots and final
+raw host/alias/input censuses. It does not reconstruct guest callback tails
+or identify the old notice's text/painting branch.
+
+Ordinary File → Exit → Yes produces ExitProcess code 0. Observation closes
+before that final gesture. The actual `client.finish()` is awaited; client,
+Chrome, desktop, native supervisor, launch and finite watchdog join normally.
+Actual real TTY 65605 exits 0; explicit tool EOF is null because the tool
+did not supply it. Whole pipes reach EOF and their gzip output is fsynced.
+`terminal-closure-audit.json` finds **156 recorded PIDs absent**, all seven
+leases simultaneously reacquired and released, 92 immutable Git reads and
+44 locked-SRI dependency reads. The exact 18 held foreign files and binary
+diff remain unchanged. The native owner removes its temporary workspace
+after joins; there is no manual cleanup. The owned ancillary board watcher
+also joins and is absent.
+
+All 3780 recorded runtime fleet checks have at most two models. The runtime
+resource guard has no trigger; minimum observed free disk is 6213681152 B
+and available RAM 2913992704 B. No performance claim is made on this box.
+Initial LIGHT preparation refusals (missing metadata, a default Git output
+buffer, test CWD and a stale projected launcher) are retained and resolved
+before allocation, with unchanged runtime predicates. No duplicate FULL is
+performed for ignored caller bindings or this report-only closeout.
+
+The prior 18000-word overflow, missing tail, failed scopes and rejected
+guardian-role grants remain immutable. The API mismatch and persistent
+construction are proved; the original blank-body painting branch and
+advancing simulation remain explicitly unknown. This bounded cause-and-fix
+task ends here; it does not claim whole-P1 acceptance.
 
 No test box was created: box ID, state, expiry and stop receipt are null.
