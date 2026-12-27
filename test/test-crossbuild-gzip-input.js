@@ -32,9 +32,31 @@ try {
  const globals=S.parse(base).globals.filter(g=>g.mutable).map(g=>g.index),snapshotState={sourceWasm:moduleFile,memorySha256:initialMemory,globals:[initialGlobals],globalIndices:globals,boundaryMode:'all-crossings-full-state'};
  const encoded=Q.observe({wasm:moduleFile,log:file,segments:compressed,snapshotState}),plain=Q.observe({wasm:moduleFile,log:raw,segments:rawPins,snapshotState});
  assert.deepEqual(encoded,plain,'all memory/global/crossing checks identical after authenticated decoding');assert(encoded.result.ok&&encoded.result.hash.ok);
+ // Retain original gzip identities in the maintained snapshot-backed store.
+ // No decoded WARP file is needed by either audit or full-state observation.
+ const F=require('../lib/snapshot/format.js'),P=require('../lib/snapshot/phase-storage.js');
+ const Store=require('../tools/wasm-replay/snapshot-gzip-store.cjs'),z=require('node:zlib');
+ const dictionaryFile=path.join(dir,'dictionary.wasnap');
+ F.writeSnapshot(dictionaryFile,[{tag:'MEMM',id:'',data:W.saveMemory(memory).data,compress:true}]);
+ const dictionary=Store.dictionary(P.identity(dictionaryFile)),stored=path.join(dir,'stored.warp.gz');
+ const again=createGzipReader(file),chunk=require('../tools/wasm-replay/gzip-transport.cjs').CHUNK;
+ for(let i=0;i<again.segments;i++){
+  const words=again.segment(i),bytes=Buffer.from(words.buffer,words.byteOffset,words.byteLength);
+  const writer=new Store.Writer(i?stored+'.s'+i:stored,dictionary),members=[];
+  for(let at=0;at<bytes.length;at+=chunk){const raw=bytes.subarray(at,at+chunk),gzip=z.gzipSync(raw,{level:9});writer.member(raw,gzip);members.push(gzip);}
+  writer.close();
+  assert(Buffer.concat(members).equals(fs.readFileSync(i?file+'.s'+i:file)),'every original gzip byte');
+ }
+ fs.writeFileSync(stored+'.transport.json',fs.readFileSync(file+'.transport.json'));
+ const storedPins=compressed.map((_,i)=>Q.pin(stored+'.s'+(i+1)));
+ assert.deepEqual(Q.audit(stored,wasm,storedPins),Q.audit(raw,wasm,rawPins),'stored/raw exact original audit');
+ assert.deepEqual(Q.observe({wasm:moduleFile,log:stored,segments:storedPins,snapshotState}),plain,'stored/raw complete crossing state equality');
+ const storedBytes=fs.readFileSync(stored);fs.writeFileSync(stored,storedBytes.subarray(0,-1));
+ assert.throws(()=>Q.audit(stored,wasm,storedPins),/bounded store read|complete original transport/);
+ fs.writeFileSync(stored,storedBytes);
  assert.throws(()=>Q.audit(file,wasm,compressed.slice(1)),/noncontiguous|pin count/);
  assert.throws(()=>Q.audit(file,wasm,compressed.map((p,i)=>i? p:{...p,sha256:'0'.repeat(64)})),/artifact hash drift/);
  const mf=file+'.transport.json',saved=fs.readFileSync(mf),bad=JSON.parse(saved);bad.segments[0].sha256='0'.repeat(64);fs.writeFileSync(mf,JSON.stringify(bad));assert.throws(()=>Q.audit(file,wasm,compressed),/decoded digest/);fs.writeFileSync(mf,saved);
  const p=compressed[0].path,b=fs.readFileSync(p);fs.writeFileSync(p,b.subarray(0,b.length-1));assert.throws(()=>Q.audit(file,wasm,compressed),/artifact hash drift/);
- console.log('PASS gzip/raw exact audit and all-crossing full state; missing/drifted/truncated segments and corrupt decoded hash rejected');
+ console.log('PASS gzip/snapshot-backed/raw exact audit and all-crossing full state; missing/drifted/truncated segments, stored truncation and corrupt decoded hash rejected');
 } finally {fs.rmSync(dir,{recursive:true,force:true});}

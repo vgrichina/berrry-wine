@@ -24,6 +24,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   const emptyMidi=optimized?require('../lib/midi-service-write-set.js').isEmptyService:null;
   const readonlyKey=optimized?require('../lib/renderer.js').isReadonlyCliKeyDownQuery:null;
   const emptyApiExit=optimized?require('../lib/host-imports.js').isMaintainedEmptyApiExit:null;
+  const emptyLog=optimized?require('../lib/host-imports.js').isMaintainedEmptyLog:null;
   const readonlyCalls=optimized?{
     ...require('./perf-readonly-endpoint.cjs').create(WebAssembly),
     // The coercing wrapper below is ours; only its exact underlying callback
@@ -31,7 +32,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     // a name, proxy, forwarding thread host or saved empty/nonempty answer.
     eligibleImport(fn,name,args){const owner=importOwners.get(fn);
       return !!owner&&args.every(v=>typeof v==='number'||typeof v==='bigint')&&
-        (emptyMidi(owner,name,memory)||readonlyKey(owner,name,args)||emptyApiExit(owner,name));}
+        (emptyMidi(owner,name,memory)||readonlyKey(owner,name,args)||emptyApiExit(owner,name)||emptyLog(owner,name));}
   }:null;
   const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=readonlyCalls?readonlyCalls.compile(wasm):new WebAssembly.Module(wasm);
   check(sigs.imports.every(i=>i.module==='host'&&['memory','func'].includes(i.kind)),'unsupported import namespace/type');

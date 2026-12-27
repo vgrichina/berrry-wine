@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "1924718be9c4a48a99ac7bdffabf384b789b8e0b1511019ea0e3d7cc84486c7c",
+      "sha256": "bcd5ace092c804ecc5f3634b4d4791baf2d38373d8d6e94713d5517550bc4d14",
+      "reason": "Register only the existing unconditional empty factory host.log callback in a private WeakSet, checked with exact import name. Its body, arguments, undefined result and actual invocation are unchanged. Weak membership does not retain callback/context/memory. Wrappers, proxies, bound functions, forwarding thread hosts and overrides never acquire membership. No scheduling, cancellation, input, API log flags, dx_trace or live log_i32 behavior changes. Discovered full observer comparisons retain complete memory/global/HOST/crossing coverage; no serialized authority."
+    }
+  ]
+}

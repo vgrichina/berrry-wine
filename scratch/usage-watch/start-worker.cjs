@@ -9,6 +9,8 @@ const {Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const {digestRefs} = require('./stream-root-ref-digest.cjs');
 const ROOT = path.resolve(__dirname, '../..');
+// Worker registration is durable before worker exec.
+const workerRegistry = require('../../ops/worker-registry.cjs');
 const CODEX = '/opt/ascii-agent/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex';
 const ROOT_THREAD = process.env.CODEX_THREAD_ID || '01a1fcf8-87f9-71b2-80bf-90448815bbfe';
 const POLICY = `
@@ -88,7 +90,7 @@ async function threadId(file) {
   finally { source.destroy(); input.destroy(); }
   return id;
 }
-async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
+async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD, spawnWorker = cp.spawn) {
   const eventPath = path.join(outputDirectory, 'events.jsonl.gz');
   const fd = fs.openSync(eventPath, 'wx');
   const hash = crypto.createHash('sha256');
@@ -124,7 +126,7 @@ async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
   try {
     writer = fs.createWriteStream(eventPath, {fd, autoClose: false, emitClose: false});
     writer.once('finish', () => { writerFinished = true; writerFinishedAt = new Date().toISOString(); });
-    child = cp.spawn(codexBin, args, {cwd: ROOT, stdio: ['pipe', 'pipe', errorFD]});
+    child = spawnWorker(codexBin, args, {cwd: ROOT, stdio: ['pipe', 'pipe', errorFD]});
     disposeCancellation = cancellation(child, error => { failure ||= error; }, path.join(outputDirectory, 'launcher-signals.jsonl'));
     closed = new Promise(resolve => {
       child.once('error', fail);
@@ -136,6 +138,7 @@ async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
     }).catch(fail);
     child.stdin.end(prompt);
     await Promise.all([closed, streamed]);
+    if (child.registrationError) failure = new Error('worker registration: ' + child.registrationError);
     if (childClose.signal) failure ||= new Error('worker signal ' + childClose.signal);
   } catch (error) {
     fail(error);
@@ -157,9 +160,14 @@ async function gzipWorker(codexBin, args, prompt, outputDirectory, errorFD) {
 function queue(binary, args) {
   return new Promise(resolve => cp.execFile(binary, args, {cwd: ROOT, timeout: 30000, maxBuffer: 1048576}, (error, stdout, stderr) => resolve({exitCode: error ? (Number.isInteger(error.code) ? error.code : 1) : 0, stderr: String(stderr).slice(-1000), ...(error?.killed ? {timedOut: true} : {})})));
 }
-async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCommand, dedupFile = path.join(__dirname, 'completion-dedup.json'), rootThread = ROOT_THREAD, eventCompression = process.env.WINE_WORKER_EVENT_COMPRESSION || 'none'} = {}) {
+async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCommand, dedupFile = path.join(__dirname, 'completion-dedup.json'), rootThread = ROOT_THREAD, eventCompression = process.env.WINE_WORKER_EVENT_COMPRESSION || 'none', registrationGrant = process.env.WINE_WORKER_REGISTRATION_GRANT} = {}) {
   if (!['none', 'gzip'].includes(eventCompression)) throw new Error('WINE_WORKER_EVENT_COMPRESSION must be none or gzip');
   taskFile = path.resolve(taskFile); outputDirectory = path.resolve(outputDirectory);
+  const grant = registrationGrant ? workerRegistry.claimGrant(registrationGrant, {root: ROOT, taskFile, outputDirectory}) : null;
+  let actualCodex = codexBin === CODEX;
+  try { actualCodex ||= fs.realpathSync(codexBin) === fs.realpathSync(CODEX); } catch {}
+  if (actualCodex && !grant) throw new Error('Coordinator registration grant required before worker exec');
+  const spawnWorker = grant ? (binary, args, options) => workerRegistry.spawnRegistered(binary, args, options, {grant}) : cp.spawn;
   const body = fs.readFileSync(taskFile, 'utf8');
   const legacySchedule = taskFile.replace(/\.[^.]*$/, '.runtime.json');
   if (fs.existsSync(legacySchedule)) throw new Error('Legacy runtime schedule present; retire its obsolete gates before dispatch');
@@ -172,7 +180,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
       const errorFD = fs.openSync(path.join(outputDirectory, 'stderr.log'), 'wx');
       try {
         const args = ['exec', '--profile', 'wine-worker', '-c', 'model_auto_compact_token_limit=200000', '-c', 'model_auto_compact_token_limit_scope="total"', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="medium"', '--json', '--output-last-message', path.join(outputDirectory, 'final.txt'), '-'];
-        streamedResult = await gzipWorker(codexBin, args, body + '\n' + POLICY, outputDirectory, errorFD);
+        streamedResult = await gzipWorker(codexBin, args, body + '\n' + POLICY, outputDirectory, errorFD, spawnWorker);
         exitCode = streamedResult.exitCode; launcherError = streamedResult.launcherError; launcherSignalAudit = streamedResult.launcherSignalAudit;
       } finally { fs.closeSync(errorFD); }
     } else {
@@ -181,7 +189,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
     try {
       exitCode = await new Promise(resolve => {
         const args = ['exec', '--profile', 'wine-worker', '-c', 'model_auto_compact_token_limit=200000', '-c', 'model_auto_compact_token_limit_scope="total"', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="medium"', '--json', '--output-last-message', path.join(outputDirectory, 'final.txt'), '-'];
-        const child = cp.spawn(codexBin, args, {cwd: ROOT, stdio: ['pipe', eventFD, errorFD]});
+        const child = spawnWorker(codexBin, args, {cwd: ROOT, stdio: ['pipe', eventFD, errorFD]});
         let cancelled = false;
         const disposeCancellation = cancellation(child, error => { cancelled = true; launcherError ||= error.message; }, path.join(outputDirectory, 'launcher-signals.jsonl'));
         launcherSignalAudit = disposeCancellation.signalAudit;
@@ -189,6 +197,7 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
         child.once('error', error => { launcherError = error.message; });
         child.once('close', (code, signal) => {
           disposeCancellation();
+          if (child.registrationError) launcherError ||= 'worker registration: ' + child.registrationError;
           if (signal) launcherError ||= `worker signal ${signal}`;
           resolve(cancelled ? 1 : (Number.isInteger(code) ? code : 1));
         });

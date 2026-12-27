@@ -5982,6 +5982,8 @@
     (local $source_x i32) (local $source_y i32) (local $s i32) (local $d i32)
     (local $col i32) (local $old i32) (local $reverse i32) (local $snapshot i32)
     (local $src_width i32) (local $src_height i32) (local $end i64)
+    (local $source_first i32) (local $x_step i32) (local $x_rem_step i32)
+    (local $x_rem_first i32) (local $x_rem i32) (local $x_carry i32)
     (if (i32.or
           (i32.or (i32.le_s (local.get $dw) (i32.const 0)) (i32.le_s (local.get $dh) (i32.const 0)))
           (i32.or (i32.le_s (local.get $sw) (i32.const 0)) (i32.le_s (local.get $sh) (i32.const 0))))
@@ -6039,6 +6041,25 @@
             (local.set $src_dib (call $g2w (local.get $snapshot))))
           (else (local.set $reverse (i32.or (i32.gt_s (local.get $dy) (local.get $sy))
             (i32.and (i32.eq (local.get $dy) (local.get $sy)) (i32.gt_s (local.get $dx) (local.get $sx)))))))))
+    ;; Visible x-dx is in [0,dw), with positive signed sw,dw. Its product
+    ;; with sw fits in u64. Start at the original (unclipped) ratio, then
+    ;; advance quotient/remainder instead of dividing at every pixel.
+    ;; Each remainder is <dw<=INT_MAX: their sum fits u32, not necessarily
+    ;; signed i32. Source-coordinate addition keeps the original i32 wrap.
+    ;; Reverse is possible only for equal-size, equal-pitch aliasing, so its
+    ;; quotient step is -1 and its remainder step is zero.
+    (local.set $x (select (i32.sub (local.get $right) (i32.const 1))
+      (local.get $left) (local.get $reverse)))
+    (local.set $end (i64.mul
+      (i64.extend_i32_u (i32.sub (local.get $x) (local.get $dx)))
+      (i64.extend_i32_u (local.get $sw))))
+    (local.set $source_first (i32.add (local.get $sx)
+      (i32.wrap_i64 (i64.div_u (local.get $end) (i64.extend_i32_u (local.get $dw))))))
+    (local.set $x_rem_first (i32.wrap_i64
+      (i64.rem_u (local.get $end) (i64.extend_i32_u (local.get $dw)))))
+    (local.set $x_step (select (i32.const -1)
+      (i32.div_u (local.get $sw) (local.get $dw)) (local.get $reverse)))
+    (local.set $x_rem_step (i32.rem_u (local.get $sw) (local.get $dw)))
     (local.set $iy (local.get $top))
     (block $done (loop $rows
       (br_if $done (i32.ge_s (local.get $iy) (local.get $bottom)))
@@ -6056,14 +6077,13 @@
           (i32.add (local.get $sy) (i32.sub (local.get $sh) (i32.const 1)))
           (i32.sub (local.get $source_y) (local.get $sy))))))
       (local.set $ix (local.get $left))
+      (local.set $source_x (local.get $source_first))
+      (local.set $x_rem (local.get $x_rem_first))
       (block $row_done (loop $cols
         (br_if $row_done (i32.ge_s (local.get $ix) (local.get $right)))
         (local.set $x (select
           (i32.sub (i32.sub (local.get $right) (i32.const 1)) (i32.sub (local.get $ix) (local.get $left)))
           (local.get $ix) (local.get $reverse)))
-        (local.set $source_x (i32.add (local.get $sx) (i32.wrap_i64 (i64.div_u
-          (i64.mul (i64.extend_i32_u (i32.sub (local.get $x) (local.get $dx))) (i64.extend_i32_u (local.get $sw)))
-          (i64.extend_i32_u (local.get $dw))))))
         (local.set $sample_x (local.get $source_x))
         (if (i32.and (local.get $effects) (i32.const 2))
           (then (local.set $sample_x (i32.sub
@@ -6096,6 +6116,12 @@
                   (else (if (i32.eq (local.get $bps) (i32.const 2))
                     (then (i32.store16 (local.get $d) (local.get $col)))
                     (else (call $dx_blt_wide_store (local.get $d) (local.get $col) (local.get $bps))))))))))
+        (local.set $x_rem (i32.add (local.get $x_rem) (local.get $x_rem_step)))
+        (local.set $x_carry (i32.ge_u (local.get $x_rem) (local.get $dw)))
+        (local.set $x_rem (i32.sub (local.get $x_rem)
+          (select (local.get $dw) (i32.const 0) (local.get $x_carry))))
+        (local.set $source_x (i32.add (local.get $source_x)
+          (i32.add (local.get $x_step) (local.get $x_carry))))
         (local.set $ix (i32.add (local.get $ix) (i32.const 1)))
         (br $cols)))
       (local.set $iy (i32.add (local.get $iy) (i32.const 1)))

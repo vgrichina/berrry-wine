@@ -5141,16 +5141,35 @@
   ;; $name_off. The guest character width is selected by the public lookup
   ;; wrapper, while PE resource-directory names are always UTF-16.
   ;; Resource name format: u16 length, then u16[] chars. Returns 1 if match (case-insensitive).
+  ;; Resource lookup keeps ordinary initial translations observable. Shared
+  ;; authority has no linear pointer; its first used byte is read at the same
+  ;; scalar/character decision below, without eagerly admitting either string.
+  (func $rsrc_initial_wa (param $ga i32) (result i32)
+    (if (call $shared_heap_address (local.get $ga))
+      (then (return (i32.const 0))))
+    (call $g2w (local.get $ga)))
+
+  ;; Preserve directory-header initial translation and ordinary scalar reads.
+  ;; Only a page-edge WORD needs gathering; shared grants may meet at any byte.
+  (func $rsrc_directory_read16 (param $ga i32) (result i32)
+    (local $wa i32)
+    (if (call $shared_heap_address (local.get $ga))
+      (then (return (call $system_filetime_read16 (local.get $ga)))))
+    (local.set $wa (call $g2w (local.get $ga)))
+    (if (i32.eq (i32.and (local.get $ga) (i32.const 4095)) (i32.const 4095))
+      (then (return (call $gl16 (local.get $ga)))))
+    (i32.load16_u (local.get $wa)))
+
   (func $rsrc_name_match (param $str_ptr i32) (param $name_off i32) (result i32)
     (local $str_wa i32) (local $name_wa i32) (local $len i32) (local $j i32)
     (local $name_ga i32)
     (local $ch_a i32) (local $ch_r i32)
-    (local.set $str_wa (call $g2w (local.get $str_ptr)))
-    (local.set $name_wa (call $g2w (local.tee $name_ga (i32.add (call $r_base)
+    (local.set $str_wa (call $rsrc_initial_wa (local.get $str_ptr)))
+    (local.set $name_wa (call $rsrc_initial_wa (local.tee $name_ga (i32.add (call $r_base)
       (i32.add (call $r_rva) (local.get $name_off))))))
     ;; Keep the initial translations above observable, but read each guest
     ;; element through its own mapping; adjacent pages need not share backing.
-    (local.set $len (call $gl16 (local.get $name_ga)))
+    (local.set $len (call $system_filetime_read16 (local.get $name_ga)))
     (local.set $j (i32.const 0))
     (block $done (loop $cmp
       (br_if $done (i32.ge_u (local.get $j) (local.get $len)))
@@ -5159,7 +5178,7 @@
       (if (i32.eq (global.get $rsrc_name_char_stride) (i32.const 1))
         (then (local.set $ch_a (call $dpw_decode1252 (local.get $ch_a)))))
       (if (i32.eqz (local.get $ch_a)) (then (return (i32.const 0)))) ;; guest string shorter
-      (local.set $ch_r (call $gl16 (i32.add (local.get $name_ga)
+      (local.set $ch_r (call $system_filetime_read16 (i32.add (local.get $name_ga)
         (i32.add (i32.const 2) (i32.mul (local.get $j) (i32.const 2))))))
       ;; Uppercase both for case-insensitive compare
       (if (i32.and (i32.ge_u (local.get $ch_a) (i32.const 0x61)) (i32.le_u (local.get $ch_a) (i32.const 0x7a)))
@@ -5192,8 +5211,10 @@
     ;; before deciding whether to scan named entries.
     (if (i32.ge_u (local.get $id) (i32.const 0x10000))
       (then
-        (local.set $str_wa (call $g2w (local.get $id)))
-        (if (i32.eq (i32.load8_u (local.get $str_wa)) (i32.const 0x23)) ;; '#'
+        (local.set $str_wa (call $rsrc_initial_wa (local.get $id)))
+        (if (i32.eq (if (result i32) (call $shared_heap_address (local.get $id))
+          (then (call $gl8 (local.get $id)))
+          (else (i32.load8_u (local.get $str_wa)))) (i32.const 0x23)) ;; '#'
           (then
             (local.set $j (i32.const 1))
             (local.set $decimal_valid (i32.const 1))
@@ -5223,17 +5244,17 @@
               (then (local.set $id (local.get $decimal_id))))))))
     ;; dir_off = offset from image_base to resource directory
     ;; Read number of named + id entries
-    (local.set $named (i32.load16_u (call $g2w (i32.add (call $r_base)
-      (i32.add (local.get $dir_off) (i32.const 12))))))
-    (local.set $ids (i32.load16_u (call $g2w (i32.add (call $r_base)
-      (i32.add (local.get $dir_off) (i32.const 14))))))
+    (local.set $named (call $rsrc_directory_read16 (i32.add (call $r_base)
+      (i32.add (local.get $dir_off) (i32.const 12)))))
+    (local.set $ids (call $rsrc_directory_read16 (i32.add (call $r_base)
+      (i32.add (local.get $dir_off) (i32.const 14)))))
     (local.set $total (i32.add (local.get $named) (local.get $ids)))
     (local.set $e (i32.add (local.get $dir_off) (i32.const 16)))
     (local.set $i (i32.const 0))
     (block $done (loop $loop
       (br_if $done (i32.ge_u (local.get $i) (local.get $total)))
-      (local.set $eid (call $gl32 (i32.add (call $r_base) (local.get $e))))
-      (local.set $doff (call $gl32 (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))
+      (local.set $eid (call $computer_name_load32 (i32.add (call $r_base) (local.get $e))))
+      (local.set $doff (call $computer_name_load32 (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))
       ;; If id is a string pointer (>= 0x10000) and entry is named (high bit set), compare strings
       (if (i32.and (i32.ge_u (local.get $id) (i32.const 0x10000))
                    (i32.ne (i32.and (local.get $eid) (i32.const 0x80000000)) (i32.const 0)))
@@ -5286,27 +5307,27 @@
     (local $n i32) (local $i i32) (local $e i32) (local $id i32)
     (local $first i32) (local $neutral i32) (local $english i32)
     (local.set $n (i32.add
-      (i32.load16_u (call $g2w (i32.add (call $r_base) (i32.add (local.get $lang_off) (i32.const 12)))))
-      (i32.load16_u (call $g2w (i32.add (call $r_base) (i32.add (local.get $lang_off) (i32.const 14)))))))
+      (call $rsrc_directory_read16 (i32.add (call $r_base) (i32.add (local.get $lang_off) (i32.const 12))))
+      (call $rsrc_directory_read16 (i32.add (call $r_base) (i32.add (local.get $lang_off) (i32.const 14))))))
     (if (i32.eqz (local.get $n)) (then (return (i32.const 0))))
     (local.set $e (i32.add (local.get $lang_off) (i32.const 16)))
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
-      (local.set $id (call $gl32 (i32.add (call $r_base) (local.get $e))))
+      (local.set $id (call $computer_name_load32 (i32.add (call $r_base) (local.get $e))))
       ;; A level-3 entry id is a plain LANGID; nothing here is a named entry.
       (if (i32.eqz (local.get $first))
-        (then (local.set $first (call $gl32
+        (then (local.set $first (call $computer_name_load32
           (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))))
       (if (i32.eq (local.get $id) (i32.const 0x0409))          ;; en-US, exact
-        (then (return (call $gl32
+        (then (return (call $computer_name_load32
           (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))))
       (if (i32.eqz (local.get $id))                            ;; LANG_NEUTRAL
         (then (if (i32.eqz (local.get $neutral))
-          (then (local.set $neutral (call $gl32
+          (then (local.set $neutral (call $computer_name_load32
             (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))))))
       (if (i32.eq (i32.and (local.get $id) (i32.const 0x3FF)) (i32.const 0x09)) ;; any English
         (then (if (i32.eqz (local.get $english))
-          (then (local.set $english (call $gl32
+          (then (local.set $english (call $computer_name_load32
             (i32.add (call $r_base) (i32.add (local.get $e) (i32.const 4)))))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (local.set $e (i32.add (local.get $e) (i32.const 8)))

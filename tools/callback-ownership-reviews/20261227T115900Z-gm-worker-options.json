@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "77643333f1002a67c29b2baba229baf827423b90137372bf05d4b9c291f392da",
+      "sha256": "4fc17a462d66b94e204e009a142ee3095791c76cd123fb61591f9dd8f6dd6672",
+      "reason": "The optional GameMaker mask is a scalar set at startup through the existing export and worker inheritance paths. Geometry publication uses the current renderer. The input slice stays synchronous, and a changed input wake epoch skips parking after clear_yield without retaining or transferring a guest callback."
+    }
+  ]
+}

@@ -10,19 +10,19 @@ const edits=[
  ['    (local $name_ga i32)\n',''],
  ['(local.tee $name_ga (i32.add (call $r_base)\n      (i32.add (call $r_rva) (local.get $name_off))))','(i32.add (call $r_base)\n      (i32.add (call $r_rva) (local.get $name_off)))'],
  ['    ;; Keep the initial translations above observable, but read each guest\n    ;; element through its own mapping; adjacent pages need not share backing.\n',''],
- ['(call $gl16 (local.get $name_ga))','(i32.load16_u (local.get $name_wa))'],
+ ['(call $system_filetime_read16 (local.get $name_ga))','(i32.load16_u (local.get $name_wa))'],
  ['(call $gl8 (i32.add (local.get $str_ptr)','(i32.load8_u (i32.add (local.get $str_wa)'],
- ['(call $gl16 (i32.add (local.get $name_ga)','(i32.load16_u (i32.add (local.get $name_wa)']
+ ['(call $system_filetime_read16 (i32.add (local.get $name_ga)','(i32.load16_u (i32.add (local.get $name_wa)']
 ];
 function replace(s,a,b,count=1){assert.equal(s.split(a).length,count+1,'anchor '+a);return s.split(a).join(b);}
-function original(s){for(const [a,b] of edits)s=replace(s,a,b,a===edits[4][0]?2:1);return s;}
+function original(s){s=s.replaceAll('(call $rsrc_initial_wa ','(call $g2w ');for(const [a,b] of edits)s=replace(s,a,b,a===edits[4][0]?2:1);return s;}
 function entry(s,code){let at=s.indexOf(' ',6);while(true){const next=at+s.slice(at).search(/\S/);
  if(!/^\((?:param|result|local)\s/.test(s.slice(next)))break;at=next+form(s,next).length;}
  return s.slice(0,at)+'\n'+code+s.slice(at);}
 const events=[['g2w',1,'ga'],['gl8',2,'ga'],['gl16',3,'ga'],['r_base',4],['r_rva',5],['dpw_decode1252',6,'c'],['guest_page_translate',7,'ga']];
 function build(transform,probed){
  const index=sourceIndex(),saved=index.funcs.get('$'+root);let c;
- const real=[root,'r_base','r_rva','dpw_decode1252','g2w','g2w_slow','guest_page_translate','shared_heap_address','gl8','gl16'];
+ const real=[root,'r_base','r_rva','dpw_decode1252','g2w','g2w_slow','guest_page_translate','shared_heap_address','gl8','gl16','rsrc_initial_wa','system_filetime_read16'];
  const seam='(func $g2w_miss (param $ga i32) (result i32) '+(probed?'(call $event (i32.const 8) (local.get $ga)) ':'')+'(global.get $NULL_SENTINEL))';
  try{if(transform)index.funcs.set('$'+root,transform(saved));
   c=closure({real:real.map(n=>'$'+n),roots:real.map(n=>'$'+n),seams:new Map([['$g2w_miss',seam]]),passthrough:[]});
@@ -150,14 +150,14 @@ function mutants(){const out=[];const add=(name,a,b,count=1)=>out.push({name,tra
  for(const i of [3,4,5]){const [a,b]=edits[i];add('raw-'+i,a,b,i===4?2:1);}
  add('raw-caller-char','(local.set $ch_a (call $gl8 (i32.add (local.get $str_ptr)','(local.set $ch_a (i32.load8_u (i32.add (local.get $str_wa)');
  add('raw-caller-end','(i32.eqz (call $gl8 (i32.add (local.get $str_ptr)','(i32.eqz (i32.load8_u (i32.add (local.get $str_wa)');
- add('initial-caller-translation','(local.set $str_wa (call $g2w (local.get $str_ptr)))','(local.set $str_wa (i32.const 0))');
- add('initial-name-translation','(call $g2w (local.tee $name_ga','(block (result i32) (local.tee $name_ga');
+ add('initial-caller-translation','(local.set $str_wa (call $rsrc_initial_wa (local.get $str_ptr)))','(local.set $str_wa (i32.const 0))');
+ add('initial-name-translation','(call $rsrc_initial_wa (local.tee $name_ga','(block (result i32) (local.tee $name_ga');
  add('wide-full-word','(call $gl8 (i32.add (local.get $str_ptr)','(call $gl16 (i32.add (local.get $str_ptr)',2);
  add('stride','(global.get $rsrc_name_char_stride)))))','(i32.const 1)))))',2);
  add('decode','(call $dpw_decode1252 (local.get $ch_a))','(local.get $ch_a)');
  add('fold-caller','(i32.sub (local.get $ch_a) (i32.const 0x20))','(local.get $ch_a)');
  add('fold-resource','(i32.sub (local.get $ch_r) (i32.const 0x20))','(local.get $ch_r)');
- add('short-circuit','(if (i32.eqz (local.get $ch_a)) (then (return (i32.const 0))))','(if (i32.eqz (local.get $ch_a)) (then (drop (call $gl16 (local.get $name_ga))) (return (i32.const 0))))');
+ add('short-circuit','(if (i32.eqz (local.get $ch_a)) (then (return (i32.const 0))))','(if (i32.eqz (local.get $ch_a)) (then (drop (call $system_filetime_read16 (local.get $name_ga))) (return (i32.const 0))))');
  add('terminator','(i32.mul (local.get $len) (global.get $rsrc_name_char_stride))','(i32.mul (i32.const 0) (global.get $rsrc_name_char_stride))');
  add('name-offset','(i32.const 2) (i32.mul (local.get $j)','(i32.const 3) (i32.mul (local.get $j)');
  add('return','(i32.ne (local.get $ch_a) (local.get $ch_r))','(i32.eq (local.get $ch_a) (local.get $ch_r))');
