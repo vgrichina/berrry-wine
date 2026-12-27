@@ -190,9 +190,11 @@ function enumerationRace(raw, expected, children) {
   }
   // Validate ALL other rows, including their discovery membership and bracketed
   // identities. No incomplete sample can hide a known duplicate or become the
-  // source of inherited-child/exec evidence.
+  // source of inherited-child/exec evidence. Use the same resample context as
+  // the no-error path: an eligible exit-preparation row invalidates this WHOLE
+  // scan even when a different PID had all six reads fail with ENOENT.
   const rows = decode({...raw, errors: [], processIDs: raw.processIDs.filter(pid => !missing.has(pid)),
-    processes: raw.processes.filter(row => !missing.has(row.pid))});
+    processes: raw.processes.filter(row => !missing.has(row.pid))}, {expected, children});
   authenticate(rows.find(x => x.pid === expected.pid), expected);
   a(!rows.some(x => x.pid !== expected.pid && looksLikeWatchdog(x.args)), 'process collection error with watchdog candidate');
   return rows;

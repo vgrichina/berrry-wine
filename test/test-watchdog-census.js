@@ -400,9 +400,78 @@ async function refuses(samples, pattern, overrides) {
     sample.processIDsAfter.push(101); sample.boundary.processIDs.push(101);
     return refuses([sample], /watchdog candidate/);
   });
-  await test('exit preparation mixed with all-six-ENOENT never relaxes partial/I-O decoder', () => {
-    const sample = race(); sample.processes.push(retiring({pid: 300})); sample.processIDs.push(300); sample.processIDsAfter.push(300);
-    return refuses([sample], /collection: flags/);
+  function mixedExit() {
+    const sample = boundary(race(201));
+    sample.processes.push(retiring()); sample.processIDs.push(200);
+    sample.processIDsAfter.push(200); sample.boundary.processIDs.push(200);
+    return sample;
+  }
+  for (const [label, next] of [
+    ['departed', single()],
+    ['stable same identity', observation(row(), row({pid: 200, start: '2000', flags: 0x400008, args: ['tool']}))],
+    ['new ENOENT churn', boundary(race(202))],
+  ]) await test(`mixed ENOENT/exit preparation then ${label} needs NEW complete-current scan`, async () => {
+    const first = mixedExit(), c = setup([first, next]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(result.transitions, []);
+    a.deepEqual(result.activeCensus.processIDs, next.boundary.processIDs);
+    a.deepEqual(result.activeCensus.absentPIDs, next.errors.map(x => x.pid).slice(0, 1));
+    a.deepEqual(c.recorded, [first, next]);
+    a.deepEqual(c.events, ['collect', 'record', 'guard', 'wait', 'guard', 'collect', 'record', 'guard']);
+  });
+  for (const [label, change, error] of [
+    ['registered row', r => { r.processes[0] = retiring({pid: 100, start: '1000', args: expected.args}); }, /collection: flags/],
+    ['boundary registered row', r => { r.boundary.watchdog = retiring({pid: 100, start: '1000', args: expected.args}); }, /collection: flags/],
+    ['watchdog-like argv', r => { r.processes[2] = retiring({args: expected.args}); }, /collection: flags/],
+    ['inherited flag', r => { r.processes[2] = retiring({flags: 0x400040}, {flags: 0x400048}); }, /collection: flags/],
+    ['registered parent', r => { r.processes[2] = retiring({parent: 100}); }, /collection: flags/],
+    ['clearing bit', r => { r.processes[2] = retiring({flags: 0x400008}, {flags: 0x400000}); }, /collection: flags/],
+    ['extra allocation bit', r => { r.processes[2] = retiring({}, {flags: 0x400008 | PF_MEMALLOC}); }, /collection: flags/],
+    ['other flag', r => { r.processes[2] = retiring({}, {flags: 0x400018}); }, /collection: flags/],
+    ['start', r => { r.processes[2] = retiring({}, {start: '2001'}); }, /collection: start/],
+    ['parent', r => { r.processes[2] = retiring({}, {parent: 91}); }, /collection: parent/],
+    ['UID', r => { r.processes[2] = retiring({}, {uid: 1001}); }, /UID changed/],
+    ['argv', r => { r.processes[2] = retiring({}, {args: ['changed']}); }, /argv changed/],
+    ['CWD', r => { r.processes[2] = retiring({}, {cwd: '/other'}); }, /CWD changed/],
+    ['dead state', r => { r.processes[2] = retiring({}, {state: 'Z'}); }, /state changed/],
+    ['survivor partial', r => { r.processes[2].statusAfter = null; }, /missing status/],
+    ['missing-row partial', r => { r.processes[1].stat = row({pid: 201}).stat; }, /partial identity/],
+    ['missing-row I/O', r => { r.errors[0].code = 'EIO'; }, /non-ENOENT/],
+    ['missing-row incomplete errors', r => { r.errors.pop(); }, /partial reads/],
+    ['absence unknown', r => { r.absenceProbes[0].present = null; }, /no directory absence/],
+    ['boundary I/O', r => { r.boundary.errors.push({field: 'processIDs', code: 'EIO'}); }, /error decision boundary/],
+    ['boundary absence unknown', r => { r.boundary.absenceProbes[0].present = null; }, /boundary directory absence/],
+    ['boundary authentication', r => { r.boundary.watchdog = row({start: '2000'}); }, /start changed/],
+    ['duplicate survivor', r => { r.processes.push(copy(r.processes[2])); }, /duplicate process observation/],
+    ['known candidate elsewhere', r => { r.processes.push(inherited()); r.processIDs.push(101);
+      r.processIDsAfter.push(101); r.boundary.processIDs.push(101); }, /watchdog candidate/],
+  ]) await test(`mixed ENOENT/exit preparation ${label} refuses before new collection`, async () => {
+    const first = mixedExit(); change(first);
+    const c = await refuses([first, single()], error); a.equal(c.recorded.length, 1);
+  });
+  await test('mixed path never accepts unstable raw or extends original bounds', async () => {
+    const first = mixedExit();
+    await refuses([first], /incomplete process census\/timeout/, {maxObservations: 1});
+    await refuses([first], /incomplete process census\/timeout/, {maxWaitMs: 0});
+    await refuses([first], /deadline/, {now: () => 101});
+    const c = await refuses(Array(10).fill(first), /incomplete process census\/timeout/, {maxObservations: 10});
+    a.equal(c.recorded.length, 10);
+  });
+  await test('mixed path never carries fork evidence or relaxes subsequent authentication', async () => {
+    await refuses([fork(), mixedExit()], /tracking fork/);
+    await refuses([mixedExit(), observation(row({start: '2000'}))], /start changed/);
+    await refuses([mixedExit(), observation(row(), execed({args: expected.args}))], /genuine duplicate/);
+    const c = setup([mixedExit(), fork(), transition()]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 3); a.equal(result.transitions.length, 1);
+    a.equal(result.transitions[0].inheritedObservation, 1); a.equal(result.transitions[0].execObservation, 2);
+  });
+  await test('mixed path preserves awaited durable recording and resampling guards', async () => {
+    const c = setup([mixedExit()], {record: () => { throw Error('durable EIO'); }});
+    await a.rejects(checkWatchdog(c.options), /durable EIO/); a(!c.events.includes('guard'));
+    let guards = 0;
+    const guarded = setup([mixedExit(), single()], {guard: () => { if (++guards === 2) throw Error('resample guard'); }});
+    await a.rejects(checkWatchdog(guarded.options), /resample guard/); a.equal(guarded.recorded.length, 1);
   });
   await test('persistent exit preparation exhausts unchanged observation count', async () => {
     const first = retiringSample(), c = setup([first], {maxObservations: 10});
