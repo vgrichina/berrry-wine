@@ -1,13 +1,14 @@
-# SimCity after watchdog repair: preparation and allocation-scope correction
+# SimCity after watchdog repair: source correction, prelease deadline failure
 
 Run: `scratch/runs/P1-simcity-after-watchdog-fix-20261227/`.
 
-The first live readiness census refused in LIGHT preparation. No game, browser,
-lease or endpoint was allocated. Fresh ordinary New City, advancing simulation,
-construction, save/reload, ordinary Quit, awaited client.finish and normal whole
-closure remain unrun in this task. This report is preparation work in progress;
-ROOT's02:39:32 disposition keeps the original task active while repairing the
-observed shared prerequisite. It is not a terminal result or runtime authority.
+The shared watchdog helper's documented allocation-scope correction is published
+as `9e34a0597`. The subsequent first whole launcher failed its250ms watchdog
+observation deadline **before acquiring any lease**. It is closed without retry.
+No game, browser or endpoint was created. Fresh ordinary New City, advancing
+simulation, construction, save/reload, ordinary Quit and awaited client.finish
+remain UNRUN; normal whole joins are false. This is a concrete prerequisite
+failure, not gameplay acceptance.
 
 This work concerns Windows 98 emulator guest API/input compatibility. Original
 binary analysis serves only to identify required API behavior; none was needed
@@ -27,8 +28,9 @@ actual compiler receipt. The retained tail module is SHA-256
 `c184e9f267c6735cff193584c86014fade492fc28fdc78f0fcaad3ed033ff368`;
 compatibility module is
 `aede111e360f6847a90608233202e6871ff0bf83e8a0f29599319e7bf10e2b42`.
-The prior font focused/FULL proof bytes were reverified, not rerun. No compiler,
-shared source edit, Wasm allocation or game-media copy occurred.
+The prior font focused/FULL proof bytes were reverified, not rerun. No extra
+module-recovery compile, Wasm allocation or game-media copy occurred. The later
+shared helper correction required its own normal locked FULL, recorded below.
 
 ROOT's02:35:11 observation supplied trusted watchdog94040/start184463216,
 UID1000, exact checkout CWD and argv `[node,ops/work-watchdog.js]`. This was
@@ -41,7 +43,7 @@ phase and actual return boundary retain the existing fleet, owner, resource
 and deadline checks. Bridge errors, timeouts, signals and nonzero exits refuse.
 The caller already enforces maxTaskModels2; no count/resource predicate changed.
 
-Twelve changed-path controls pass, including the actual guardian verification
+Fourteen changed-path controls pass, including the actual guardian verification
 and beforeAction paths, genuine duplicate and unresolved-child refusal,
 raw preservation, timeout/signal/nonzero child joins, wrong returned identity,
 and the observation/boundary fleet guards. All17 actual common.admission paths
@@ -88,9 +90,66 @@ strict witnessed-exec/duplicate rules are unchanged. Fourteen added authored
 controls cover setting/restoring the NOFS bit, registered/inherited/unrelated
 processes, required subsequent exec, and combined fork-bit/other-flag/identity
 changes that must still refuse. All71 focused controls and unit discovery pass.
-The mandatory normal Node24 locked FULL is recorded in this run before source
-publication. This correction does not change or reclassify either historical
-SimCity failure or the first readiness refusal above.
+The mandatory normal Node24 locked FULL passes, exit0/compiler285.6MB. The
+physical3003669-byte module remains SHA-256
+`9f116567c1fba6ff784d6cb3ede1abe5b4ddf58613b528b4c0c17377714f3390`;
+this physical foreign-WIP module is not runtime authority. Explicit three-path
+commit `9e34a0597b1e96b015dfc2608dd47b79b1bb08a4` and immediate strict pull/push
+both pass; source ownership was released before returning to P1 preparation.
+This correction does not reclassify either historical SimCity failure or the
+first readiness refusal above.
+
+## Fresh readiness and first whole launch
+
+Only after publication, the fresh unallocated caller updated its helper pins.
+A new read-only census passed with a normally joined child and no observed
+transition. A lossless gzip-base64 envelope retains every complete serialized
+raw census, original byte length and SHA-256. The published durable writer
+still creates unique paths and fsyncs file/directory. Decompression, byte
+length, SHA and exact equality are checked before the recorder returns and
+before process decisions. Corrupt-envelope and recorder-I/O controls refuse
+before guards. This fits the unchanged256MiB output cap; no samples or fields
+are dropped. The actual native output sampler already covers the entire owned
+run root plus workspace. All70 caller hashes and239 dependencies were frozen;
+the17 guardians,19 historical signal facts and two-model bound remain intact.
+
+ROOT's distinct02:46:18 handoff authorized the first actual native/browser
+allocation for this exact actor, after checking70 callers,175 published inputs,
+both clean modules,138 prior failed-scope PIDs absent, all seven leases free
+and two eligible resource samples. LatestStart was02:56:18, runtime03:31:18,
+cleanup03:41:18, whole03:46:18 and publication reserve04:01:18, within the
+fixed05:05 protector. The actual pre-whole check passed with disk6508150784B,
+RAM4654223360B and the two exact task models.
+
+The ONE whole realTTY launch began02:47:14. Before the first lease call,
+guardian.beforeAction invoked bridge child2509656. Its complete217-row census
+was durably retained in
+`watchdog-raw-2509656-2165673935057750-0.json` (59065-byte compressed envelope,
+SHA-256 `5578f33663be0fbe6eb231a5a21a98576f9ba14fe40f174dc719ed1213b98052`).
+The exact775608 decompressed bytes have SHA-256
+`320cc3b5a773f1c1466c415d53907ed6553fedbd3de88aa5f220ead3a19107ae`.
+The published helper's final success-bound check at line181 refused with
+**watchdog observation deadline**. Its250ms bound includes collection, durable
+recording, roundtrip verification, fleet guard and validation. The raw sample
+timestamp precedes the fleet-resource timestamp by215ms; raw-to-child-join was
+320ms. Those timestamps do not isolate individual component costs. No timeout
+bound, resource floor, identity predicate or consumed deadline was extended.
+
+Whole2509635, launch2509642, finite watchdog2509643 and bridge2509656 are absent.
+Actual child joins: bridge1/signal null, launch1/signal null, finite watchdog0/
+signal null. The watchdog ended naturally with zero signals when its owner
+was absent. The actual tool realTTY call returned exit1; stdout/stderr reached
+EOF, completed gzip/fsync and passed exact decompressed-byte checks. No lease
+events, native admission, workspace, client, Chrome, source preparation or
+endpoint artifacts exist. The call failed before the lease acquisition path;
+no source freeze was acquired and no guest scope existed to close. No endpoint
+was contacted and no launch was retried.
+
+`terminal-unallocated-launch-closure.json` records that audit, exact foreign18
+hashes and unchanged historical4 receipts. The actual in-census resource
+sample was disk6536744960B/RAM4565045248B; this was not a disk/RAM-floor stop.
+ROOT's02:48:16 disposition accepted the failed consumed launch as closed and
+authorized report-only publication, result last, release and STOP.
 
 ## Historical boundaries and recovery
 
