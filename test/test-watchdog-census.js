@@ -22,17 +22,27 @@ function row({pid = 100, start = '1000', parent = 90, flags = 0, uid = 1000,
 }
 const inherited = options => row({pid: 101, start: '1001', parent: 100, flags: PF_FORKNOEXEC, ...options});
 const execed = options => inherited({flags: 0, args: ['/bin/true'], ...options});
-const observation = (...processes) => ({version: 1, at: 'synthetic control', errors: [], processIDs: processes.map(x => x.pid), processes});
+const observation = (...processes) => ({version: 1, at: 'synthetic control', errors: [], processIDs: processes.map(x => x.pid),
+  processIDsAfter: processes.map(x => x.pid), processes,
+  boundary: {at: 'synthetic boundary', completedAt: 'synthetic enumeration', errors: [], absenceProbes: [],
+    processIDs: processes.map(x => x.pid), watchdog: processes.find(x => x.pid === expected.pid)}});
 const single = () => observation(row());
 const fork = () => observation(row(), inherited());
 const transition = () => observation(row(), execed());
 const missingFields = ['stat', 'status', 'cmdline', 'cmdlineAfter', 'statusAfter', 'statAfter'];
 function race(pid = 200) {
-  return {...single(), processIDs: [100, pid],
+  const raw = {...single(), processIDs: [100, pid],
     processes: [row(), Object.fromEntries([['pid', pid], ...missingFields.map(field => [field, null])])],
     errors: missingFields.map(field => ({pid, field, code: 'ENOENT', message: 'synthetic process disappeared'})),
     absenceProbes: [{pid, present: false, error: {code: 'ENOENT', message: 'synthetic directory absent'}}],
     processIDsAfter: [100]};
+  delete raw.boundary; // Historical incomplete samples only permit resampling.
+  return raw;
+}
+function boundary(raw, ids = raw.processIDsAfter || raw.processIDs) {
+  raw.boundary = {at: 'fresh synthetic boundary', completedAt: 'fresh synthetic enumeration', errors: [],
+    watchdog: row(), processIDs: [...ids], absenceProbes: copy(raw.absenceProbes || [])};
+  return raw;
 }
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log(`PASS ${name}`); }
@@ -63,6 +73,135 @@ async function refuses(samples, pattern, overrides) {
     const c = setup([single()]); const result = await checkWatchdog(c.options);
     a.equal(result.watchdogCount, 1); a.equal(result.observations, 1); a.equal(result.signalsSent, 0);
     a.deepEqual(result.transitions, []); a.equal(c.recorded.length, 1);
+  });
+  await test('legacy complete rows without fresh boundary cannot authorize success', () => {
+    const sample = single(); delete sample.boundary;
+    return refuses([sample], /decision boundary/);
+  });
+  await test('complete current boundary under all-six-ENOENT churn needs no clean rescan', async () => {
+    const sample = boundary(race()), c = setup([sample], {maxObservations: 1});
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 1); a.deepEqual(result.transitions, []);
+    a.deepEqual(result.activeCensus, {status: 'COMPLETE_CURRENT', at: 'fresh synthetic enumeration',
+      processIDs: [100], absentPIDs: [200], watchdog: {pid: 100, start: '1000', uid: 1000}});
+    a.deepEqual(c.recorded, [sample]); a.deepEqual(c.events, ['collect', 'record', 'guard']);
+  });
+  await test('new current PID forces reconciliation despite resolved absent rows', async () => {
+    const first = boundary(race(), [100, 300]);
+    first.processIDsAfter.push(300);
+    const second = boundary(race(201), [100, 300]);
+    const other = row({pid: 300, start: '3000', args: ['/bin/tool']});
+    second.processIDs.push(300); second.processIDsAfter.push(300); second.processes.push(other);
+    const c = setup([first, second]); const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(result.activeCensus.processIDs, [100, 300]);
+    a.deepEqual(result.activeCensus.absentPIDs, [201]); a.deepEqual(c.recorded, [first, second]);
+  });
+  await test('NEW genuine duplicate amid continual churn refuses before acceptance', () => {
+    const first = boundary(race(), [100, 101]); first.processIDsAfter.push(101);
+    const second = boundary(race(201), [100, 101]);
+    second.processIDs.push(101); second.processIDsAfter.push(101); second.processes.push(execed({args: expected.args}));
+    return refuses([first, second], /watchdog candidate/);
+  });
+  await test('known inherited candidate amid churn never earns fork credit', () => {
+    const sample = boundary(race(), [100, 101]);
+    sample.processIDs.push(101); sample.processIDsAfter.push(101); sample.processes.push(inherited());
+    return refuses([sample], /watchdog candidate/);
+  });
+  await test('clean boundary also reconciles NEW currently present PID', async () => {
+    const c = setup([boundary(single(), [100, 300]), boundary(observation(row(), row({pid: 300, args: ['tool']})))]);
+    a.equal((await checkWatchdog(c.options)).observations, 2);
+  });
+  await test('registered parent cannot change while reconciling a new boundary PID', () =>
+    refuses([boundary(single(), [100, 300]), observation(row({parent: 91}))], /parent changed/));
+  await test('known duplicate cannot hide behind an unknown new boundary PID', () =>
+    refuses([boundary(observation(row(), execed({args: expected.args})), [100, 101, 300])], /watchdog candidate/));
+  await test('tracked identity cannot wait through an incomplete boundary', () =>
+    refuses([fork(), boundary(transition(), [100, 101, 300])], /tracking fork/));
+  await test('new active PIDs exhaust original count without acceptance', async () => {
+    const sample = boundary(race(), [100, 300]), c = setup([sample], {maxObservations: 10});
+    await a.rejects(checkWatchdog(c.options), /incomplete process census\/timeout/);
+    a.equal(c.recorded.length, 10); a(c.recorded.every(raw => JSON.stringify(raw) === JSON.stringify(sample)));
+  });
+  for (const [label, change, error] of [
+    ['expected PID reuse', r => { r.boundary.watchdog = row({start: '2000'}); }, /start changed/],
+    ['expected UID', r => { r.boundary.watchdog = row({uid: 1001}); }, /UID changed/],
+    ['expected argv', r => { r.boundary.watchdog = row({args: ['node', 'other']}); }, /argv changed/],
+    ['expected root', r => { r.boundary.watchdog = row({cwd: '/other'}); }, /CWD changed/],
+    ['expected parent', r => { r.boundary.watchdog = row({parent: 91}); }, /parent changed/],
+    ['expected loss', r => { r.boundary.processIDs = []; }, /absent at boundary/],
+    ['expected partial', r => { r.boundary.watchdog.statAfter = null; }, /missing stat/],
+    ['expected bracket reuse', r => { r.boundary.watchdog.statAfter = row({start: '2000'}).stat; }, /collection: start/],
+    ['malformed list', r => { r.boundary.processIDs.push('unknown'); }, /boundary enumeration/],
+    ['duplicate list', r => { r.boundary.processIDs.push(100); }, /boundary enumeration/],
+    ['unknown list', r => { r.boundary.processIDs = null; }, /boundary enumeration/],
+    ['unknown completion time', r => { delete r.boundary.completedAt; }, /boundary timestamps/],
+    ['permission', r => { r.boundary.errors.push({field: 'stat', code: 'EACCES'}); }, /error decision boundary/],
+    ['I/O', r => { r.boundary.errors.push({field: 'processIDs', code: 'EIO'}); }, /error decision boundary/],
+    ['unknown absence', r => { r.boundary.absenceProbes = []; }, /boundary absence probes/],
+    ['directory reappearance', r => { r.boundary.absenceProbes[0].present = true; }, /boundary directory absence/],
+    ['directory I/O', r => { r.boundary.absenceProbes[0].error.code = 'EIO'; }, /boundary directory absence/],
+    ['PID reappears in list', r => { r.boundary.processIDs.push(200); }, /present at boundary/],
+    ['partial original', r => { r.processes[1].stat = row({pid: 200}).stat; }, /partial identity/],
+    ['original I/O', r => { r.errors[0].code = 'EIO'; }, /non-ENOENT/],
+  ]) await test(`complete boundary ${label} refuses with raw`, () => {
+    const sample = boundary(race()); change(sample); return refuses([sample], error);
+  });
+  await test('fully observed identity loss without earlier list absence refuses', () => {
+    const sample = boundary(observation(row(), row({pid: 300, args: ['tool']})), [100]);
+    return refuses([sample], /observed identity lost/);
+  });
+  function departed(sample, pid) {
+    sample.processIDsAfter = sample.processIDsAfter.filter(x => x !== pid);
+    sample.boundary.processIDs = sample.boundary.processIDs.filter(x => x !== pid);
+    sample.boundary.absenceProbes.push({pid, present: false, error: {code: 'ENOENT', message: 'synthetic directory absent'}});
+    return sample;
+  }
+  await test('fully read unrelated process exit resolves only with fresh directory and both list absences', async () => {
+    const sample = departed(boundary(observation(row(), row({pid: 300, args: ['tool']}))), 300), c = setup([sample]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.activeCensus.status, 'COMPLETE_CURRENT'); a.deepEqual(result.activeCensus.absentPIDs, [300]);
+    a.deepEqual(result.transitions, []); a.deepEqual(c.recorded, [sample]);
+  });
+  await test('continual all-six-missing churn plus fully-read exit and NEW PID completes after reconciliation', async () => {
+    const first = boundary(race());
+    for (const pid of [300, 301]) { first.processIDs.push(pid); first.processIDsAfter.push(pid);
+      first.processes.push(row({pid, start: String(pid), args: ['tool']})); first.boundary.processIDs.push(pid); }
+    departed(first, 300); first.processIDsAfter.push(400); first.boundary.processIDs.push(400);
+    const second = boundary(race(301));
+    second.processIDs.push(400); second.processIDsAfter.push(400); second.boundary.processIDs.push(400);
+    second.processes.push(row({pid: 400, start: '400', args: ['new-tool']}));
+    const c = setup([first, second]); const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.equal(result.activeCensus.status, 'COMPLETE_CURRENT');
+    a.deepEqual(result.activeCensus.processIDs, [100, 400]); a.deepEqual(result.activeCensus.absentPIDs, [301]);
+    a.deepEqual(result.transitions, []); a.deepEqual(c.recorded, [first, second]); a(c.recorded.every(raw => raw.errors.length === 6));
+  });
+  for (const [label, change, error] of [
+    ['unprobed', r => { r.boundary.absenceProbes = []; }, /boundary absence probes/],
+    ['directory unknown', r => { r.boundary.absenceProbes[0].present = null; }, /boundary directory absence/],
+    ['directory I/O', r => { r.boundary.absenceProbes[0].error.code = 'EIO'; }, /boundary directory absence/],
+    ['PID reuse/reappearance', r => { r.boundary.processIDs.push(300); }, /present at boundary/],
+    ['reused directory', r => { r.boundary.absenceProbes[0] = {pid: 300, present: true, directory: true}; }, /boundary directory absence/],
+    ['partial data', r => { r.processes[1].statAfter = null; }, /missing stat/],
+    ['known candidate', r => { r.processes[1] = inherited({pid: 300}); }, /known watchdog\/tracked/],
+    ['known genuine duplicate', r => { r.processes[1] = execed({pid: 300, args: expected.args}); }, /known watchdog\/tracked/],
+  ]) await test(`fully-read exit with ${label} refuses`, () => {
+    const sample = departed(boundary(observation(row(), row({pid: 300, args: ['tool']}))), 300);
+    change(sample); return refuses([sample], error);
+  });
+  await test('tracked fully-read exec identity loss cannot be resolved as unrelated exit', () => {
+    const sample = departed(boundary(transition()), 101);
+    return refuses([fork(), sample], /known watchdog\/tracked/);
+  });
+  await test('boundary recorder failure prevents guard and completion', async () => {
+    const c = setup([boundary(race())], {record: () => { throw Error('boundary durable EIO'); }});
+    await a.rejects(checkWatchdog(c.options), /boundary durable EIO/); a(!c.events.includes('guard'));
+  });
+  await test('fresh complete boundary cannot extend deadline', () =>
+    refuses([boundary(race())], /deadline/, {now: () => 101}));
+  await test('recorder cannot alter decision-boundary evidence', async () => {
+    const sample = boundary(race(), [100, 300]), c = setup([sample], {maxObservations: 1,
+      record: raw => { raw.boundary.processIDs = [100]; }, guard: () => {}});
+    await a.rejects(checkWatchdog(c.options), /incomplete process census\/timeout/);
   });
   await test('verified enumeration race requires a new complete raw observation', async () => {
     const c = setup([race(), single()]);
@@ -272,7 +411,7 @@ async function refuses(samples, pattern, overrides) {
     const raw = collectProcesses({expected, proc: '/synthetic-proc', io: {readdirSync: fail, readFileSync: fail, readlinkSync: fail}});
     a.equal(raw.processIDs, null); a(raw.errors.length >= 7); a.equal(raw.processes[0].stat, null);
   });
-  await test('collector preserves actual missing-directory probe and later enumeration before resampling', async () => {
+  await test('collector preserves original errors plus fresh boundary reads before complete decision', async () => {
     let lists = 0; const source = row();
     const missing = () => { throw Object.assign(Error('synthetic ENOENT'), {code: 'ENOENT'}); };
     const io = {readdirSync: () => ++lists === 1 ? ['100', '200'] : ['100'],
@@ -281,8 +420,33 @@ async function refuses(samples, pattern, overrides) {
     const raw = collectProcesses({expected, proc: '/synthetic-proc', io});
     a.equal(raw.errors.length, 6); a.deepEqual(raw.processIDsAfter, [100]);
     a.equal(raw.absenceProbes[0].present, false); a.equal(raw.absenceProbes[0].error.code, 'ENOENT');
-    const c = setup([raw, single()]); a.equal((await checkWatchdog(c.options)).observations, 2);
+    a.equal(lists, 3); a.equal(raw.boundary.watchdog.stat, source.stat);
+    const c = setup([raw]); const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 1); a.equal(result.activeCensus.status, 'COMPLETE_CURRENT');
     a.deepEqual(c.recorded[0], raw);
+  });
+  for (const [label, field, code] of [['fresh expected read', 'stat', 'ENOENT'],
+    ['fresh permission', 'status', 'EACCES'], ['fresh I/O', 'cmdline', 'EIO'], ['closing list', 'list', 'EIO']]) {
+    await test(`collector retains ${label} failure before boundary refusal`, async () => {
+      let lists = 0, stats = 0; const source = row();
+      const fail = () => { throw Object.assign(Error('synthetic '+code), {code}); };
+      const io = {readdirSync: () => { lists++; if (field === 'list' && lists === 3) fail(); return ['100']; },
+        readFileSync: file => { const name = file.split('/').at(-1); if (name === 'stat') stats++;
+          if (stats >= 3 && field === name) fail(); return source[name]; }, readlinkSync: () => expected.root};
+      const sample = collectProcesses({expected, proc: '/synthetic-proc', io});
+      a.equal(sample.errors.length, 0); a(sample.boundary.errors.some(error => error.code === code));
+      await refuses([sample], /error decision boundary/);
+    });
+  }
+  await test('collector closing enumeration exposes newly present PID, never fabricates its row', async () => {
+    let lists = 0; const source = row();
+    const io = {readdirSync: () => ++lists === 1 ? ['100'] : ['100', '300'],
+      readFileSync: file => source[file.split('/').at(-1)], readlinkSync: () => expected.root};
+    const sample = collectProcesses({expected, proc: '/synthetic-proc', io});
+    a.deepEqual(sample.processIDs, [100]); a.deepEqual(sample.boundary.processIDs, [100, 300]);
+    a.equal(sample.processes.length, 1);
+    const c = setup([sample, boundary(observation(row(), row({pid: 300, args: ['tool']})))]);
+    a.equal((await checkWatchdog(c.options)).observations, 2);
   });
   await test('durable writer preserves exact raw and never overwrites', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchdog-census-control-'));

@@ -43,13 +43,14 @@ function parseArgs(raw) {
 // than filtering or asserting while collecting. Re-read identity around argv.
 function collectProcesses({expected, tracked = [], proc = '/proc', io = fs}) {
   const raw = {version: 1, at: new Date().toISOString(), processIDs: [], processes: [], errors: []};
+  let errors = raw.errors;
   const attempt = (target, key, fn) => {
     try { target[key] = fn(); }
-    catch (e) { target[key] = null; raw.errors.push({pid: target.pid ?? null, field: key, code: e.code || null, message: e.message}); }
+    catch (e) { target[key] = null; errors.push({pid: target.pid ?? null, field: key, code: e.code || null, message: e.message}); }
   };
   attempt(raw, 'processIDs', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
   const pids = [...new Set([...(raw.processIDs || []), expected.pid, ...tracked])];
-  for (const pid of pids) {
+  const readRow = pid => {
     const row = {pid};
     const file = name => path.join(proc, String(pid), name);
     attempt(row, 'stat', () => io.readFileSync(file('stat'), 'utf8'));
@@ -63,18 +64,32 @@ function collectProcesses({expected, tracked = [], proc = '/proc', io = fs}) {
     if (relevant) attempt(row, 'cwdAfter', () => io.readlinkSync(file('cwd')));
     attempt(row, 'statusAfter', () => io.readFileSync(file('status'), 'utf8'));
     attempt(row, 'statAfter', () => io.readFileSync(file('stat'), 'utf8'));
-    raw.processes.push(row);
-  }
+    return row;
+  };
+  for (const pid of pids) raw.processes.push(readRow(pid));
+  const probeAbsence = pids => pids.map(pid => {
+    try { return {pid, present: true, directory: io.lstatSync(path.join(proc, String(pid))).isDirectory()}; }
+    catch (e) { return {pid, present: e.code === 'ENOENT' ? false : null, error: {code: e.code || null, message: e.message}}; }
+  });
   if (raw.errors.length) {
     // procfs enumeration is not a process-lifetime snapshot. Preserve actual
     // directory probes and a second enumeration; ENOENT alone proves no exec.
     // https://docs.kernel.org/6.12/filesystems/proc.html
-    raw.absenceProbes = [...new Set(raw.errors.map(x => x.pid).filter(Number.isSafeInteger))].map(pid => {
-      try { return {pid, present: true, directory: io.lstatSync(path.join(proc, String(pid))).isDirectory()}; }
-      catch (e) { return {pid, present: e.code === 'ENOENT' ? false : null, error: {code: e.code || null, message: e.message}}; }
-    });
-    attempt(raw, 'processIDsAfter', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
+    raw.absenceProbes = probeAbsence([...new Set(raw.errors.map(x => x.pid).filter(Number.isSafeInteger))]);
   }
+  attempt(raw, 'processIDsAfter', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
+  // A fresh decision boundary closes this scan, rather than demanding a scan
+  // with no exits. Keep the original errors AND these new reads before the
+  // caller records anything. Newly listed PIDs are never silently covered.
+  const boundary = raw.boundary = {at: new Date().toISOString(), errors: []};
+  errors = boundary.errors;
+  boundary.watchdog = readRow(expected.pid);
+  boundary.absenceProbes = probeAbsence([...new Set([
+    ...raw.errors.map(x => x.pid).filter(Number.isSafeInteger),
+    ...raw.processes.filter(row => !(raw.processIDsAfter || []).includes(row.pid)).map(row => row.pid)
+  ])]);
+  attempt(boundary, 'processIDs', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
+  boundary.completedAt = new Date().toISOString();
   return raw;
 }
 
@@ -124,8 +139,8 @@ function authenticate(x, expected) {
   a.equal(x.flags & PF_FORKNOEXEC, 0, 'registered watchdog has not execed');
 }
 
-// This only permits another observation, NEVER acceptance or fork-transition
-// credit. Restrict it to the demonstrated all-six-reads-missing enumeration
+// This validates a still-incomplete sample, NEVER acceptance or fork-transition
+// credit by itself. Restrict it to the demonstrated all-six-reads-missing enumeration
 // race with positive directory/list absence evidence. Partial reads, known
 // forks, malformed data and every other I/O error still refuse immediately.
 function enumerationRace(raw, expected, children) {
@@ -160,7 +175,45 @@ function enumerationRace(raw, expected, children) {
     processes: raw.processes.filter(row => !missing.has(row.pid))});
   authenticate(rows.find(x => x.pid === expected.pid), expected);
   a(!rows.some(x => x.pid !== expected.pid && looksLikeWatchdog(x.args)), 'process collection error with watchdog candidate');
-  return rows.find(x => x.pid === expected.pid);
+  return rows;
+}
+
+// procfs is not an atomic lifetime snapshot. A COMPLETE_CURRENT receipt means
+// every PID in this fresh closing enumeration has a fully bracketed row in
+// THIS scan, with a freshly authenticated watchdog. An unread row is resolved
+// only by affirmative directory absence AND exclusion from both later lists.
+// No facts are carried across scans and no missing identity gains exec credit.
+function closeBoundary(raw, rows, expected, children) {
+  authenticate(rows.find(x => x.pid === expected.pid), expected);
+  const boundary = raw.boundary;
+  a(boundary && Array.isArray(boundary.errors) && boundary.errors.length === 0, 'unknown/error decision boundary');
+  a(typeof boundary.at === 'string' && boundary.at.length > 0 &&
+    typeof boundary.completedAt === 'string' && boundary.completedAt.length > 0, 'unknown decision boundary timestamps');
+  const ids = boundary.processIDs;
+  a(Array.isArray(ids) && ids.every(pid => Number.isSafeInteger(pid) && pid > 0) && new Set(ids).size === ids.length,
+    'invalid decision boundary enumeration');
+  const after = raw.processIDsAfter;
+  a(Array.isArray(after) && after.every(pid => Number.isSafeInteger(pid) && pid > 0) && new Set(after).size === after.length,
+    'invalid second enumeration at boundary');
+  const fresh = decode({version: 1, errors: [], processIDs: [expected.pid], processes: [boundary.watchdog]})[0];
+  authenticate(fresh, expected);
+  a.equal(fresh.parent, rows.find(x => x.pid === expected.pid).parent, 'watchdog parent changed at boundary');
+  a(after.includes(expected.pid) && ids.includes(expected.pid), 'registered watchdog absent at boundary');
+  const lost = rows.filter(row => !after.includes(row.pid) || !ids.includes(row.pid));
+  for (const row of lost) {
+    a(row.pid !== expected.pid && !children.has(row.pid) && !looksLikeWatchdog(row.args), 'known watchdog/tracked identity lost at boundary');
+    a(!after.includes(row.pid), 'observed identity lost without prior list absence');
+  }
+  const missing = [...new Set([...raw.errors.map(x => x.pid), ...lost.map(row => row.pid)])];
+  a(Array.isArray(boundary.absenceProbes) && boundary.absenceProbes.length === missing.length, 'missing boundary absence probes');
+  for (const pid of missing) {
+    const probes = boundary.absenceProbes.filter(x => x.pid === pid);
+    a(probes.length === 1 && probes[0].present === false && probes[0].error?.code === 'ENOENT', 'no boundary directory absence');
+    a(!after.includes(pid) && !ids.includes(pid), 'missing PID present at boundary');
+  }
+  if (ids.some(pid => !rows.some(row => row.pid === pid))) return null;
+  return {status: 'COMPLETE_CURRENT', at: boundary.completedAt, processIDs: ids, absentPIDs: missing,
+    watchdog: {pid: fresh.pid, start: fresh.start, uid: fresh.uid}};
 }
 
 // This is an observation gate only. It allocates no guest capability, changes
@@ -193,11 +246,22 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
     raw = JSON.parse(serialized);
     a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
     await guard();
+    let rows, activeCensus;
     if (raw.errors?.length) {
-      const observed = enumerationRace(raw, expected, children);
-      if (parent !== undefined) a.equal(observed.parent, parent, 'watchdog parent changed');
-      else parent = observed.parent;
-      // Remember no child/transition facts from this incomplete sample.
+      rows = enumerationRace(raw, expected, children);
+    } else {
+      rows = decode(raw);
+    }
+    const watchdog = rows.find(x => x.pid === expected.pid);
+    authenticate(watchdog, expected);
+    if (parent === undefined) parent = watchdog.parent;
+    a.equal(watchdog.parent, parent, 'watchdog parent changed');
+    // Only a separately evidenced COMPLETE boundary can resolve the raw
+    // holes. A legacy/incomplete sample alone still only permits resampling.
+    if (raw.boundary || !raw.errors?.length) activeCensus = closeBoundary(raw, rows, expected, children);
+    if ((raw.errors?.length && !activeCensus) || (raw.boundary && !activeCensus)) {
+      a.equal(children.size, 0, 'incomplete decision boundary while tracking fork');
+      a(!rows.some(x => x.pid !== expected.pid && looksLikeWatchdog(x.args)), 'incomplete decision boundary with watchdog candidate');
       a(index + 1 < maxObservations && now() + intervalMs < deadline &&
         monotonic() - begun + intervalMs <= maxWaitMs, 'incomplete process census/timeout');
       await wait(intervalMs);
@@ -205,10 +269,6 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
       a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
       continue;
     }
-    const rows = decode(raw), watchdog = rows.find(x => x.pid === expected.pid);
-    authenticate(watchdog, expected);
-    if (parent === undefined) parent = watchdog.parent;
-    a.equal(watchdog.parent, parent, 'watchdog parent changed');
     for (const child of children.values()) {
       const current = rows.find(x => x.pid === child.pid);
       a(current && alive(current), 'fork missing/dead before witnessed transition');
@@ -241,7 +301,7 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
     if ([...children.values()].every(x => x.resolved)) {
       a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
       return {pass: true, watchdogCount: 1, watchdog: {pid: watchdog.pid, start: watchdog.start, uid: watchdog.uid},
-        observations: index + 1, transitions, signalsSent: 0};
+        observations: index + 1, transitions, signalsSent: 0, activeCensus};
     }
     a(index + 1 < maxObservations && now() + intervalMs < deadline &&
       monotonic() - begun + intervalMs <= maxWaitMs, 'unresolved watchdog fork/timeout');
