@@ -2,14 +2,31 @@
 // Original-game capture only. Full-state observations never provide a bounded
 // footprint or pure-import waiver to the recorder.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),z=require('node:zlib');
+// Preserve recorder instance order, including retired instances which remain
+// in WARP/SNAP. Live thread-manager rows cannot name that complete set.
+function nativeBoundary({batch,guestMilliseconds,work}){
+ assert(Number.isSafeInteger(batch)&&batch>=0);
+ assert(Number.isSafeInteger(guestMilliseconds)&&guestMilliseconds>=0);
+ assert(Array.isArray(work)&&work.length>0);
+ const rows={};for(const [index,row]of work.entries()){
+  assert.equal(row.instance,index,'all original recorder instances in order');
+  assert(Number.isSafeInteger(row.presents)&&row.presents>=0&&row.presents<=0xffffffff);
+  rows['instance-'+index]={frameEnds:row.presents};
+ }
+ return '[replay-boundary] '+JSON.stringify({batch,guestMilliseconds,
+  presentation:{guestMs:guestMilliseconds,rows}})+'\n';
+}
 function install({config,publication,policy}){
  assert(require('node:worker_threads').isMainThread,'capture observes the main recorder');
- assert(path.isAbsolute(config.directory));assert(publication&&typeof publication.attach==='function');
+ assert(path.isAbsolute(config.directory));
+ if(config.nativeBoundaryLog!==undefined)assert(path.isAbsolute(config.nativeBoundaryLog)&&path.dirname(config.nativeBoundaryLog)===config.directory,'owned original boundary log');
+ if(config.nativeBoundaryLog!==undefined)assert(!fs.existsSync(config.nativeBoundaryLog),'fresh original boundary log');
+ assert(publication&&typeof publication.attach==='function');
  const root=path.resolve(__dirname,'..'),dir=config.directory;
  const restorePublication=publication.install();
  const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),S=require(root+'/tools/wasm-replay/wasm-sigs'),L=require(root+'/tools/wasm-replay/log-format'),F=require(root+'/lib/snapshot/format');
- let registry;const wiring=require(root+'/lib/snapshot/run-wiring'),register=wiring.registerHostSnapshotParts;
- wiring.registerHostSnapshotParts=opts=>{const out=register(opts);registry=opts.ctx.snapshot;return out;};
+ let registry,ctx;const wiring=require(root+'/lib/snapshot/run-wiring'),register=wiring.registerHostSnapshotParts;
+ wiring.registerHostSnapshotParts=opts=>{const out=register(opts);registry=opts.ctx.snapshot;ctx=opts.ctx;return out;};
  const R=require(root+'/tools/wasm-replay/record'),create=R.create;
  const capturedCreate=opts=>{
   if(config.expectedUopOpt!==undefined)policy.expected(config.expectedUopOpt);
@@ -51,10 +68,12 @@ function install({config,publication,policy}){
    if(config.expectedUopOpt!==undefined)policy.admit(work,config.expectedUopOpt);
    F.writeSnapshot(dir+'/'+name+'-host.wasnap',parts.map(p=>({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})),Buffer.from([0]),F.encodeHost(p.json,p.blobs)]),compress:true})),{base:config.rawReferenceBase,maxOutputBytes:config.hostMaximumBytes,minimumFreeBytes:config.minimumFreeBytes});
    const encoded=Buffer.from(JSON.stringify(rows));fs.writeFileSync(dir+'/'+name+'-all-raw-globals.json.gz',z.gzipSync(encoded),{flag:'wx'});
+   const guestMilliseconds=config.nativeBoundaryLog===undefined?null:ctx.pitNowMs();
    assert.deepEqual(raw(),rows);assert.deepEqual(registry.save({batch}),parts);assert.equal(sha(memory),before,'full512 observer pure');
    fs.writeFileSync(dir+'/'+name+'-work.json',JSON.stringify({name,batch,at:new Date().toISOString(),moduleSHA256:sha(opts.wasmBytes),memoryBytes:memory.length,memorySHA256:before,memoryHash:L.hashWords(new Uint32Array(opts.memory.buffer),0,opts.memory.buffer.byteLength/4),emittedEventCounts:r.report().counts,instances:actual.length,allActualGlobalsPerInstance:gl.length,rawGlobalsSHA256:sha(encoded),observerPure:true,work,hostParts:parts.map(p=>({id:p.id,version:p.version,jsonSHA256:sha(JSON.stringify(p.json)),blobs:p.blobs.map(b=>({bytes:b.byteLength,sha256:sha(b)}))})),memoryRecovery:'Exact original recorder SNAP, every recorded MEM event and END retained in WARP; no duplicate full capsule.'},null,2)+'\n',{flag:'wx'});
+   if(config.nativeBoundaryLog!==undefined){assert.equal(ctx.pitNowMs(),guestMilliseconds,'published clock observation is pure');return{batch,guestMilliseconds,work};}
   }
-  r.mark=(kind,batch,...args)=>{if(kind===L.MARK_BATCH&&batch===opts.from)endpoint('START',batch);if(kind===L.MARK_BATCH&&batch===opts.to)endpoint('MARK',batch);const v=mark(kind,batch,...args);if(kind===L.MARK_BATCH&&batch===opts.to)endpoint('actualEND',batch);return v;};
+  r.mark=(kind,batch,...args)=>{let boundary;if(kind===L.MARK_BATCH&&batch===opts.from)boundary=endpoint('START',batch);if(kind===L.MARK_BATCH&&batch===opts.to)boundary=endpoint('MARK',batch);if(boundary)fs.appendFileSync(config.nativeBoundaryLog,nativeBoundary(boundary));const v=mark(kind,batch,...args);if(kind===L.MARK_BATCH&&batch===opts.to)endpoint('actualEND',batch);return v;};
   publication.attach(r,dir+'/scanner-joins.json',()=>{assert.equal(WebAssembly.Instance,proxy);WebAssembly.Instance=NativeInstance;});
   return r;
  };
@@ -62,5 +81,5 @@ function install({config,publication,policy}){
  const capturedRegister=wiring.registerHostSnapshotParts;
  return()=>{assert.equal(R.create,capturedCreate,'restore capture after outer recorder adapters');assert.equal(wiring.registerHostSnapshotParts,capturedRegister);R.create=create;wiring.registerHostSnapshotParts=register;restorePublication();};
 }
-module.exports={install};
+module.exports={install,nativeBoundary};
 
