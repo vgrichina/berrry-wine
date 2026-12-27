@@ -65,7 +65,7 @@ async function run(options={}){
  // Explicit reversed logical palette makes RGB and PAL BITMAPINFO tables
  // observably different. The source bitmap is unselected during GetDIBits.
  put(palData,Buffer.from('00030200ffffff0000000000','hex'));const palette=call('CreatePalette',[palData]);assert.ok(palette);const oldPalette=call('SelectPalette',[dc,palette,0]);
- put(object,Buffer.alloc(128,0x5d));assert.equal(call('GetObjectA',[bitmap,84,object]),24);const metadata=read(object,128),sourceGuard=read(bits-16,56);
+ put(object,Buffer.alloc(128,0x5d));assert.equal(call('GetObjectA',[bitmap,84,object]),84);const metadata=read(object,128),sourceGuard=read(bits-16,56);
  const oldBitmap=call('SelectObject',[dc,bitmap]);for(const[y,row]of[[0,[0,0xffffff]],[1,[0xffffff,0]],[2,[0xffffff,0xffffff]]])for(let x=0;x<2;x++)assert.equal(call('GetPixel',[dc,x,y]),row[x]);call('SelectObject',[dc,oldBitmap]);
  const fragmented=0x30000000,adjacent=0x31000000,repeated=0x32000000,decoys=[0x28000000,0x29000000];
  for(const p of[fragmented,decoys[0],fragmented+4096,decoys[1]])assert.equal(e.test_virtual_map_commit(p,4096)>>>0,p);
@@ -120,7 +120,7 @@ async function run(options={}){
  // argument can conceal the other one behind an early helper failure.
  for(let repeat=0;repeat<2;repeat++)for(let phase=0;phase<4096;phase++)for(const base of[adjacent,fragmented,repeated])for(const c of[cases[repeat?6:0],cases[1]])query(c,base+phase,'phase '+[repeat,phase,base,c.name],base!==adjacent,repeat?'usage':'bmi');
  for(const c of cases)for(let arg=24;arg<=28;arg+=4)for(let cut=0;cut<=4;cut++)for(const base of[adjacent,fragmented,repeated])query(c,base+4096-arg-cut,'cut '+[c.name,arg,cut,base],base!==adjacent);
- put(object,Buffer.alloc(128,0x5d));assert.equal(call('GetObjectA',[bitmap,84,object]),24);compare(read(object,128),metadata,'unchanged bitmap metadata');compare(read(bits-16,56),sourceGuard,'unchanged bitmap pixels and guards');
+ put(object,Buffer.alloc(128,0x5d));assert.equal(call('GetObjectA',[bitmap,84,object]),84);compare(read(object,128),metadata,'unchanged bitmap metadata');compare(read(bits-16,56),sourceGuard,'unchanged bitmap pixels and guards');
  call('SelectPalette',[dc,oldPalette,0]);assert.equal(call('DeleteObject',[palette]),1);assert.equal(call('DeleteObject',[bitmap]),1);assert.equal(call('DeleteDC',[dc]),1);
  if(options.report)options.report(stats);console.log(JSON.stringify(stats));
  if(options.expectParent){assert.ok(stats.argumentFailures.bmi>0,'sixth argument independently fails');assert.ok(stats.argumentFailures.usage>0,'seventh argument independently fails');assert.ok(stats.mappingFailures>0,'fresh parent must fail mapping');assert.equal(stats.controlFailures,0,'parent controls');}else{assert.equal(stats.mappingFailures,0,'mapping');assert.equal(stats.controlFailures,0,'controls');}
