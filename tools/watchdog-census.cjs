@@ -65,6 +65,16 @@ function collectProcesses({expected, tracked = [], proc = '/proc', io = fs}) {
     attempt(row, 'statAfter', () => io.readFileSync(file('stat'), 'utf8'));
     raw.processes.push(row);
   }
+  if (raw.errors.length) {
+    // procfs enumeration is not a process-lifetime snapshot. Preserve actual
+    // directory probes and a second enumeration; ENOENT alone proves no exec.
+    // https://docs.kernel.org/6.12/filesystems/proc.html
+    raw.absenceProbes = [...new Set(raw.errors.map(x => x.pid).filter(Number.isSafeInteger))].map(pid => {
+      try { return {pid, present: true, directory: io.lstatSync(path.join(proc, String(pid))).isDirectory()}; }
+      catch (e) { return {pid, present: e.code === 'ENOENT' ? false : null, error: {code: e.code || null, message: e.message}}; }
+    });
+    attempt(raw, 'processIDsAfter', () => io.readdirSync(proc).filter(x => /^\d+$/.test(x)).map(Number).sort((x, y) => x - y));
+  }
   return raw;
 }
 
@@ -114,6 +124,45 @@ function authenticate(x, expected) {
   a.equal(x.flags & PF_FORKNOEXEC, 0, 'registered watchdog has not execed');
 }
 
+// This only permits another observation, NEVER acceptance or fork-transition
+// credit. Restrict it to the demonstrated all-six-reads-missing enumeration
+// race with positive directory/list absence evidence. Partial reads, known
+// forks, malformed data and every other I/O error still refuse immediately.
+function enumerationRace(raw, expected, children) {
+  a(Array.isArray(raw.errors) && raw.errors.length > 0, 'process collection error');
+  a.equal(children.size, 0, 'process collection error while tracking fork');
+  const fields = ['stat', 'status', 'cmdline', 'cmdlineAfter', 'statusAfter', 'statAfter'];
+  const missing = new Set(raw.errors.map(x => x.pid));
+  a(Array.isArray(raw.processes) && Array.isArray(raw.processIDs), 'process collection error: unknown census');
+  a(raw.processIDs.every(x => Number.isSafeInteger(x) && x > 0) && new Set(raw.processIDs).size === raw.processIDs.length,
+    'process collection error: invalid discovery');
+  a(Array.isArray(raw.processIDsAfter) && raw.processIDsAfter.every(x => Number.isSafeInteger(x) && x > 0) &&
+    new Set(raw.processIDsAfter).size === raw.processIDsAfter.length, 'process collection error: unknown second enumeration');
+  a(Array.isArray(raw.absenceProbes) && raw.absenceProbes.length === missing.size, 'process collection error: missing absence probes');
+  a(raw.processIDsAfter.includes(expected.pid), 'process collection error: registered identity loss');
+  for (const pid of missing) {
+    a(Number.isSafeInteger(pid) && pid > 0 && pid !== expected.pid, 'process collection error: registered identity loss');
+    const errors = raw.errors.filter(x => x.pid === pid), rows = raw.processes.filter(x => x.pid === pid);
+    a.equal(rows.length, 1, 'process collection error: missing/duplicate row');
+    a.equal(errors.length, fields.length, 'process collection error: partial reads');
+    a.deepEqual(errors.map(x => x.field).sort(), [...fields].sort(), 'process collection error: unknown fields');
+    a(errors.every(x => x.code === 'ENOENT'), 'process collection error: non-ENOENT');
+    a.deepEqual(Object.keys(rows[0]).sort(), ['pid', ...fields].sort(), 'process collection error: partial identity');
+    a(fields.every(field => rows[0][field] === null), 'process collection error: partial identity');
+    const probes = raw.absenceProbes.filter(x => x.pid === pid);
+    a(probes.length === 1 && probes[0].present === false && probes[0].error?.code === 'ENOENT', 'process collection error: no directory absence');
+    a(raw.processIDs.includes(pid) && !raw.processIDsAfter.includes(pid), 'process collection error: no enumeration race');
+  }
+  // Validate ALL other rows, including their discovery membership and bracketed
+  // identities. No incomplete sample can hide a known duplicate or become the
+  // source of inherited-child/exec evidence.
+  const rows = decode({...raw, errors: [], processIDs: raw.processIDs.filter(pid => !missing.has(pid)),
+    processes: raw.processes.filter(row => !missing.has(row.pid))});
+  authenticate(rows.find(x => x.pid === expected.pid), expected);
+  a(!rows.some(x => x.pid !== expected.pid && looksLikeWatchdog(x.args)), 'process collection error with watchdog candidate');
+  return rows.find(x => x.pid === expected.pid);
+}
+
 // This is an observation gate only. It allocates no guest capability, changes
 // no resource/count guard and sends no signals. Every call starts a NEW census;
 // it cannot accept a child using an earlier call's transition evidence.
@@ -144,6 +193,18 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
     raw = JSON.parse(serialized);
     a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
     await guard();
+    if (raw.errors?.length) {
+      const observed = enumerationRace(raw, expected, children);
+      if (parent !== undefined) a.equal(observed.parent, parent, 'watchdog parent changed');
+      else parent = observed.parent;
+      // Remember no child/transition facts from this incomplete sample.
+      a(index + 1 < maxObservations && now() + intervalMs < deadline &&
+        monotonic() - begun + intervalMs <= maxWaitMs, 'incomplete process census/timeout');
+      await wait(intervalMs);
+      await guard();
+      a(now() < deadline && monotonic() - begun <= maxWaitMs, 'watchdog observation deadline');
+      continue;
+    }
     const rows = decode(raw), watchdog = rows.find(x => x.pid === expected.pid);
     authenticate(watchdog, expected);
     if (parent === undefined) parent = watchdog.parent;

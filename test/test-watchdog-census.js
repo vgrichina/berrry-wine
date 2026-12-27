@@ -26,6 +26,14 @@ const observation = (...processes) => ({version: 1, at: 'synthetic control', err
 const single = () => observation(row());
 const fork = () => observation(row(), inherited());
 const transition = () => observation(row(), execed());
+const missingFields = ['stat', 'status', 'cmdline', 'cmdlineAfter', 'statusAfter', 'statAfter'];
+function race(pid = 200) {
+  return {...single(), processIDs: [100, pid],
+    processes: [row(), Object.fromEntries([['pid', pid], ...missingFields.map(field => [field, null])])],
+    errors: missingFields.map(field => ({pid, field, code: 'ENOENT', message: 'synthetic process disappeared'})),
+    absenceProbes: [{pid, present: false, error: {code: 'ENOENT', message: 'synthetic directory absent'}}],
+    processIDsAfter: [100]};
+}
 let passed = 0;
 async function test(name, fn) { await fn(); passed++; console.log(`PASS ${name}`); }
 function setup(samples, overrides = {}) {
@@ -35,7 +43,7 @@ function setup(samples, overrides = {}) {
     now: () => time, monotonic: () => time, wait: async ms => { events.push('wait'); time += ms; },
     collect: async () => { events.push('collect'); return copy(samples[Math.min(index++, samples.length - 1)]); },
     record: async (raw, i) => { a.equal(i, recorded.length); recorded.push(copy(raw)); events.push('record'); },
-    guard: () => { a.equal(events.at(-1), 'record', 'raw must precede guard/assertions'); events.push('guard'); }, ...overrides};
+    guard: () => { a(events.lastIndexOf('record') > events.lastIndexOf('collect'), 'raw must precede guard/assertions'); events.push('guard'); }, ...overrides};
   return {options, recorded, events};
 }
 async function refuses(samples, pattern, overrides) {
@@ -55,6 +63,71 @@ async function refuses(samples, pattern, overrides) {
     const c = setup([single()]); const result = await checkWatchdog(c.options);
     a.equal(result.watchdogCount, 1); a.equal(result.observations, 1); a.equal(result.signalsSent, 0);
     a.deepEqual(result.transitions, []); a.equal(c.recorded.length, 1);
+  });
+  await test('verified enumeration race requires a new complete raw observation', async () => {
+    const c = setup([race(), single()]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(result.transitions, []);
+    a.deepEqual(c.recorded, [race(), single()]);
+    a.deepEqual(c.events, ['collect', 'record', 'guard', 'wait', 'guard', 'collect', 'record', 'guard']);
+  });
+  await test('genuine duplicate after race still refuses', () =>
+    refuses([race(), observation(row(), execed({args: expected.args}))], /genuine duplicate/));
+  await test('new inherited fork after race still requires later complete exec evidence', async () => {
+    const c = setup([race(), fork(), transition()]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 3); a.equal(result.transitions.length, 1);
+    a.equal(result.transitions[0].inheritedObservation, 1); a.equal(result.transitions[0].execObservation, 2);
+  });
+  await test('registered identity missing after race remains refusal', () =>
+    refuses([race(), observation()], /missing\/dead/));
+  await test('registered identity changes after race remain refusal', () =>
+    refuses([race(), observation(row({start: '2000'}))], /start changed/));
+  await test('registered parent cannot change after incomplete sample', () =>
+    refuses([race(), observation(row({parent: 91}))], /parent changed/));
+  for (const [label, change, error] of [
+    ['expected loss', r => { r.errors.forEach(x => x.pid = 100); }, /registered identity loss/],
+    ['permission error', r => { r.errors[0].code = 'EACCES'; }, /non-ENOENT/],
+    ['I/O error', r => { r.errors[0].code = 'EIO'; }, /non-ENOENT/],
+    ['partial identity', r => { r.processes[1].stat = row({pid: 200}).stat; }, /partial identity/],
+    ['partial errors', r => { r.errors.pop(); }, /partial reads/],
+    ['unprobed absence', r => { delete r.absenceProbes; }, /absence probes/],
+    ['still present directory', r => { r.absenceProbes[0] = {pid: 200, present: true, directory: true}; }, /directory absence/],
+    ['unknown directory probe', r => { r.absenceProbes[0].error.code = 'EACCES'; }, /directory absence/],
+    ['still enumerated PID', r => { r.processIDsAfter.push(200); }, /enumeration race/],
+    ['no second enumeration', r => { delete r.processIDsAfter; }, /second enumeration/],
+    ['expected absent from later list', r => { r.processIDsAfter = []; }, /registered identity loss/],
+    ['duplicate missing discovery', r => { r.processIDs.push(200); }, /invalid discovery/],
+    ['invalid discovery', r => { r.processIDs.push('invalid'); }, /invalid discovery/],
+    ['malformed complete row', r => { r.processes[0].stat = 'invalid'; }, /invalid stat/],
+    ['registered owner change', r => { r.processes[0] = row({uid: 1001}); }, /UID changed/],
+    ['known duplicate', r => { const x = execed({args: expected.args}); r.processes.push(x); r.processIDs.push(x.pid); r.processIDsAfter.push(x.pid); }, /watchdog candidate/],
+    ['unknown new fork', r => { r.processes.push(inherited()); r.processIDs.push(101); r.processIDsAfter.push(101); }, /watchdog candidate/],
+  ]) await test(`enumeration race with ${label} refuses without resampling`, async () => {
+    const sample = race(); change(sample); const c = await refuses([sample, single()], error); a.equal(c.recorded.length, 1);
+  });
+  await test('tracked fork loss cannot be reclassified as enumeration race', async () => {
+    const sample = race(101); const c = await refuses([fork(), sample, single()], /tracking fork/);
+    a.equal(c.recorded.length, 2);
+  });
+  await test('incomplete sample cannot credit a tracked exec', async () => {
+    const sample = race(); sample.processes.push(execed()); sample.processIDs.push(101); sample.processIDsAfter.push(101);
+    const c = await refuses([fork(), sample, transition()], /tracking fork/); a.equal(c.recorded.length, 2);
+  });
+  await test('persistent enumeration races exhaust unchanged observation count', async () => {
+    const c = setup([race()], {maxObservations: 3});
+    await a.rejects(checkWatchdog(c.options), /incomplete process census\/timeout/);
+    a.equal(c.recorded.length, 3); a(c.recorded.every(x => JSON.stringify(x) === JSON.stringify(race())));
+  });
+  await test('enumeration race cannot extend observation time', () =>
+    refuses([race()], /incomplete process census\/timeout/, {maxWaitMs: 0}));
+  await test('guard is rechecked before resampling and can refuse', async () => {
+    let calls = 0; const c = setup([race(), single()], {guard: () => { if (++calls === 2) throw Error('second guard refusal'); }});
+    await a.rejects(checkWatchdog(c.options), /second guard refusal/); a.equal(c.recorded.length, 1);
+  });
+  await test('resampling guard cannot extend absolute action deadline', async () => {
+    let wall = 0, calls = 0; const c = setup([race(), single()], {now: () => wall, guard: () => { if (++calls === 2) wall = 100; }});
+    await a.rejects(checkWatchdog(c.options), /deadline/); a.equal(c.recorded.length, 1);
   });
   // Authored bracketed procfs reads model Linux memalloc_nofs_save/restore,
   // without reading retained run evidence or creating a live process.
@@ -198,6 +271,18 @@ async function refuses(samples, pattern, overrides) {
     const fail = () => { throw Object.assign(new Error('synthetic denied'), {code: 'EACCES'}); };
     const raw = collectProcesses({expected, proc: '/synthetic-proc', io: {readdirSync: fail, readFileSync: fail, readlinkSync: fail}});
     a.equal(raw.processIDs, null); a(raw.errors.length >= 7); a.equal(raw.processes[0].stat, null);
+  });
+  await test('collector preserves actual missing-directory probe and later enumeration before resampling', async () => {
+    let lists = 0; const source = row();
+    const missing = () => { throw Object.assign(Error('synthetic ENOENT'), {code: 'ENOENT'}); };
+    const io = {readdirSync: () => ++lists === 1 ? ['100', '200'] : ['100'],
+      readFileSync: file => file.split('/').at(-2) === '200' ? missing() : source[file.split('/').at(-1)],
+      readlinkSync: () => expected.root, lstatSync: missing};
+    const raw = collectProcesses({expected, proc: '/synthetic-proc', io});
+    a.equal(raw.errors.length, 6); a.deepEqual(raw.processIDsAfter, [100]);
+    a.equal(raw.absenceProbes[0].present, false); a.equal(raw.absenceProbes[0].error.code, 'ENOENT');
+    const c = setup([raw, single()]); a.equal((await checkWatchdog(c.options)).observations, 2);
+    a.deepEqual(c.recorded[0], raw);
   });
   await test('durable writer preserves exact raw and never overwrites', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'watchdog-census-control-'));
