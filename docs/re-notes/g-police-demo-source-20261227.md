@@ -29,6 +29,24 @@ accelerators. This is a document version, not a verified executable version.
 Do not substitute requirements from a later AGP-enhanced demo or modern port.
 [Original graphics notes](https://discmaster.textfiles.com/file/41083/GS1297.ISO/Demos/GPOLICE/README3D.TXT).
 
+## Executable import profile
+
+The archived program is an i386 PE32. Three retained HTTP 206 ranges contain
+616 bytes of header/section metadata and the 4,096-byte import section,
+all outside the resource section at file offset 1,119,744. It imports 141
+named functions from nine DLLs, including OLE32, DDRAW, DSOUND, DINPUT and
+WINMM. All names occur in the published API table at `aea96898f`;
+there are no ordinal imports. This is static name coverage, without proving
+handler behavior, COM methods or calls reached during gameplay.
+
+This executable uses zero section `VirtualSize` fields and a `.bss` section
+with nonzero raw-size metadata but no file offset. Its memory layout must be
+interpreted accordingly. Three earlier header probes totaling 2,048 bytes
+were not retained after parser assertions; their unknown hashes and the
+corrected parsing assumptions are recorded separately. The retained ranges
+are hash-checked. No resource, opaque container or complete program was fetched.
+Evidence: `scratch/runs/P4-g-police-demo-imports-20261227/`.
+
 ## Package identity and remaining blockers
 
 Archive metadata lists `GPOLICE.EXE` as 1,293,824 bytes with BLAKE3
@@ -47,7 +65,8 @@ and resource dependencies. The software option is a documented future route,
 not evidence that this emulator renders or runs it. Gameplay, input, sound,
 normal Quit and speed remain untested.
 
-Only documents and archive metadata were requested. No game executable,
-installer, resource or music payload, worker, runtime lease, emulator build,
-remote box or manual cleanup was used. Evidence:
+The initial source investigation requested only documents and archive
+metadata. No complete game executable, installer, resource or music payload,
+worker, runtime lease, emulator build, remote box or manual cleanup was used.
+Initial evidence:
 `scratch/runs/P4-g-police-original-docs-20261227/`.
