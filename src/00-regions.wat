@@ -133,6 +133,12 @@
   (region.declare $WINDOW_EXTRA_TABLE (size 0x00002800) (align 0x00000100)
     (stride $WND_EXTRA_STRIDE (count $MAX_WINDOWS))
     (owner "09c0-window-table.wat:$wnd_extra_addr"))
+  ;; Guest heap pointer and allocated byte count for each window. Small
+  ;; classes use WINDOW_EXTRA_TABLE; larger cbWndExtra declarations own a
+  ;; zeroed heap block rather than silently losing their trailing fields.
+  (region.declare $WINDOW_EXTRA_STORAGE (size 0x00000800) (align 0x00000100)
+    (stride 8 (count $MAX_WINDOWS))
+    (owner "09c0-window-table.wat:$wnd_extra_storage"))
   (region.declare $PAINT_SCRATCH (size 0x00000100) (align 0x00000100)
     (stride 0x10 (count $PAINT_SCRATCH_SLOTS))
     (owner "10-helpers.wat:$paint_scratch_take"))

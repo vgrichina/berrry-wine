@@ -2317,14 +2317,18 @@
   ;; independent LONG slots at offsets 0, 4, 8, and 12; aliasing these to
   ;; GWL_USERDATA corrupts toolbar layout state.
   ;;
-  ;; 40 bytes per window is the Win95/98 ceiling on cbWndExtra (RegisterClass
-  ;; fails above it), so every class a Win9x app can register fits. It was 16:
+  ;; Keep 40 inline bytes for small and unregistered system classes. Larger
+  ;; registered declarations use per-window heap storage. SimCity's Win16
+  ;; SCWEDIT class reserves 48 bytes and keeps its notice sentinel at 44.
+  ;; The inline block was 16:
   ;; InstallShield 3's progress gauge (ISBarCls) keeps its empty-part colour
   ;; at offset 0x10, the store was refused, GetWindowLong read back 0, and the
   ;; unfilled bar and its percentage were painted black.
   (global $WINDOW_EXTRA_TABLE i32 (region.addr $WINDOW_EXTRA_TABLE 0))
   (global $WINDOW_EXTRA_TABLE_SIZE i32 (region.size $WINDOW_EXTRA_TABLE))
   (global $WND_EXTRA_STRIDE i32 (i32.const 40))
+  (global $WINDOW_EXTRA_STORAGE i32 (region.addr $WINDOW_EXTRA_STORAGE 0))
+  (global $WINDOW_EXTRA_STORAGE_SIZE i32 (region.size $WINDOW_EXTRA_STORAGE))
   ;; One-shot override for CreateDialogIndirectParam*: when non-zero,
   ;; $dlg_load reads the DLGTEMPLATE directly from this guest pointer
   ;; instead of resolving an RT_DIALOG resource.

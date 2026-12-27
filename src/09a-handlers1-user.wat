@@ -1479,11 +1479,11 @@
         (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
         (return)))
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
-    ;; $WND_EXTRA_STRIDE bytes of extra storage per window; a word needs both
-    ;; of its bytes inside it.
+    ;; A word needs both bytes inside this window's allocated extent.
     (if (i32.or (i32.lt_s (local.get $slot) (i32.const 0))
-                (i32.gt_u (local.get $arg1)
-                  (i32.sub (global.get $WND_EXTRA_STRIDE) (i32.const 2))))
+                (i32.or (call $wnd_lookup_retired (local.get $arg0))
+                  (i32.eqz (call $wnd_extra_index_ok
+                    (local.get $slot) (local.get $arg1) (i32.const 2)))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
@@ -1495,15 +1495,27 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
-  ;; GetWindowWord(hWnd, nIndex) → WORD. Negative indices and the aligned
-  ;; window-extra offsets used by Win32 applications share GetWindowLong's
-  ;; backing state; return its low word. Both APIs are stdcall(2), so the long
-  ;; handler also performs the correct stack cleanup.
+  ;; GetWindowWord(hWnd, nIndex) → WORD. Positive indices read exactly two
+  ;; bytes, including the final word of cbWndExtra. They are never DWLP_*
+  ;; LONG slots: a Win16 window's ordinary word at4 is not its DLGPROC.
   (func $handle_GetWindowWord (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $handle_GetWindowLongA
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
-    (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    (local $slot i32) (local $value i32)
+    (if (i32.lt_s (local.get $arg1) (i32.const 0))
+      (then
+        (call $handle_GetWindowLongA
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)
+          (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+        (i32.store offset=0 (global.get $reg_base)
+          (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+        (return)))
+    (local.set $slot (call $wnd_table_find (local.get $arg0)))
+    (if (i32.and (i32.eqz (call $wnd_lookup_retired (local.get $arg0)))
+          (call $wnd_extra_index_ok (local.get $slot) (local.get $arg1) (i32.const 2)))
+      (then (local.set $value
+        (i32.load16_u (call $wnd_extra_addr (local.get $slot) (local.get $arg1))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $value))
+    (i32.store offset=16 (global.get $reg_base)
+      (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
   ;; 102: SetWindowTextA

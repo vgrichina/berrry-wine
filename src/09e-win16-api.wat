@@ -11390,10 +11390,20 @@
       (then (local.set $value (call $win16_h32 (local.get $value)))))
     (call $win16_call32_begin (i32.const 3))
     (if (local.get $set)
-      (then (call $handle_SetWindowLongA (local.get $hwnd) (local.get $index)
-              (local.get $value) (i32.const 0) (i32.const 0) (i32.const 0)))
-      (else (call $handle_GetWindowLongA (local.get $hwnd) (local.get $index)
-              (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))))
+      (then
+        ;; Narrowing the result cannot undo a DWORD store over two WORDs.
+        ;; Keep negative handle fields on the existing width-aware bridge.
+        (if (i32.and (local.get $word) (i32.ge_s (local.get $index) (i32.const 0)))
+          (then (call $handle_SetWindowWord (local.get $hwnd) (local.get $index)
+                  (local.get $value) (i32.const 0) (i32.const 0) (i32.const 0)))
+          (else (call $handle_SetWindowLongA (local.get $hwnd) (local.get $index)
+                  (local.get $value) (i32.const 0) (i32.const 0) (i32.const 0)))))
+      (else
+        (if (i32.and (local.get $word) (i32.ge_s (local.get $index) (i32.const 0)))
+          (then (call $handle_GetWindowWord (local.get $hwnd) (local.get $index)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+          (else (call $handle_GetWindowLongA (local.get $hwnd) (local.get $index)
+                  (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))))))
     (call $win16_call32_end)
     ;; A window procedure this emulator supplies has no address a 16-bit task
     ;; could call, so it is reported as the thunk that stands for it.

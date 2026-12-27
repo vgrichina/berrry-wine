@@ -717,28 +717,49 @@
   ;; Registered classes may reserve cbWndExtra bytes addressed by nonnegative
   ;; Get/SetWindowLong indices. Keep the first four LONG slots independent of
   ;; GWL_USERDATA; authentic WinHelp uses offsets 4, 8, and 12 concurrently.
-  ;; Each window owns $WND_EXTRA_STRIDE (40) bytes, Win9x's cbWndExtra limit.
+  ;; The storage descriptor freezes the declared length for this window's
+  ;; lifetime. A class re-registration must not resize existing windows.
+  (func $wnd_extra_storage (param $slot i32) (result i32)
+    (i32.add (global.get $WINDOW_EXTRA_STORAGE)
+      (i32.shl (local.get $slot) (i32.const 3))))
+
   (func $wnd_extra_addr (param $slot i32) (param $index i32) (result i32)
+    (local $p i32)
+    (local.set $p (i32.load (call $wnd_extra_storage (local.get $slot))))
+    (if (local.get $p)
+      (then (return (i32.add (call $g2w (local.get $p)) (local.get $index)))))
     (i32.add (global.get $WINDOW_EXTRA_TABLE)
       (i32.add (i32.mul (local.get $slot) (global.get $WND_EXTRA_STRIDE))
         (local.get $index))))
 
   (func $wnd_extra_reset_slot (param $slot i32)
+    (local $desc i32) (local $p i32)
+    (local.set $desc (call $wnd_extra_storage (local.get $slot)))
+    (local.set $p (i32.load (local.get $desc)))
+    (if (local.get $p) (then (call $heap_free (local.get $p))))
+    (i32.store (local.get $desc) (i32.const 0))
+    ;; Unknown/builtin classes retain their existing inline extent until a
+    ;; registered class is attached before creation callbacks.
+    (i32.store offset=4 (local.get $desc) (global.get $WND_EXTRA_STRIDE))
     (call $zero_memory (call $wnd_extra_addr (local.get $slot) (i32.const 0))
       (global.get $WND_EXTRA_STRIDE)))
 
-  ;; True when a LONG at byte offset $index lies wholly inside the window's
-  ;; extra bytes. Unsigned, so a negative index is refused too.
-  (func $wnd_extra_long_index_ok (param $index i32) (result i32)
-    (i32.le_u (local.get $index)
-      (i32.sub (global.get $WND_EXTRA_STRIDE) (i32.const 4))))
+  ;; True only when the entire scalar lies in the allocated extent. Avoid
+  ;; subtracting its width from a smaller extent (unsigned underflow).
+  (func $wnd_extra_index_ok (param $slot i32) (param $index i32) (param $width i32) (result i32)
+    (local $size i32)
+    (if (i32.ge_u (local.get $slot) (global.get $MAX_WINDOWS))
+      (then (return (i32.const 0))))
+    (local.set $size (i32.load offset=4 (call $wnd_extra_storage (local.get $slot))))
+    (i32.and (i32.ge_u (local.get $size) (local.get $width))
+      (i32.le_u (local.get $index) (i32.sub (local.get $size) (local.get $width)))))
 
   (func $wnd_extra_get (param $hwnd i32) (param $index i32) (result i32)
     (local $slot i32)
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.or
           (i32.lt_s (local.get $slot) (i32.const 0))
-          (i32.eqz (call $wnd_extra_long_index_ok (local.get $index))))
+          (i32.eqz (call $wnd_extra_index_ok (local.get $slot) (local.get $index) (i32.const 4))))
       (then (return (i32.const 0))))
     (i32.load (call $wnd_extra_addr (local.get $slot) (local.get $index))))
 
@@ -747,7 +768,7 @@
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.or
           (i32.lt_s (local.get $slot) (i32.const 0))
-          (i32.eqz (call $wnd_extra_long_index_ok (local.get $index))))
+          (i32.eqz (call $wnd_extra_index_ok (local.get $slot) (local.get $index) (i32.const 4))))
       (then (return (i32.const 0))))
     (local.set $p (call $wnd_extra_addr (local.get $slot) (local.get $index)))
     (local.set $old (i32.load (local.get $p)))
@@ -1087,15 +1108,40 @@
       (i32.const 30)))
 
   (func $wnd_set_class_slot_from_name (param $hwnd i32) (param $class_name_guest i32)
-    (local $idx i32) (local $slot i32)
+    (drop (call $wnd_set_class_slot_with_extra (local.get $hwnd) (local.get $class_name_guest))))
+
+  ;; Creation can report allocation failure; existing class attachment users
+  ;; keep the void wrapper above (and its unchanged call-frame contract).
+  (func $wnd_set_class_slot_with_extra (param $hwnd i32) (param $class_name_guest i32) (result i32)
+    (local $idx i32) (local $slot i32) (local $size i32) (local $desc i32) (local $p i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
-    (if (i32.eq (local.get $idx) (i32.const -1)) (then (return)))
+    (if (i32.eq (local.get $idx) (i32.const -1)) (then (return (i32.const 0))))
     (local.set $slot (call $class_find_slot (call $class_name_key (local.get $class_name_guest))))
     (if (i32.or (i32.lt_s (local.get $slot) (i32.const 0))
                 (i32.ge_u (local.get $slot) (global.get $MAX_CLASSES)))
       (then (local.set $slot (i32.const 0xFF))))
+    ;; Top-level creation resolves the class twice, before and after the
+    ;; host surface is made. Do not allocate twice or reset callback state.
+    (if (i32.eq (i32.load8_u (i32.add (global.get $WND_CLASS_SLOT_TABLE) (local.get $idx)))
+                (local.get $slot))
+      (then (return (i32.const 1))))
+    (if (i32.ne (local.get $slot) (i32.const 0xFF))
+      (then
+        (local.set $size (i32.load offset=12 (call $class_wndclass_addr (local.get $slot))))
+        (if (i32.lt_s (local.get $size) (i32.const 0))
+          (then (global.set $last_error (i32.const 87)) (return (i32.const 0))))
+        (if (i32.gt_u (local.get $size) (global.get $WND_EXTRA_STRIDE))
+          (then
+            (local.set $p (call $heap_alloc (local.get $size)))
+            (if (i32.eqz (local.get $p))
+              (then (global.set $last_error (i32.const 8)) (return (i32.const 0))))
+            (call $zero_memory (call $g2w (local.get $p)) (local.get $size))))
+        (local.set $desc (call $wnd_extra_storage (local.get $idx)))
+        (i32.store (local.get $desc) (local.get $p))
+        (i32.store offset=4 (local.get $desc) (local.get $size))))
     (i32.store8 (i32.add (global.get $WND_CLASS_SLOT_TABLE) (local.get $idx))
-      (local.get $slot)))
+      (local.get $slot))
+    (i32.const 1))
 
   ;; ---- GetClassLong / SetClassLong ----
   ;;
