@@ -14,6 +14,10 @@ const PF_MEMALLOC_NOFS = 0x00040000;
 // Linux v6.12 sched.h and sched/mm.h: memalloc_noreclaim_save/restore
 // similarly toggles PF_MEMALLOC within a memory-reclaim allocation scope.
 const PF_MEMALLOC = 0x00000800;
+// Linux v6.8 sched.h / kernel/exit.c: coredump_task_exit sets this
+// before PF_EXITING and before the task ceases to be runnable. It is not
+// an allocation scope and is NEVER masked out of a complete observation.
+const PF_POSTCOREDUMP = 0x00000008;
 const alive = x => !['Z', 'X', 'x'].includes(x.state);
 const sameArgs = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const looksLikeWatchdog = args => args.some(x => path.posix.basename(x) === 'work-watchdog.js');
@@ -106,7 +110,7 @@ function writeObservation(file, raw) {
   try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
 }
 
-function decode(raw) {
+function decode(raw, resample) {
   a.equal(raw.version, 1, 'unknown observation version');
   a(Array.isArray(raw.errors) && raw.errors.length === 0, 'process collection error');
   a(Array.isArray(raw.processIDs) && Array.isArray(raw.processes), 'unknown process census');
@@ -118,13 +122,26 @@ function decode(raw) {
     for (const key of ['start', 'parent']) a.equal(after[key], x[key], 'process changed during collection: ' + key);
     // Keep both complete flag words in raw evidence. Only these documented
     // allocation scope bits may differ; PF_FORKNOEXEC and all others stay stable.
-    a.equal((after.flags ^ x.flags) & ~(PF_MEMALLOC_NOFS | PF_MEMALLOC), 0, 'process changed during collection: flags');
+    const changedFlags = (after.flags ^ x.flags) & ~(PF_MEMALLOC_NOFS | PF_MEMALLOC);
     a(alive(x) === alive(after), 'process state changed during collection');
     const uids = parseUID(row.status);
     a.deepEqual(parseUID(row.statusAfter), uids, 'UID changed during collection');
     const args = parseArgs(row.cmdline);
     a.deepEqual(parseArgs(row.cmdlineAfter), args, 'argv changed during collection');
-    return {...after, uid: uids[0], uids, args, cwd: row.cwd, cwdAfter: row.cwdAfter};
+    if (changedFlags) {
+      // Only the demonstrated one-way exit preparation of an unrelated row
+      // can make this WHOLE scan incomplete. Validate every other row and the
+      // fresh boundary before resampling; never use this row as current or as
+      // inherited-fork/exec evidence. Boundary decoding remains strict.
+      a(resample && row.pid !== resample.expected.pid && !resample.children.has(row.pid) &&
+        x.parent !== resample.expected.pid && !(x.flags & PF_FORKNOEXEC) &&
+        !looksLikeWatchdog(args) && alive(x) && alive(after) &&
+        (after.flags ^ x.flags) === PF_POSTCOREDUMP && !(x.flags & PF_POSTCOREDUMP),
+      'process changed during collection: flags');
+      a.equal(row.cwdAfter, row.cwd, 'CWD changed during collection');
+    }
+    return {...after, uid: uids[0], uids, args, cwd: row.cwd, cwdAfter: row.cwdAfter,
+      ...(changedFlags ? {incompleteTransition: true} : {})};
   });
   a.equal(new Set(rows.map(x => x.pid)).size, rows.length, 'duplicate process observation');
   a(raw.processIDs.every(pid => rows.some(x => x.pid === pid)), 'incomplete process census');
@@ -256,7 +273,7 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
     if (raw.errors?.length) {
       rows = enumerationRace(raw, expected, children);
     } else {
-      rows = decode(raw);
+      rows = decode(raw, {expected, children});
     }
     const watchdog = rows.find(x => x.pid === expected.pid);
     authenticate(watchdog, expected);
@@ -265,6 +282,7 @@ async function checkWatchdog({expected, record, deadline, maxWaitMs = 250,
     // Only a separately evidenced COMPLETE boundary can resolve the raw
     // holes. A legacy/incomplete sample alone still only permits resampling.
     if (raw.boundary || !raw.errors?.length) activeCensus = closeBoundary(raw, rows, expected, children);
+    if (rows.some(row => row.incompleteTransition)) activeCensus = null;
     if ((raw.errors?.length && !activeCensus) || (raw.boundary && !activeCensus)) {
       a.equal(children.size, 0, 'incomplete decision boundary while tracking fork');
       a(!rows.some(x => x.pid !== expected.pid && looksLikeWatchdog(x.args)), 'incomplete decision boundary with watchdog candidate');

@@ -330,6 +330,104 @@ async function refuses(samples, pattern, overrides) {
     return {...before, statAfter: after.stat, statusAfter: after.status,
       cmdlineAfter: after.cmdline, cwdAfter: after.cwd};
   }
+  // Synthetic exit-preparation reads exercise the actual decoder and checker.
+  // PF_POSTCOREDUMP is a one-way transition, never a new permitted flag mask.
+  const retiring = (before = {}, after = {}) => bracket(
+    row({pid: 200, start: '2000', args: ['node', '/synthetic/watchdog-bridge.cjs', '--child'], state: 'R', flags: 0x400000, ...before}),
+    row({pid: 200, start: '2000', args: ['node', '/synthetic/watchdog-bridge.cjs', '--child'], state: 'R', flags: 0x400008, ...before, ...after}));
+  const retiringSample = () => observation(row(), retiring());
+  for (const [label, next] of [
+    ['departed', single()],
+    ['stable same identity', observation(row(), row({pid: 200, start: '2000', args: ['node', '/synthetic/watchdog-bridge.cjs', '--child'], flags: 0x400008}))],
+    ['fresh different census', observation(row(), row({pid: 300, args: ['other-tool']}))],
+  ]) await test(`exit-preparation then ${label} needs NEW complete-current scan`, async () => {
+    const first = retiringSample(), c = setup([first, next]);
+    const result = await checkWatchdog(c.options);
+    a.equal(result.observations, 2); a.deepEqual(result.transitions, []);
+    a.deepEqual(result.activeCensus.processIDs, next.boundary.processIDs);
+    a.deepEqual(result.activeCensus.absentPIDs, []); a.deepEqual(c.recorded, [first, next]);
+    a.deepEqual(c.events, ['collect', 'record', 'guard', 'wait', 'guard', 'collect', 'record', 'guard']);
+  });
+  await test('untracked collector row without CWD still requires a wholly new scan', async () => {
+    const first = retiringSample(); delete first.processes[1].cwd; delete first.processes[1].cwdAfter;
+    const c = setup([first, single()]);
+    a.equal((await checkWatchdog(c.options)).observations, 2); a.deepEqual(c.recorded, [first, single()]);
+  });
+  for (const [label, change, error] of [
+    ['registered row', r => { r.processes[0] = retiring({pid: 100, start: '1000', args: expected.args}); }, /collection: flags/],
+    ['fresh registered boundary', r => { r.boundary.watchdog = retiring({pid: 100, start: '1000', args: expected.args}); }, /collection: flags/],
+    ['watchdog-like argv', r => { r.processes[1] = retiring({args: expected.args}); }, /collection: flags/],
+    ['inherited flag', r => { r.processes[1] = retiring({flags: 0x400040}, {flags: 0x400048}); }, /collection: flags/],
+    ['registered parent', r => { r.processes[1] = retiring({parent: 100}); }, /collection: flags/],
+    ['clearing bit', r => { r.processes[1] = retiring({flags: 0x400008}, {flags: 0x400000}); }, /collection: flags/],
+    ['extra allocation bit', r => { r.processes[1] = retiring({}, {flags: 0x400008 | PF_MEMALLOC}); }, /collection: flags/],
+    ['other flag', r => { r.processes[1] = retiring({}, {flags: 0x400018}); }, /collection: flags/],
+    ['start', r => { r.processes[1] = retiring({}, {start: '2001'}); }, /collection: start/],
+    ['parent', r => { r.processes[1] = retiring({}, {parent: 91}); }, /collection: parent/],
+    ['PID', r => { r.processes[1].statAfter = row({pid: 201}).stat; }, /stat PID/],
+    ['UID', r => { r.processes[1] = retiring({}, {uid: 1001}); }, /UID changed/],
+    ['argv', r => { r.processes[1] = retiring({}, {args: expected.args}); }, /argv changed/],
+    ['CWD', r => { r.processes[1] = retiring({}, {cwd: '/other'}); }, /CWD changed/],
+    ['dead state', r => { r.processes[1] = retiring({}, {state: 'Z'}); }, /state changed/],
+    ['partial', r => { r.processes[1].statusAfter = null; }, /missing status/],
+    ['malformed', r => { r.processes[1].statAfter = 'bad'; }, /stat PID/],
+    ['duplicate PID list', r => { r.processIDs.push(200); }, /duplicate process list/],
+    ['duplicate row', r => { r.processes.push(copy(r.processes[1])); }, /duplicate process observation/],
+    ['missing row', r => { r.processIDs.push(300); }, /incomplete process census/],
+    ['I/O', r => { r.errors.push({pid: 200, field: 'status', code: 'EIO'}); }, /collection error/],
+    ['boundary I/O', r => { r.boundary.errors.push({field: 'processIDs', code: 'EIO'}); }, /error decision boundary/],
+    ['boundary duplicate', r => { r.boundary.processIDs.push(100); }, /boundary enumeration/],
+    ['duplicate watchdog elsewhere', r => { const dup = execed({args: expected.args}); r.processes.push(dup);
+      r.processIDs.push(101); r.processIDsAfter.push(101); r.boundary.processIDs.push(101); }, /watchdog candidate/],
+    ['hostile second row', r => { const bad = bracket(row({pid: 300, args: ['tool']}), row({pid: 300, args: ['changed']}));
+      r.processes.push(bad); r.processIDs.push(300); r.processIDsAfter.push(300); r.boundary.processIDs.push(300); }, /argv changed/],
+  ]) await test(`exit-preparation with ${label} refuses before another collection`, async () => {
+    const first = retiringSample(); change(first);
+    const c = await refuses([first, single()], error); a.equal(c.recorded.length, 1);
+  });
+  await test('tracked execed fork cannot be reclassified as unrelated exit preparation', async () => {
+    // Even a changed parent cannot make a tracked PID eligible for resampling.
+    const sample = observation(row(), retiring({pid: 101, start: '1001', parent: 90, args: ['/bin/true']}));
+    await refuses([fork(), sample], /collection: flags/);
+  });
+  await test('unrelated transition cannot postpone a previously tracked fork', () => {
+    const sample = retiringSample(); sample.processes.push(execed()); sample.processIDs.push(101);
+    sample.processIDsAfter.push(101); sample.boundary.processIDs.push(101);
+    return refuses([fork(), sample], /tracking fork/);
+  });
+  await test('unrelated transition cannot carry inherited evidence through incomplete scan', () => {
+    const sample = retiringSample(); sample.processes.push(inherited()); sample.processIDs.push(101);
+    sample.processIDsAfter.push(101); sample.boundary.processIDs.push(101);
+    return refuses([sample], /watchdog candidate/);
+  });
+  await test('exit preparation mixed with all-six-ENOENT never relaxes partial/I-O decoder', () => {
+    const sample = race(); sample.processes.push(retiring({pid: 300})); sample.processIDs.push(300); sample.processIDsAfter.push(300);
+    return refuses([sample], /collection: flags/);
+  });
+  await test('persistent exit preparation exhausts unchanged observation count', async () => {
+    const first = retiringSample(), c = setup([first], {maxObservations: 10});
+    await a.rejects(checkWatchdog(c.options), /incomplete process census\/timeout/);
+    a.equal(c.recorded.length, 10); a(c.recorded.every(r => JSON.stringify(r) === JSON.stringify(first)));
+  });
+  await test('exit preparation cannot accept at count one or extend elapsed/caller bounds', async () => {
+    await refuses([retiringSample()], /incomplete process census\/timeout/, {maxObservations: 1});
+    await refuses([retiringSample()], /incomplete process census\/timeout/, {maxWaitMs: 0});
+    await refuses([retiringSample()], /deadline/, {now: () => 101});
+    await refuses([retiringSample()], /deadline/, {monotonic: (() => { let n = 0; return () => n++ ? 51 : 0; })()});
+  });
+  await test('fresh scan after exit preparation must authenticate and reject genuine duplicate', async () => {
+    await refuses([retiringSample(), observation(row({start: '2000'}))], /start changed/);
+    await refuses([retiringSample(), observation(row(), execed({args: expected.args}))], /genuine duplicate/);
+    const partial = single(); partial.processIDs.push(200);
+    await refuses([retiringSample(), partial], /incomplete process census/);
+  });
+  await test('exit preparation cannot bypass durable write or resampling guard', async () => {
+    const c = setup([retiringSample()], {record: () => { throw Error('durable EIO'); }});
+    await a.rejects(checkWatchdog(c.options), /durable EIO/); a(!c.events.includes('guard'));
+    let guards = 0;
+    const guarded = setup([retiringSample(), single()], {guard: () => { if (++guards === 2) throw Error('resample guard'); }});
+    await a.rejects(checkWatchdog(guarded.options), /resample guard/); a.equal(guarded.recorded.length, 1);
+  });
   a.equal(PF_MEMALLOC_NOFS, 0x40000);
   a.equal(PF_MEMALLOC, 0x800);
   for (const [scope, mask] of [['NOFS', PF_MEMALLOC_NOFS], ['MEMALLOC', PF_MEMALLOC],
