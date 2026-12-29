@@ -21,11 +21,13 @@ async function match(app) {
     const args = [
       '--app=' + app,
       '--args=-iwad ' + app + '.wad -nomusic -width 640 -height 480' +
-        (app === 'freedm' && name === 'host' ? ' -deathmatch' : '') + ' ' + options,
+        (name === 'host' ? ' +deathmatch 3' : '') + ' ' + options,
       '--vlan-wire', '--vlan-ip=' + ip, '--trace-net', '--real-ticks',
       '--quiet-api', '--quiet-blocks', '--batch-size=20000',
       '--max-batches=100000000', '--max-seconds=110', '--control-stdin',
       '--no-close', '--stuck-after=0',
+      // The engine states why it dropped a player only in its stderr file.
+      '--save-vfs=' + path.join(dir, name + '-files'), '--save-vfs-suffix=.txt',
     ];
     const child = fork(path.join(ROOT, 'test/run.js'), args,
       { cwd: ROOT, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] });
@@ -47,7 +49,8 @@ async function match(app) {
   function command(seat, cmd) {
     seat.child.stdin.write(JSON.stringify(cmd) + '\n');
   }
-  const deadline = Date.now() + 105000;
+  const started = Date.now();
+  const deadline = started + 105000;
   async function waitFor(predicate) {
     while (Date.now() < deadline && seats.every(s => !s.exited)) {
       if (predicate()) return;
@@ -135,8 +138,16 @@ async function match(app) {
     throw new Error(app + ': two-player state was not observed; see ' + dir);
   } finally {
     for (const seat of seats) if (!seat.exited) command(seat, { action: 'quit' });
-    await sleep(1000);
+    for (let i = 0; i < 40 && seats.some(s => !s.exited); i++) await sleep(250);
     for (const seat of seats) if (!seat.exited) seat.child.kill('SIGKILL');
+    for (const seat of seats) {
+      const file = path.join(dir, seat.name + '-files', 'stderr.txt');
+      if (!fs.existsSync(file) || fs.statSync(file).mtimeMs < started) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      for (const line of text.split('\n').filter(l => /Kick|Consistency failure/.test(l)).slice(0, 4)) {
+        console.log(app + ' ' + seat.name + ': ' + line.trim());
+      }
+    }
   }
 }
 
