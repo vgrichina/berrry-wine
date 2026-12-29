@@ -38,9 +38,11 @@ Six owned run-local suites pass (56 named checks, including individual
 not additions to the tracked test tiers:
 
 - `test-preparation.js`: actual browser import/PNG preflight, direct/package
-  missing-dependency refusals, 41 transitive dependencies, actual DOM
+  missing-dependency refusals, 40 transitive dependencies, actual DOM
   Space/arrows, command-resolved executable availability, asynchronous spawn
   error, partial joins, immutable ROOT admission and deferred finish controls.
+  The full actual pinned-reader constructor also passes with Git unavailable,
+  and refuses omitted canonical/media entries and altered module pins.
 - `test-failure-bodies.js`: actual owner body with absent browser/client joins
   and actual desktop body with asynchronous executable ENOENT. Primary error
   and null partial joins survive; no `token(undefined)` or null dereference.
@@ -65,6 +67,14 @@ browser/client/native joins, EOF/gzip/fsync and the actual owner completion.
 Local executable availability is recorded but cannot prove a future remote
 box's prerequisites. No local browser, emulator, native lease, capture or
 supervised runtime was started by these checks.
+
+An initial READY was withdrawn before any staging: the inherited static
+reader re-enumerated Git at Boot, which would fail in the intended repository-free
+namespace. A local inert control reproduces that dependency failure. The owned
+replacement authenticates the complete canonical inventory against its READY
+pin, verifies all physical canonical/media/module bytes, then uses the maintained
+pinned reader. Its full constructor and omission controls pass with Git disabled;
+no repository copy, production edit or runtime retry was used.
 
 Concrete future command, **only on the newly assigned staged remote namespace
 after a separate fresh ROOT runtime grant**:
