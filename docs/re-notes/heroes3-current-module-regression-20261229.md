@@ -9,6 +9,14 @@ closure. The original process scope ran 05:03–05:09 UTC on
 written last. This is the bounded Heroes III regression, not full P1 or
 performance qualification.
 
+Publication boundary: after this scope had normally closed, the mandatory
+pull merged upstream runtime changes into `9932bb220c0a`. The original run
+qualifies source `2380431d2342`, not that later merge. The authored report-only
+commit was `16860f5091ea`; `9932bb220c0a` is its publication merge. Changes to
+`lib/apps.js`, `lib/browser-shell.js`, GL/GDI WAT and exports need a fresh
+current P0/source binding before another conditional original regression.
+This task does not reopen or retry its closed process scope.
+
 The [December 25 pass](heroes3-public-current-20261225.md) establishes its own
 fresh movement, reward, audio/input and normal closure on the older `e12cc98a`
 module. It does not qualify the current compiler/runtime generation. This
@@ -27,7 +35,7 @@ The maintained selector initializer and catalog/search functions expose
 the existing `data-app` button. Ordinary Launch has an `onclick` selector.
 Ten actual pinned static HTTP responses were checked without a browser or guest.
 P0 tested source was `4f4f822eb2b5`; its publication was `25f5cbe8eebe`.
-Intervening current-main changes were documentation only. The actual browser
+Changes up to tested source `2380431d2342` were documentation only. The actual browser
 compile matched the authenticated tail module. This task reused the P0 build;
 it made no production code change or new FULL-build claim.
 
