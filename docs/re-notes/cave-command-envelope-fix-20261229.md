@@ -44,6 +44,26 @@ refusal, cancellation, partial joins, primary-error preservation, output EOF,
 gzip completion and fsync. Real remote Xvfb/openbox/native normal and refusal
 controls still require a distinct ROOT grant.
 
+The actual browser Boot also runs in a physical minimal runtime with no `.git`
+or source checkout. READY authenticates the complete manifest and inventory;
+the maintained reader serves all 196 canonical files over real loopback HTTP
+with matching hashes and sizes. Missing, extra, redirected and changed inventory
+or physical files refuse before the server or Chrome launch. Chrome itself is
+replaced only at its launch boundary. Temporary same-inode hardlinks are removed
+after the controls; no source or media byte copies are retained.
+
+ROOT's later SimCity transport failure exposed an inherited API field defect
+before Cave received any grant. The new owned Boat helper converts its internal
+millisecond argument to documented `timeoutSeconds` (1–600 seconds), retains the
+full response before assertions, and refuses `timedOut`, nonzero exits or truncated
+output without retry. Twenty controls exercise that actual helper through a real
+loopback HTTP endpoint, including first-error preservation. The latest local
+preparation passes 30 suites, 326 controls and 97 syntax checks. The earlier READY
+is retained and superseded. These local controls do not establish live Boat
+custody; ROOT's separately owned inert API proof and subsequent grants remain
+required. See the [API contract](https://docs.boat.dev/api/reference/agent/execute-sandbox-command)
+and [background-command guidance](https://docs.boat.dev/long-running-tasks/background-commands).
+
 Preparation reuses the SimCity author's Node24 locked FULL0 and eight focused0
 build receipts for source `74367535f`, authenticating all 167 actual source
 inputs, physical tail module `8431564c…`, compat `74a305b1…` and raw facts
@@ -56,7 +76,9 @@ baseline remains FAIL/OPEN.
 
 Fresh staging, actual remote executable resolution/version checks, separately
 granted native/private-desktop normal and refusal controls, and a fresh one-
-original grant remain pending. SimCity1616628 has the next remote turn first.
+original grant remain pending. SimCity1616628 received its scheduled turn first;
+that scope closed before gameplay following a transport timeout. Its closure
+does not grant Cave a turn.
 No runtime, browser, native lease, capture, box creation, staging or remote
 contact was performed by this worker during local preparation. No box is
 assigned here: ID/state/expiry/stop receipt are all `null`. ROOT retains the old
