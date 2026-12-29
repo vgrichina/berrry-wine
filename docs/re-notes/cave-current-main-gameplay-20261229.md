@@ -34,6 +34,14 @@ snapshots, authority IDs, guardians and endpoints were not promoted to current.
 The December 27/25 Cave reports supplied route guidance only; their failures
 remain unchanged. SimCity's preceding failed namespace was never contacted.
 
+After runtime had closed, the required publication pull imported origin
+`e18c331c2` and produced merge `27eb9bd56`. Its 21-file delta includes runtime
+and compiler sources (`lib/apps.js`, host imports, region map, WAT files and
+the API table). This Cave run does **not** validate those newer changes or make
+P0's retained module current for that source. ROOT was notified immediately;
+later workers need fresh source/build binding. Publication deltas are retained
+separately from the runtime's immutable source evidence.
+
 Light preparation reported READY before runtime. ROOT issued the distinct fresh
 handoff at 01:35:58Z after the preceding SimCity scope closed and P2 released its
 fix. The same registered live worker, PID 1073992/start 233280262, retained this
