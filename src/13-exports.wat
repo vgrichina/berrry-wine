@@ -1193,6 +1193,8 @@
       (then
         (global.set $wave_callback_saved (i32.const 0))
         (global.set $mm_timer_in_cb (i32.const 0))))
+    ;; GL front-buffer drawing not yet on screen (09a8gt $glg_draw_end).
+    (if (global.get $glg_front_owed) (then (call $glg_front_settle)))
     ;; What this call actually got through. $block_budget can end up negative --
     ;; a fold retires k blocks in one go and subtracts all k -- so this can read
     ;; slightly above the budget it was given; that is honest, not a wrap.

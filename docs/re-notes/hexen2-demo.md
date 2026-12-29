@@ -121,3 +121,24 @@ The browser desktop entry crashed at startup, on the live site too, with
 `WSAUnhookBlockingHook` (ordinal 110). The hook only cancels a lookup that
 takes too long. Both calls now keep the hook per thread and require
 `WSAStartup`. Our lookup answers at once, so the hook is never called.
+
+## First-level load time, 2026-12-28
+
+Run `20261228-hexen2-load` (headless null-gpu, instructions retired from game
+start to the `puzzles.txt` read, about 167 G): models and meshing 46%, `.spr`
+effect sprites 33%, map models, sounds and the rest 22%. Every slice spent its
+budget; there is no waiting headless.
+
+- In the last phase the engine redraws the LOADING plaque in the front buffer
+  for each file: 1,214 times, seven primitives each. The GL producer PRESENTed
+  after every primitive, 8,491 times. On headless Chrome's SwiftShader the page
+  sat in `getError` waiting for that backlog, 68% of a 76 s profile. Front
+  drawing is now presented once per glFlush/glFinish or `$run` slice
+  (`$glg_front_settle`, src/09a8gt-gl-gps.wat). On a real GPU (M1, Metal) the
+  old build did not have the long stall: one run each, both were in the level
+  30 s after the last Enter, the new one further along at 15 s. The plaque
+  still shows and fills, and Threads on loads too.
+- The engine caches meshes as `C:\data1\glhexen\*.ms2` (181 files, 371 KB). The
+  VFS keeps them for the session only. With them present the same milestone
+  costs about 21 G less, 13%. `persistFiles` does not list them: they would
+  share localStorage's quota, and a tab closed mid-write could keep a cut file.

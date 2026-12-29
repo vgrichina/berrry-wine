@@ -3,8 +3,9 @@
 // --gl-gps lowerings that used to decline:
 //
 //   front buffer (was reason 5): glDrawBuffer(GL_FRONT) draws and clears go
-//     to the executor's front RT, which is PRESENTed after each draw command
-//     (front-presents stat). Hexen II draws its loading plaque this way.
+//     to the executor's front RT, which is PRESENTed once per glFlush,
+//     glFinish or run() slice, not per primitive (front-presents stat).
+//     Hexen II draws its loading plaque this way, thousands of quads a load.
 //   1D textures (was reasons 9/21): a non-mipmapped 1D texture with one
 //     filter is a Wx1 TEX2D sampled at (s, 0.5).
 //
@@ -33,13 +34,37 @@ const ALL = 0x4500;
     assert.ok(r.cmp.ok, `front-buffer draw matches: ${JSON.stringify(r.cmp)}`);
     assert.ok(!s.reasons[5], `no front-buffer declines: ${JSON.stringify(s.reasons)}`);
     assert.strictEqual(s.declines, 0, `no declines: ${JSON.stringify(s.reasons)}`);
-    assert.ok(s.frontPresents >= 2, `front draws presented: ${s.frontPresents}`);
+    assert.strictEqual(s.frontPresents, 1, `a front quad and a front clear share glFlush's present: ${s.frontPresents}`);
     // The front picture has all three layers: the swapped back (red/blue),
     // the front quad (green) and the scissored front clear (yellow).
     const at = (x, y) => r.gpPic.px[y * r.gpPic.w + x];
     const colors = new Set(r.gpPic.px);
     assert.ok(colors.has(0x00ff00) && colors.has(0xffff00) && colors.has(0xff0000), `layers present: ${[...colors].map(c => c.toString(16))}`);
     console.log(`PASS front-buffer draw + clear on the GPU (front presents ${s.frontPresents}, worst ${r.cmp.worst}, centre ${at(8, 8).toString(16)})`);
+  }
+  {
+    // Front drawing with no glFlush: nothing per primitive, one present when
+    // run() returns, none at all when a SwapBuffers has already shown more.
+    let mid, afterRun, afterIdleRun, afterSwap;
+    const r = await bothArms(g => {
+      const presents = () => g.stats ? g.stats().frontPresents : 0;
+      g.clear([0, 0, 0.5, 1], ALL);
+      g.swap();
+      g.call('glDrawBuffer', [0x404]);
+      for (let i = 0; i < 7; i++) g.quad(-0.5, -0.5, 0.5, 0.5, [0, 1, 0, 1]);
+      const a = presents(); g.e.run(0);
+      const b = presents(); g.e.run(0);
+      const c = presents();
+      g.quad(-0.5, -0.5, 0.5, 0.5, [1, 0, 0, 1]);
+      g.call('glDrawBuffer', [0x405]);
+      g.clear([0, 0.5, 0, 1], ALL);
+      g.swap(); g.e.run(0);
+      [mid, afterRun, afterIdleRun, afterSwap] = [a, b, c, presents()];
+    });
+    assert.ok(r.cmp.ok, `unflushed front drawing then a swap matches: ${JSON.stringify(r.cmp)}`);
+    const s = r.gp.stats();
+    if (r.gp.stats) assert.deepStrictEqual([mid, afterRun, afterIdleRun, afterSwap, s.frontPresents], [0, 1, 1, 1, 1], 'coalesced front presents');
+    console.log('PASS seven unflushed front quads are one present, at the end of run()');
   }
   for (const filter of [0x2600, 0x2601]) for (const wrap of [0x2901, 0x812f]) {
     const r = await bothArms(g => {

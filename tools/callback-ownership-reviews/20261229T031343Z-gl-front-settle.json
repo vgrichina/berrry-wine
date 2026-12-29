@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "6136902eb52b5403ee4c74692d165537fbd595b6d4fa8ffb720d45e8bfb747a5",
+      "sha256": "16fa4be689caa289f382da04f108fff82194b9fd8af57509a2bf26c9f473f1d1",
+      "reason": "Review 20261228 GL front-buffer settle: after the main loop has halted, $run calls $glg_front_settle when front-buffer drawing has not been PRESENTed. It appends an RT upload and a PRESENT record to the GPU stream ring and kicks the executor; it writes no EIP, ESP, register, invocation or callback owner/depth state, pushes no guest frame, runs no guest code and retains no guest pointer. A nested $run may settle early, which only shows the same picture sooner. Callback creation, lifetime and return are unchanged."
+    }
+  ]
+}

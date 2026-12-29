@@ -326,6 +326,10 @@
       (return (call $gl_wgl_make_current (i32.load offset=8 (local.get $stack)) (local.get $aux)))))
     (if (i32.eq (local.get $op) (i32.const 178)) (then
       (return (call $gl_wgl_share (i32.load offset=4 (local.get $stack)) (i32.load offset=8 (local.get $stack))))))
+    ;; glFinish and glFlush: front-buffer drawing goes on screen now.
+    (if (i32.and (global.get $glg_front_owed)
+          (i32.or (i32.eq (local.get $op) (i32.const 11)) (i32.eq (local.get $op) (i32.const 93))))
+      (then (call $glg_front_settle)))
     ;; gpuPresent (SwapBuffers) and glFlush.
     (if (i32.or (i32.eq (local.get $op) (i32.const 55)) (i32.eq (local.get $op) (i32.const 93)))
       (then (return (call $gl_wgl_present))))
