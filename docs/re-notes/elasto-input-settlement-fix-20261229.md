@@ -1,9 +1,10 @@
 # Elasto Mania: caller input settlement, 2026-12-29
 
 Run: `scratch/runs/P1-elasto-input-settlement-fix-20261229/`.
-The caller/accounting repair passes local composed controls. **No fresh game
-has run, and the original public regression and first-level completion remain
-unqualified.** This is Windows 98 emulator guest input compatibility.
+The caller/accounting repair passes local composed controls and fresh remote
+cold staging/static checks. **No fresh game has run, and the original public
+regression and first-level completion remain unqualified.** This is Windows
+98 emulator guest input compatibility.
 
 The [predecessor](elasto-after-runtime-import-regression-20261229.md), including
 v2 original handle 125450, remains closed and unchanged. Its complete custody
@@ -88,14 +89,41 @@ production edit, binary change, asset/music fetch or source-tree snapshot.
 `caller-recovery.json` records donor hashes; `owned-newfiles.patch` preserves
 the task's caller/support sources. Failed controls remain in the artifact seal.
 
-The prospective namespace is
+The fresh namespace is
 `/home/user/elasto-settlement-v3-20261229-runtime`. Local READY SHA-256 is
 `647eb2cf0ecbfc7dfca644ede99a5f333a86d014b83f36d8aee45970f40787d2`:
 229 runtime files and 31 controllers. `ROOT-future-prerequisites.json` binds
 the exact launchers, manifests, complete collector and sequential phase
-contract. It assigns **no box, boot, expiry, guard context or endpoint**.
-Future authority must bind a fresh ROOT receipt and exact live guard members,
-PID/start tokens and script bytes; no predecessor authority is imported.
+contract. That initial contract assigned no box or authority. ROOT subsequently
+assigned `bx_jrg2hbqk`, boot `af2a524e-d761-4276-a36d-65536ab9d77b`, fixed
+expiry `2026-12-29T15:34:49.691Z`, with the exact existing 1100 guard receipt.
+The earlier guard expires at `14:01:49.878Z`; phase bounds must end strictly
+before it. No predecessor box authority is imported or extended.
+
+Under distinct ROOT staging and file-only custody handoffs, the exact frozen
+cold launcher ran once through actual outer TTY 62012 and returned exit zero.
+It streamed 770 parts, 50,443,217 compressed bytes, unpacked all 260 files,
+verified both manifests and Node initialization, then produced remote READY
+`ebef73a7fc203cdddb2ccec8772d42838c6d1988889ee3b62c3f47e4e62799ac`.
+The supplemental static caller returned actual zero, with seven controls,
+196 authenticated canonical HTTP reads and three denied probes. These tests
+stop at an inert Chrome boundary; they do not start a browser or guest.
+
+The complete stage collector returned all ten files, 85,498 bytes, through
+actual TTY 91254, exit zero. Every file was SHA-verified, fsynced and read back
+before the stage assertions. `stage-verification.json` records that check.
+An initial local request-count assertion counted the three denied probes as
+canonical reads; its failure is retained, and the corrected check separately
+verifies all 196 pins and three 404 responses. This was an offline evidence
+check, not a failed remote runtime or a repeated stage.
+
+`ROOT-native-prerequisites.json` now presents the concrete native-only contract
+against that remote READY. It requires a separate ROOT serial-capacity grant,
+normal/refusal fixtures, complete file custody, actual process absence and
+the exact seven-lock/source-pin audit before a fresh original handoff. The
+frozen caller and manifests remain unchanged. A supplemental read-only capture
+reader passes seven local controls, preserving raw replies before checks and
+refusing foreign boot, symlink, changed SHA, truncation and duplicate fetches.
 
 ROOT owns capacity and lifecycle and prioritizes Cave and SimCity. Distinct
 handoffs are required for cold staging/static checks, complete file custody,
@@ -106,6 +134,8 @@ ordinary Quit, **both full RAW16host7alias/input censuses before assertions**,
 one actually awaited `client.finish()` and normal joins. Local fixture passes
 substitute for none of those original-run requirements.
 
-This worker allocated no box, API operation, lease, native runtime, browser
-or game. Box ID/state/expiry and worker stop receipt are null. The archived
-predecessor box is historical; its authority and endpoints were not contacted.
+This worker allocated no box and holds no native/browser/game lease. The
+assigned box remains under ROOT lifecycle ownership; the worker's stop receipt
+is null. Native fixtures, browser and original attempts remain zero as of this
+stage update. SimCity has first-original priority on the shared assigned box.
+The archived predecessor box and endpoints were not contacted.
