@@ -1,5 +1,24 @@
 ## Measuring jank in the browser (`lib/perf-hud.js`)
 
+### Automated samples
+
+Open `?app=mspaint98&perf-stats` to collect counters without drawing the HUD.
+Read `window.__winePerf.snapshot()` twice over a fixed interval. Each snapshot
+is frozen. Divide the change in `presents` by elapsed seconds for guest
+presents per second. The other basic counters are `uploads` and `blocks`.
+`bootMs` records the first occurrence of each phase on the page's
+`performance.now()` clock. A missing phase has yet to be observed.
+
+For attribution, add `&perf-imports` for `hostImports` and `importsByName`,
+or `&perf-uops` for `uops`. Either flag starts collection. Disabled probes
+return `null`. The counters cover the main cooperative instance or the
+guest workers and update at slice boundaries. They exclude other cooperative
+instances and page-side broker calls in worker mode. The uop histogram
+counts operations executed by the uop engine only. Both probes add overhead,
+so leave them off when timing gameplay. Reload between workloads.
+
+### Reading the HUD
+
 The browser run loop is a `setTimeout(step, 0)` chain in `host.js`: each step runs a guest slice, then the worker threads, then a repaint — all on the main thread. So a dropped frame is never "rendering was slow", it is "one step held the thread too long", and the question is always *which phase*.
 
 Turn on **FPS graph** in the `?debug` toolbar (or load `?debug&perf` to start it enabled). The overlay draws, per step, a stacked bar of `guest` / `threads` / `paint` / `other` against 16.7ms and 33ms guides, plus the rAF frame-interval line underneath. A tall bar is literally a step the browser could not interrupt; its color says who to blame.

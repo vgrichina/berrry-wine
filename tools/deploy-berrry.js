@@ -25,7 +25,17 @@ const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.json', '.wat', '.css', '.md
 // (docs/design-agent-connect.md): SKILL.md, its bundled bridge
 // scripts/wine-agent.mjs and the SHA256SUMS.txt that verifies it.
 const SUBDIR_TEXT_EXTS = { lib: new Set([...TEXT_EXTS, '.txt']), src: TEXT_EXTS, skills: new Set([...TEXT_EXTS, '.txt']) };
+// Classic scripts shared with the CLI. Keep the benchmark bundle paths
+// stable without publishing the rest of tools/ (or any Node-only .cjs).
+const REPLAY_SCRIPTS = new Set(['wasm-sigs', 'log-format', 'gexport', 'observe-globals']
+  .map(name => 'tools/wasm-replay/' + name + '.js'));
+function collectReplayScripts() {
+  return Array.from(REPLAY_SCRIPTS, name => ({
+    name, content: fs.readFileSync(path.join(ROOT, name), 'utf8'),
+  }));
+}
 function shipsAsSiteText(rel) {
+  if (REPLAY_SCRIPTS.has(rel)) return true;
   const exts = SUBDIR_TEXT_EXTS[rel.split('/')[0]];
   return !!exts && exts.has(path.extname(rel));
 }
@@ -193,6 +203,7 @@ function collectTextFiles() {
         files.push({ name: entry, content: fs.readFileSync(full, 'utf-8') });
     }
   }
+  files.push(...collectReplayScripts());
   // Subdirectories with text content (lib/, src/, skills/)
   for (const subdir of Object.keys(SUBDIR_TEXT_EXTS)) {
     const dir = path.join(ROOT, subdir);
@@ -778,7 +789,7 @@ function splitIntoBatches(files) {
 //               broken site
 function deployStage(name) {
   if (/^build\/wine-assembly[^/]*\.wasm$/.test(name) || name.startsWith('lib/') ||
-      name === 'index.html' || /^[^/]+\.js$/.test(name)) return 'runtime';
+      REPLAY_SCRIPTS.has(name) || name === 'index.html' || /^[^/]+\.js$/.test(name)) return 'runtime';
   if (/^(binaries|build|fonts|icons|packages|test)\//.test(name)) return 'assets';
   return 'pages';
 }
@@ -971,6 +982,10 @@ async function deploy() {
     if (!list.includes('build-info.js')) list.push('build-info.js');
     console.log('Uploading explicit file list (' + list.length + '):');
     const explicit = loadExplicitFiles(list);
+    if (explicit.some(f => f.name === 'index.html')) {
+      for (const script of collectReplayScripts())
+        if (!explicit.some(f => f.name === script.name)) explicit.push(script);
+    }
     for (const f of explicit) {
       const sz = f.encoding === 'base64' ? f.content.length * 3 / 4 : f.content.length;
       console.log('  ' + f.name + ' (' + (sz / 1024).toFixed(1) + 'KB)');
@@ -1194,7 +1209,7 @@ module.exports = {
   SERVER_MAX_FILE_SIZE,
   encodeBinaryBytes,
   desktopAssetPaths,
-  shipsAsSiteText,
+  shipsAsSiteText, collectReplayScripts,
   neverPublish,
   deployStage,
   planDeployBatches,

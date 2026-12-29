@@ -1475,6 +1475,19 @@
 (func $kernel32_populate_exports (param $base i32)
   (local $cursor i32)
   (local.set $cursor (i32.const 32768))
+  (local.set $cursor (call $kernel32_export_chunk_0 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_64 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_128 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_192 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_256 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_320 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_384 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_448 (local.get $base) (local.get $cursor)))
+  (local.set $cursor (call $kernel32_export_chunk_512 (local.get $base) (local.get $cursor)))
+  (call $gs32 (i32.add (local.get $base) (i32.const 16408)) (i32.const 539))
+)
+
+(func $kernel32_export_chunk_0 (param $base i32) (param $cursor i32) (result i32)
   ;; AddAtomA
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1681981440))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1869889892))
@@ -1919,6 +1932,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 8))) (i32.const 1684104562))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 12))) (i32.const 0))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 63) (i32.const 188) (i32.const 145) (i32.const 63) (i32.const 16) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_64 (param $base i32) (param $cursor i32) (result i32)
   ;; ExpandEnvironmentStringsA
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 2017787904))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1684955504))
@@ -2351,6 +2368,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 12))) (i32.const 1835093618))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 16))) (i32.const 16741))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 127) (i32.const 229) (i32.const 1231) (i32.const 127) (i32.const 20) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_128 (param $base i32) (param $cursor i32) (result i32)
   ;; GetComputerNameW
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1699151872))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1836008308))
@@ -2835,6 +2856,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 20))) (i32.const 1769235301))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 24))) (i32.const 4288111))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 191) (i32.const 287) (i32.const 3306) (i32.const 191) (i32.const 28) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_192 (param $base i32) (param $cursor i32) (result i32)
   ;; GetPrivateProfileSectionW
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1699151872))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1769099380))
@@ -3315,6 +3340,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 8))) (i32.const 1734437958))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 12))) (i32.const 115))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 255) (i32.const 347) (i32.const 371) (i32.const 255) (i32.const 16) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_256 (param $base i32) (param $cursor i32) (result i32)
   ;; GlobalFree
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1816592384))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1818321519))
@@ -3741,6 +3770,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1282171235))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 8))) (i32.const 7037807))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 319) (i32.const 401) (i32.const 450) (i32.const 319) (i32.const 12) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_320 (param $base i32) (param $cursor i32) (result i32)
   ;; LocalReAlloc
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1867251712))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1382834531))
@@ -4166,6 +4199,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 8))) (i32.const 2036681582))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 12))) (i32.const 4290629))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 383) (i32.const 475) (i32.const 528) (i32.const 383) (i32.const 16) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_384 (param $base i32) (param $cursor i32) (result i32)
   ;; RegOpenKeyExW
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1699872768))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1701859175))
@@ -4629,6 +4666,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 12))) (i32.const 1097819758))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 16))) (i32.const 0))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 447) (i32.const 524) (i32.const 1225) (i32.const 447) (i32.const 20) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_448 (param $base i32) (param $cursor i32) (result i32)
   ;; SetPriorityClass
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1699938304))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1769099380))
@@ -5101,6 +5142,10 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 16))) (i32.const 1735289202))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 20))) (i32.const 65))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 511) (i32.const 584) (i32.const 741) (i32.const 511) (i32.const 24) (local.get $cursor)))
+  (local.get $cursor)
+)
+
+(func $kernel32_export_chunk_512 (param $base i32) (param $cursor i32) (result i32)
   ;; WriteProfileStringW
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 0))) (i32.const 1918304256))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 4))) (i32.const 1348826217))
@@ -5274,7 +5319,7 @@
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 16))) (i32.const 960064609))
   (call $gs32 (i32.add (local.get $base) (i32.add (local.get $cursor) (i32.const 20))) (i32.const 0))
   (local.set $cursor (call $kernel32_emit_export (local.get $base) (i32.const 542) (i32.const 99) (i32.const 2600) (i32.const -1) (i32.const 24) (local.get $cursor)))
-  (call $gs32 (i32.add (local.get $base) (i32.const 16408)) (i32.const 539))
+  (local.get $cursor)
 )
 ;; END GENERATED KERNEL32 EXPORTS
 ;; END KERNEL32 IMAGE

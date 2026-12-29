@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const path = require('node:path');
 const files = ['lib/snapshot/browser-modules.js', 'tools/wasm-replay/wasm-sigs.js', 'tools/wasm-replay/log-format.js',
-  'tools/wasm-replay/gexport.js', 'tools/wasm-replay/observe-globals.cjs', 'lib/snapshot/codec.js', 'lib/snapshot/refusals.js',
+  'tools/wasm-replay/gexport.js', 'tools/wasm-replay/observe-globals.js', 'lib/snapshot/codec.js', 'lib/snapshot/refusals.js',
   'lib/snapshot/registry.js', 'lib/snapshot/wasm-state.js'];
 (async () => {
   const realm = vm.createContext({ TextEncoder, TextDecoder, console, WebAssembly, Uint8Array, ArrayBuffer, SharedArrayBuffer,
