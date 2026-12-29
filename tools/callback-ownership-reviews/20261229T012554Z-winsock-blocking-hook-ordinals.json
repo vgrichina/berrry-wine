@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "bcd5ace092c804ecc5f3634b4d4791baf2d38373d8d6e94713d5517550bc4d14",
+      "sha256": "193710386a61806a180a8efdb875f1d2ad96bbdf68c288442cf28ee359173ff1",
+      "reason": "Two constant rows added to the ordinal-to-name table: WSOCK32 #109 WSASetBlockingHook and #110 WSAUnhookBlockingHook. No callback, closure, scheduling, cancellation or retained state changes; the hook pointer itself lives in a per-instance Wasm global and is never invoked by the host."
+    }
+  ]
+}

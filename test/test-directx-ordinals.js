@@ -17,6 +17,8 @@ const apiTable = [
   { id: 4570, name: 'LoadLibrary16' },
   { id: 4571, name: 'FreeLibrary16' },
   { id: 4572, name: 'GetProcAddress16' },
+  { id: 5098, name: 'WSASetBlockingHook' },
+  { id: 5099, name: 'WSAUnhookBlockingHook' },
 ];
 const { host } = createHostImports({
   getMemory: () => memory.buffer,
@@ -40,5 +42,10 @@ assert.strictEqual(host.resolve_ordinal(dllNameWA, 99), 2600,
   'Win98 KERNEL32 ordinal 99 resolves to its one-argument timezone classifier');
 assert.strictEqual(host.resolve_ordinal(dllNameWA, 98), -1,
   'unknown KERNEL32 ordinals remain fail-fast diagnostics');
+
+bytes.fill(0, dllNameWA, dllNameWA + 32);
+bytes.set(Buffer.from('WSOCK32.dll\0', 'ascii'), dllNameWA);
+for (const [ordinal, id] of [[109, 5098], [110, 5099]])
+  assert.strictEqual(host.resolve_ordinal(dllNameWA, ordinal), id, 'Winsock 1.1 blocking-hook pair (Hexen II)');
 
 console.log('PASS  DirectSound and Win98 KERNEL32 ordinal imports resolve to named handlers');

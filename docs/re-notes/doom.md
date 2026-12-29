@@ -310,3 +310,12 @@ implemented indexed software BitBlt optimization on main. Its separate
 640×480 measurement gives 161.4 ms/present for software, still substantially
 above the measured native GL CPU cost. The measurements support the browser
 GL preference, with software fallback where WebGL is unavailable.
+
+## 2026-12-28 open: intermittent FreeDM two-player drop
+
+`test/test-freedoom-vlan-gameplay.js` ended with "freedm: a player
+disconnected after admission" in one of three runs made alone, and once
+more while other tests were running. Five FreeDM-only matches each on the
+release build (6a660ee32) and its successor, side by side, all passed, so
+the cause and the first affected build are unknown. The failing seat logs
+were overwritten; set `DOOM_VLAN_OUT` per run when chasing it.

@@ -1299,6 +1299,8 @@
         (if (i32.eq (local.get $ordinal) (i32.const 151)) (then (return (call $lookup_api_id "__WSAFDIsSet"))))
         (if (i32.eq (local.get $ordinal) (i32.const 112)) (then (return (call $lookup_api_id "WSASetLastError"))))
         (if (i32.eq (local.get $ordinal) (i32.const 113)) (then (return (call $lookup_api_id "WSACancelBlockingCall"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 109)) (then (return (call $lookup_api_id "WSASetBlockingHook"))))
+        (if (i32.eq (local.get $ordinal) (i32.const 110)) (then (return (call $lookup_api_id "WSAUnhookBlockingHook"))))
         (if (i32.eq (local.get $ordinal) (i32.const 14))   (then (return (call $lookup_api_id "ntohl"))))
         (if (i32.eq (local.get $ordinal) (i32.const 5))    (then (return (call $lookup_api_id "getpeername"))))
         (if (i32.eq (local.get $ordinal) (i32.const 57))   (then (return (call $lookup_api_id "gethostname"))))

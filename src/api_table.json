@@ -43229,5 +43229,21 @@
     "nargs": 2,
     "convention": "cdecl",
     "hash": 589347075
+  },
+  {
+    "id": 5098,
+    "name": "WSASetBlockingHook",
+    "nargs": 1,
+    "test_call": true,
+    "convention": "stdcall",
+    "hash": 4164697230
+  },
+  {
+    "id": 5099,
+    "name": "WSAUnhookBlockingHook",
+    "nargs": 0,
+    "test_call": true,
+    "convention": "stdcall",
+    "hash": 1244460290
   }
 ]
