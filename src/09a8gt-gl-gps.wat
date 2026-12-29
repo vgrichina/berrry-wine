@@ -198,6 +198,8 @@
   (global $glg_s_clean (mut i32) (i32.const 0))
   (global $glg_front_cpu (mut i32) (i32.const 0))
   (global $glg_front_dirty (mut i32) (i32.const 0))
+  ;; A front-buffer change waits for $glg_front_settle to PRESENT it.
+  (global $glg_front_owed (mut i32) (i32.const 0))
   ;; Stencil: the DS is D24S8; a stencil draw asked for one; CPU / GPU wrote
   ;; stencil since the last full stencil clear on both sides; the CPU
   ;; stencil is stale for good (a GPU->SW switch after a GPU stencil write).
@@ -564,6 +566,7 @@
   ;; The current drawable is about to change: land what the executor holds.
   (func $glg_detach
     (if (i32.eqz (global.get $glg_back_e)) (then (return)))
+    (if (global.get $glg_front_owed) (then (call $glg_front_settle)))
     (if (global.get $glg_back_gpu)
       (then (call $glg_readback (global.get $glg_back_id) (global.get $glg_back_e) (i32.const 3))))
     (if (global.get $glg_front_gpu)
@@ -581,7 +584,9 @@
       (then (call $glg_detach))))
   (func $glg_hook_unbind
     (if (i32.and (i32.ne (global.get $glg_on) (i32.const 0)) (i32.ne (global.get $glg_h) (i32.const 0)))
-      (then (call $glg_unbind))))
+      (then
+        (if (global.get $glg_front_owed) (then (call $glg_front_settle)))
+        (call $glg_unbind))))
   (func $glg_hook_zfresh (global.set $glg_zfresh (i32.const 1)))
 
   ;; Executor copies of the current drawable; 0 when there is none to draw on.
@@ -1157,11 +1162,29 @@
     (global.set $glg_front_gpu (i32.const 1)))
 
   ;; After each draw command (09a8g $gl_sw_consume): a front buffer that
-  ;; changed goes on screen now, as it would in software GL, where the
-  ;; front DIB is the picture.
+  ;; changed has to reach the screen without a SwapBuffers. Not here, one
+  ;; PRESENT per primitive: Hexen II draws its loading plaque as seven of
+  ;; them for every file it opens, 8,491 full-window PRESENTs in one level
+  ;; load. GL lets front-buffer drawing appear any finite time later, so
+  ;; $glg_front_settle does it once: at glFlush/glFinish, before GDI touches
+  ;; the window or the drawable changes, and at the latest when $run returns.
   (func $glg_draw_end
+    (local $rec i32) (local $hwnd i32)
     (if (i32.or (i32.eqz (global.get $glg_on)) (global.get $glg_dead)) (then (return)))
     (global.set $glg_front_draw (i32.const 0))
+    (if (i32.or (i32.eqz (global.get $glg_front_dirty)) (global.get $glg_front_owed)) (then (return)))
+    (global.set $glg_front_owed (i32.const 1))
+    ;; GDI asks for the GPU picture first, as after a PRESENT ($glg_present).
+    (local.set $hwnd (call $glg_hwnd))
+    (if (local.get $hwnd) (then
+      (local.set $rec (call $gdi_window_surface_record (local.get $hwnd) (i32.const 0)))
+      (if (local.get $rec) (then (i32.atomic.store offset=28 (local.get $rec) (i32.const 1)))))))
+
+  ;; PRESENT the front buffer if it changed since it was last shown. A swap
+  ;; in between already showed a newer picture and cleared $glg_front_dirty.
+  (func $glg_front_settle
+    (global.set $glg_front_owed (i32.const 0))
+    (if (i32.or (i32.eqz (global.get $glg_on)) (global.get $glg_dead)) (then (return)))
     (if (i32.eqz (global.get $glg_front_dirty)) (then (return)))
     (if (i32.eqz (global.get $glg_back_e)) (then (return)))
     (global.set $glg_front_dirty (i32.const 0))

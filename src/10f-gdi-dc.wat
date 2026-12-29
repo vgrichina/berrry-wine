@@ -1559,7 +1559,9 @@
     ;; Resolve the old frame before retiring its storage, never into the new
     ;; blank surface later.
     (if (i32.atomic.load offset=28 (local.get $p))
-      (then (drop (call $host_gpu_gl_call (i32.const 0x10002) (local.get $owner) (i32.const 0)))))
+      (then
+        (if (global.get $glg_front_owed) (then (call $glg_front_settle)))
+        (drop (call $host_gpu_gl_call (i32.const 0x10002) (local.get $owner) (i32.const 0)))))
     (local.set $had_surface (i32.load offset=16 (local.get $p)))
     (if (local.get $had_surface)
       (then
@@ -2369,7 +2371,9 @@
             (local.set $surface (call $gdi_window_surface_record (local.get $owner) (i32.const 0)))
             (if (local.get $surface)
               (then (if (i32.atomic.load offset=28 (local.get $surface))
-                (then (drop (call $host_gpu_gl_call (i32.const 0x10002) (local.get $owner) (i32.const 0)))))))
+                (then
+                  (if (global.get $glg_front_owed) (then (call $glg_front_settle)))
+                  (drop (call $host_gpu_gl_call (i32.const 0x10002) (local.get $owner) (i32.const 0)))))))
             (local.set $surface (call $gdi_window_surface_ensure (local.get $hwnd)))
             (if (i32.eqz (local.get $surface)) (then (return (i32.const 0))))
             (local.set $owner (i32.load (local.get $surface)))

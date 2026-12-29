@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { APPS, DESKTOP_APPS, appFileUrl } = require('../lib/apps');
 const { VirtualFS } = require('../lib/filesystem');
 const { attach } = require('../lib/vfs-persistence');
-const { browserRendererArgs } = require('../lib/browser-shell');
+const { browserRendererArgs, joinLaunchArgs } = require('../lib/browser-shell');
 
 const records = new Map();
 const storage = {
@@ -29,7 +29,8 @@ for (const id of ['freedoom2', 'freedm']) {
   assert.deepEqual(app.files.map(appFileUrl).filter(f => f.endsWith('.wad')).map(f => f.split('/').pop()),
     ['legacy.wad', id + '.wad']);
   assert.ok(app.args.includes('-iwad ' + id + '.wad'));
-  assert.equal(app.args.includes('-deathmatch'), id === 'freedm');
+  assert.ok(app.args.includes('+deathmatch 3'));
+  assert.doesNotMatch(app.args, /-deathmatch/);
   assert.match(app.args, /-nomusic/);
   assert.doesNotMatch(app.args, /-nosfx|-nosound/);
   assert.equal(app.relativeMouse, true);
@@ -41,7 +42,9 @@ for (const id of ['freedoom2', 'freedm']) {
   assert.equal(app.lan.exe, id);
   assert.equal(app.lan.room, 'auto');
   assert.equal(app.lan.join.launchArgs, '-connect {host}');
-  assert.deepEqual(app.lan.join.dropArgs, ['-deathmatch']);
+  assert.deepEqual(app.lan.join.dropArgs, ['+deathmatch', '3']);
+  assert.equal(joinLaunchArgs(app, { role: 'member', owner: { address: '10.0.0.1' } }, app.args + ' -bpp 8'),
+    '-iwad ' + id + '.wad -nomusic -width 640 -height 480 -bpp 8 -connect 10.0.0.1');
 }
 
 const { vfs, journal } = launch('freedoom2');

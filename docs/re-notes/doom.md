@@ -9,7 +9,8 @@ under `packages/freedoom/assets/` and out of git. The guest also uses
 Build with `bash tools/build.sh` and serve with
 `node tools/dev-server.js --isolate`. Open [Phase 2](http://127.0.0.1:8080/?app=freedoom2)
 or [FreeDM](http://127.0.0.1:8080/?app=freedm). Each entry mounts just
-one IWAD. FreeDM passes `-deathmatch` and does not set up a network session.
+one IWAD. Both pass `+deathmatch 3`, which only presets the Create Server mode
+(see the 2026-12-28 multiplayer finding); neither sets up a network session.
 
 ## Controls and saves
 
@@ -311,11 +312,52 @@ implemented indexed software BitBlt optimization on main. Its separate
 above the measured native GL CPU cost. The measurements support the browser
 GL preference, with software fallback where WebGL is unavailable.
 
-## 2026-12-28 open: intermittent FreeDM two-player drop
+## 2026-12-28 two-player drops: two engine races
 
-`test/test-freedoom-vlan-gameplay.js` ended with "freedm: a player
-disconnected after admission" in one of three runs made alone, and once
-more while other tests were running. Five FreeDM-only matches each on the
-release build (6a660ee32) and its successor, side by side, all passed, so
-the cause and the first affected build are unknown. The failing seat logs
-were overwritten; set `DOOM_VLAN_OUT` per run when chasing it.
+Evidence: `scratch/runs/20261228-freedm-drop/`. Every examined drop is the
+server kicking the joiner: `Consistency failure ... Kick player 1` in the
+host's `stderr.txt`. No datagram was lost, reordered or duplicated in the
+matches with wire logs. Both causes are in Doom Legacy 1.48.18 itself.
+
+**1. Mode change after the map load (fixed in our launch arguments).**
+`-deathmatch` is a temporary setting; `_CV_Restore_User_Settings` at the
+title discards it, so the host sits at deathmatch 0. Create Server > Start
+runs `deathmatch 3` and then `map`. The first is a network command stored
+for tic `maketic` (0x5ec1b0); `_SV_SpawnServer` (0x4d8600) then resets
+`maketic` to `gametic+1` before the map command is stored. If `maketic`
+had run ahead, the map loads one or more tics before the mode changes. The
+joiner already has mode 3 from the server configuration, so the two seats
+pick different player starts and a different P_Random index. Wire signature:
+the first SERVERTICS (type 8) is 49 bytes rather than 46. With the old
+arguments, all five captured FreeDM matches with that signature diverged at
+map load and the three without it did not. Freedoom 2 has the same race and
+dropped once.
+
+Both apps now pass `+deathmatch 3`, the menu's own default. It is a user
+setting, so it survives the title and the late command changes nothing: two
+matches with the 49-byte order passed, one compared over 282 tics without a
+difference. Solo
+New Game still sets deathmatch 0. A host who picks another mode in the menu,
+or hosts after a solo game in the same session, can still meet the race.
+
+**2. Lost half of a fragmented update (open, not fixed).** One SERVERTICS
+fragment holds 45 commands, so with two players a resend of 23 or more tics
+is split. The client (0x4d4be0..0x4d6892) decides an update is complete by
+the fragment mask of its *first* tic. If it already holds that tic, fragment
+0 alone completes the update, fragment 1 is rejected, and the overrunning
+copy loop at 0x4d4de0 leaves stale buffer bytes as commands. It needs a
+client over 22 tics (0.65 s) behind that acknowledges before draining its
+queue, typically right after its map load. `overlap.js` in the evidence
+directory replays this rule over a wire log; it flags exactly the two
+matches that diverged this way, at the exact tic and player. `-packetsize`
+is not a clean cure, because text commands then fragment instead. A cure
+needs a patched client, for example completing an update only when the
+masks of all its new tics are full.
+
+Real Chrome with the new arguments, host and invite link on one busy laptop:
+five of five FreeDM matches kept both players for 25 s after admission. Solo
+save, page reload and load from the title work in both games, and the loaded
+game reads deathmatch 0. Browser matches on the old arguments were not run.
+
+`test-freedoom-vlan-gameplay.js` now saves each engine's stderr and prints
+the kick reason.
