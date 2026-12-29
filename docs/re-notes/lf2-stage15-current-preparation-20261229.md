@@ -33,7 +33,7 @@ No compatible earned snapshot was established, so the route uses ordinary
 menus. No game or music was fetched, and no guest state, counters, health,
 binary or original assets were edited.
 
-Six owned run-local suites pass (56 named checks, including individual
+Seven owned run-local suites pass (57 named checks, including individual
 16-host/7-alias capability negatives). These are ignored evidence tests,
 not additions to the tracked test tiers:
 
@@ -58,6 +58,14 @@ not additions to the tracked test tiers:
   `createQueueClient.finish()` on inert file protocol. One finish publication
   is awaited, duplicates and closed scopes refuse. Submission is explicitly
   **not** normal closure or final-handler acknowledgement.
+- `test-no-git-boot.js`: the full actual browser module receives a maintained
+  protocol `id`/Boot command, constructs its actual reader and static HTTP
+  server, and returns all 196 canonical files plus the current module with
+  exact lengths/hashes, with Git commands disabled and zero Git calls. Only
+  the Chrome launch boundary is substituted with an inert stop; cleanup joins
+  the server and empty telemetry normally. No Chrome/guest/module execution
+  occurs. Initial fixture-only socket-path and VM-realm failures are retained
+  in separate inert directories; corrected fixtures pass.
 
 The prepared caller uses maintained bounded queue and native supervision,
 seven locks, fixed absolute runtime/cleanup/whole deadlines, 6 GB disk and
