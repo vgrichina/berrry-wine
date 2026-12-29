@@ -142,3 +142,11 @@ budget; there is no waiting headless.
   VFS keeps them for the session only. With them present the same milestone
   costs about 21 G less, 13%. `persistFiles` does not list them: they would
   share localStorage's quota, and a tab closed mid-write could keep a cut file.
+- Real GPU breakdown (Chrome, M1 Metal, last Enter to steady level frames,
+  wall clock on a loaded laptop; run `20261228-hexen2-load-realgpu`): 17.3 s
+  before the present fix (one run, 15% of it in `getError`), 13.5-14.8 s after
+  (six runs). Of the new load about 60% is the µop loop, 21% other wasm with no
+  function above 2.3%, and about 1.3 s is the game polling
+  QueryPerformanceCounter (return 0x439736) late in the load. That wait is the
+  game's own: `?spin-park=0` turns our clock-spin park off and the load is no
+  shorter (13.9 and 14.8 s against 13.9 and 13.6 s). File reads do not show.
