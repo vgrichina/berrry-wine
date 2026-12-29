@@ -1,6 +1,6 @@
 # LF2 current Stage 1-5 completion preparation, 2026-12-29
 
-**READY for a distinct ROOT handoff; runtime unproved.** This is local inert
+**New local caller ready for ROOT review; original runtime unproved.** This is
 preparation for one fresh stock RGB565 Stage 1-5 completion/onward-combat run,
 ordinary Escape Quit and actual normal closure. The retained `cce0305e` run
 reached Stage 1-5 and closed normally; it does not qualify the current
@@ -84,24 +84,69 @@ pin, verifies all physical canonical/media/module bytes, then uses the maintaine
 pinned reader. Its full constructor and omission controls pass with Git disabled;
 no repository copy, production edit or runtime retry was used.
 
-Concrete future command, **only on the newly assigned staged remote namespace
-after a separate fresh ROOT runtime grant**:
+The first frozen READY (`53635071…`, 265 pins) was staged under ROOT's distinct
+08:04 stage-only grant on `bx_whp5v7gz`, boot
+`2aa94734-8c6e-4a5d-ae73-b5a72a78bbd9`, namespace
+`/home/user/lf2-stage15-20261229-runtime`. All 795 transferred files matched:
+265 pins, 524 local assets, exact Node, frozen proof/READY/plan and the owned
+stage grant/proof helper. Actual remote import positive/package omission,
+executable resolution and no-Git Boot checks passed: 197 authenticated static
+HTTP responses, zero Git calls, no Chrome, Wasm execution, guest or native
+lease. Sixteen unique control artifacts (227,400 bytes) were retrieved and
+verified by length, SHA-256, fsync and readback. The grant's deadline was not
+extended. `stage-complete.json` and `stage-readback-manifest.json` retain the
+actual command and artifact receipts.
+
+**That frozen caller is withheld from runtime.** Before any original/native
+attempt, an actual inert pipe child reproduced a composition defect: the
+common validator required TTY stdin for desktop/browser children, but the
+maintained queue provides protocol pipes. The staged callers, READY and grant
+remain unchanged. A new local version, `prospective-pipe-v2/`, keeps the strict
+TTY launcher/terminal-owner gate. Protocol children authenticate a live
+owner's grant/READY hashes, boot, namespace, PID/start token, exact Node/owner
+argv and actual ancestry before using that owner's TTY admission.
+
+The new version has 266 pins, READY
+`9fa824b85a0da6f27040139042a941f5d0754025602f90769042010cd0d18679`, plan
+`f3e4f59e451e0601f3379070c0bbaad4afa3ba684ac69637ddf8fff51f6b0373`.
+Nine local suites pass 79 named controls. Besides the original 57 controls,
+20 admission controls cover actual pipe-child ancestry and missing helper
+refusals. Two composition controls use the actual maintained queue, owned
+desktop body and common admission gate: real TTY owner → queue stdin
+`/dev/null` → desktop/browser pipe. Normal finish is awaited with actual quit
+ACK, normal joins and EOF/gzip/fsync; stale admission refuses before display
+startup. Domain authority, owner control body, display/readiness and framed
+browser are explicitly inert substitutes. All 23 observed local PIDs are
+absent. Initial harness failures remain preserved; these controls are not
+remote native/desktop qualification.
+
+Concrete new future process command, **only after new staging and a separate
+fresh ROOT runtime grant**:
 
 ```text
-runtime/node scratch/runs/P1-lf2-stage15-current-preparation-20261229/launch.cjs /ABSOLUTE/FRESH/ROOT-HANDOFF.json
+runtime/node scratch/runs/P1-lf2-stage15-current-preparation-20261229/prospective-pipe-v2/launch.cjs /ABSOLUTE/FRESH/ROOT-HANDOFF.json
 ```
 
 `README.md` in the run gives the exact file list, local check commands, grant
-schema, ordinary route and evidence/closure requirements. Staging needs a
-distinct ROOT grant first; it is not authorized by READY. Runtime additionally
+schema, ordinary route and evidence/closure requirements. The new local version
+needs ROOT review and a new stage/namespace binding; it inherits no authority
+from the frozen staged version. Runtime additionally
 needs Cave1558039 then SimCity1616628 releases, newly assigned box/boot/namespace,
 exact Node 24.18.1 hash, actual remote Xvfb/openbox/Chrome/unshare/setpriv/flock
 resolution, and separately granted actual remote native/desktop normal and
-refusal fixtures. The finite guard context is
+refusal fixtures. ROOT has also withheld long-run authority pending its own
+documented Boat `timeoutSeconds`/detached/status contract proof and a freshly
+bound transport caller. The completed short staging commands passed within
+the API's default 30 seconds; they do not prove long-command custody. No new
+remote probes or native/browser/original runs are authorized here.
+The finite guard context is
 `P0-P1-future-guards-20261229T0720/context.json`; its deadlines are unchanged.
 `bx_ef963ecm`, historical endpoints and failed scopes remain untouched.
 
-This preparation creates no box: box ID/state/expiry/stop receipt are all null.
+This worker created no box. ROOT owns `bx_whp5v7gz`; last actual metadata state
+is `idle`, health `ok`, stop receipt null. Grant expiry is
+`2026-12-29T10:56:44.577Z`; actual API `archiveAfter` is
+`2026-12-29T10:56:43.851Z`, so future bounds must use the earlier limit.
 No new gameplay, audio, Escape, census, actual runtime finish or normal closure
 is claimed. No production/source/registry/build/held-WIP/performance changes,
 workers or public deployment are part of this task. Final result metadata is
