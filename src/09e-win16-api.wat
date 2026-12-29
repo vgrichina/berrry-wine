@@ -21227,6 +21227,11 @@
   ;; Posted messages and guest subclasses need a real continuation; fail fast
   ;; rather than pretending that their procedures have run synchronously.
   (func $win16_DlgDirListComboBox
+    (call $win16_dlgdir_native (i32.const 5)))
+
+  ;; USER.100/.195 share pathname mutation, current-directory and static-path
+  ;; semantics. Only the native control class and directory messages differ.
+  (func $win16_dlgdir_native (param $class i32)
     (local $dlg i32) (local $id i32) (local $sid i32) (local $attrs i32)
     (local $sel i32) (local $off i32) (local $idx i32) (local $path i32)
     (local $combo i32) (local $label i32) (local $buf i32) (local $bw i32)
@@ -21254,7 +21259,7 @@
         (then
           (local.set $combo (call $ctrl_find_by_id (local.get $dlg) (local.get $id)))
           (br_if $done (i32.eqz (local.get $combo)))
-          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $combo)) (i32.const 5)))
+          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $combo)) (local.get $class)))
           (if (i32.ne (call $wnd_table_get (local.get $combo)) (global.get $WNDPROC_CTRL_NATIVE))
             (then (call $crash_unimplemented (i32.const 0))))))
       (if (local.get $sid)
@@ -21312,9 +21317,16 @@
           (br_if $done (i32.eqz (call $host_fs_set_current_directory (local.get $bw) (i32.const 0))))))
       (if (local.get $combo)
         (then
-          (drop (call $wnd_send_message (local.get $combo) (i32.const 0x014b) (i32.const 0) (i32.const 0)))
-          (local.set $ch (call $wnd_send_message (local.get $combo) (i32.const 0x0145)
-            (local.get $attrs) (local.get $spec)))
+          (if (i32.eq (local.get $class) (i32.const 4))
+            (then
+              ;; Preserve USER.100's native file/drive enumeration policy.
+              (call $win16_dlgdir_fill_native (local.get $combo)
+                (local.get $spec) (local.get $attrs)))
+            (else
+              (drop (call $wnd_send_message (local.get $combo) (i32.const 0x014b)
+                (i32.const 0) (i32.const 0)))
+              (local.set $ch (call $wnd_send_message (local.get $combo) (i32.const 0x0145)
+                (local.get $attrs) (local.get $spec)))))
           ;; An empty listing (-1 from CB_DIR) is still successful USER.195.
           (br_if $done (i32.eq (local.get $ch) (i32.const -2)))))
       (if (local.get $label)

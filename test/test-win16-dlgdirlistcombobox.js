@@ -141,9 +141,10 @@ async function main(wasm = fs.readFileSync(process.env.WINE_TEST_WASM || 'build/
   call('*.txt',0,{selector:0xffff,ok:false});
   for(const options of [{id:999},{staticID:999},{id:201}])call('*.txt',0,{...options,ok:false});
   call('?'.repeat(260),0,{ok:false});
-  // USER.100 retains its existing synchronous listbox path and Pascal ABI.
+  // USER.100 shares directory/path mutation while retaining its drive policy
+  // and Pascal ABI (Windows 3.0 SDK DlgDirList).
   const list=children.find(c=>e.ctrl_get_id(c)===202);assert(list);
-  call('c:\\dir195\\*.*',0xc000,{id:202,staticID:0,entry:0x500});
+  call('c:\\dir195\\*.*',0xc000,{id:202,staticID:0,entry:0x500,changed:'*.*'});
   const legacyRows=Array.from({length:msg(list,0x18b)},(_,i)=>{msg(list,0x189,i,out);return read(out);});
   // The legacy adapter uses Win16 GetDriveType, not CB_DIR's logical mask.
   assert.deepEqual(legacyRows,['[-a-]','[-c-]','[-z-]']);
