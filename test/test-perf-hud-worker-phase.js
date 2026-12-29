@@ -38,10 +38,9 @@ console.log('perf HUD worker-phase attribution');
 
 // ---- half one: what host.js actually marks ---------------------------------
 const hostSrc = fs.readFileSync(path.join(__dirname, '..', 'host.js'), 'utf8');
-// The page compiles the fetched bytes themselves; only the opt-in Drakan
-// observer substitutes its instrumented copy (observerBytes is null otherwise).
-ok(/const bytes = await response\.arrayBuffer\(\);[\s\S]*?WebAssembly\.compile\((?:observerBytes \|\| )?bytes\);[\s\S]*?recordWasmIdentity\(artifact, bytes\)/.test(hostSrc),
-  'artifact identity hashes the bytes compiled by the page, not a second fetch');
+// Snapshot and observer transforms may compile a copy of the fetched bytes.
+ok(/const bytes = await response\.arrayBuffer\(\);[\s\S]*?WebAssembly\.compile\((?:snapshotBytes \|\| )?(?:observerBytes \|\| )?bytes\);[\s\S]*?recordWasmIdentity\(artifact, bytes\)/.test(hostSrc),
+  'artifact identity hashes the original response, not a second fetch');
 ok(/recordWasmIdentity\('src\/main\.watx', built\.bytes\)/.test(hostSrc),
   'source-compiled fallback also reports its actual bytes');
 

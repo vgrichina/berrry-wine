@@ -47,10 +47,17 @@ function run(layer, backW, backH) {
     clientRect: { x: 0, y: 0, w: 800, h: 600 },
     wasm: { exports },
     _backCanvas: solid(backW, backH, '#0000ff'),
-    _gdiWriteSeq: 0,
+    _gdiWriteSeq: 1,
   };
   win._dxFrameLayer = win._gpuFrameLayer = layer;
+  const draw = renderer._drawPresentedCanvas;
+  let backingDraws = 0;
+  renderer._drawPresentedCanvas = function(canvas, ...args) {
+    if (canvas === win._backCanvas) backingDraws++;
+    return draw.call(this, canvas, ...args);
+  };
   renderer._repaintOnce();
+  assert.strictEqual(backingDraws, layer.canvas._waOpaquePresentation ? 0 : 1);
   assert(renderer._exclusiveFullscreen, 'the window owns the display');
   const t = renderer._exclusiveTransform;
   assert.deepStrictEqual([t.srcW, t.srcH, t.dstW, t.dstH], [800, 600, 640, 480],
@@ -77,6 +84,17 @@ const RED = [255, 0, 0], GREEN = [0, 255, 0];
   assert.deepStrictEqual(at(10, 10), RED);
   assert.deepStrictEqual(at(639, 479), RED);
   console.log('ok - window-sized GDI surface: GPU layer still fills the screen');
+}
+
+// An opaque GPU canvas at the same origin fully replaces the backing.
+{
+  const canvas = solid(800, 600, '#ff0000');
+  canvas._waOpaquePresentation = true;
+  const layer = { kind: 'gpu', api: 'glide', canvas, writeSeq: 1 };
+  assert.deepStrictEqual(run(layer, 800, 600)(639, 479), RED);
+  const covers = Win98Renderer.prototype._gpuCoversBacking;
+  assert(!covers({ _backCanvas: canvas }, layer, { x: 1, y: 0 }));
+  assert(!covers({ _backCanvas: { width: 640, height: 480 } }, layer, { x: 0, y: 0 }));
 }
 
 // 3. A DirectDraw layer is built window-sized from the back canvas and keeps

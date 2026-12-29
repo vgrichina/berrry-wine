@@ -24,7 +24,7 @@ function enumerateStaticPins({repository, commit}) {
   add('index.html', 'frontend'); add('host.js', 'frontend');
   const html = read('index.html').toString();
   // The actual parser-blocking entry list also contains shared transforms
-  // outside lib/, including a browser-compatible .cjs module. Authorize only
+  // outside lib/, including a .cjs module on older commits. Authorize only
   // the named Git objects, never the tools directory or worktree discoveries.
   const declaration = html.match(/const WINE_RUNTIME_SCRIPTS = Object\.freeze\((\[[\s\S]*?\])\);/);
   assert(declaration, 'canonical runtime script declaration missing');

@@ -75,7 +75,7 @@ async function controls(options) {
   }
   for (const field of ['sha256', 'bytes'])
     assert.throws(() => createStaticPinnedReader(mutate(i => {
-      const row = i.files.find(f => f.path === replay.find(p => p.endsWith('.cjs')));
+      const row = i.files.find(f => f.path === replay.find(p => p.includes('/observe-globals.')));
       row[field] = field === 'sha256' ? '0'.repeat(64) : row.bytes + 1;
     })), /static pinned SHA|static pinned length/);
   const historical = createPinnedReader({...options, files: inventory.files.filter(f => !replay.includes(f.path))});
