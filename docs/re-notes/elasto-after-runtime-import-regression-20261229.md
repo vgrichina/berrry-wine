@@ -205,7 +205,10 @@ absent. The complete 78-file return was independently SHA/gzip verified.
 The box is ROOT-owned `bx_8cxvrkch`, boot
 `0bdc82eb-ea76-4939-8101-4995f66709fe`, fixed expiry
 `2026-12-29T12:53:39.088Z`. The worker created and stopped no box; its stop
-receipt is null. Runtime work was entirely remote, with separate whole/RPC
+receipt is null. ROOT subsequently archived the box: stop operation
+`stop_fb12edf8738e77b7` completed without error or force, and the final GET
+reported `archived`. The archive receipt is retained with the run. Archiving
+does not qualify ordinary game closure. Runtime work was entirely remote, with separate whole/RPC
 identities, actual outer terminal, protocol pipes, ignored owner stdin and
 an independent finite watchdog. The 11:00 memory/disk guards stayed fixed.
 
