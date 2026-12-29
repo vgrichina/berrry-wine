@@ -206,3 +206,16 @@ the remaining process check. ROOT accepted the failed-scope closure audit at
 must release ownership and stop; no further runtime or source work is admitted.
 Final `result.json` is written last after publication, with the original goal
 still false.
+
+## Publication boundary
+
+The report's first commit was `e192faa21`. Its required strict pull/push
+imported upstream `bbdfb8ac2` and published merge
+`30b8df598989ef8800b94390141002ec23828c08`. The imported changes include
+emulator source, host/runtime libraries, tools and tests, not only documents.
+ROOT was notified immediately. Every build, 167-input/287-pin check and remote
+claim above remains bound to the frozen `bf7aede6b` admission and actual
+`74367535f` build. This run does not qualify the imported source or a new main
+build. No rebuild, source repair, authority retargeting or original retry was
+performed. Publication evidence retains the exact imported source diff;
+successors require ROOT's new source/build disposition.
