@@ -1,11 +1,12 @@
 # Elasto Mania: caller input settlement, 2026-12-29
 
 Run: `scratch/runs/P1-elasto-input-settlement-fix-20261229/`.
-The caller/accounting repair passes local composed controls, fresh remote
-cold staging/static checks and inert native closure fixtures. **No fresh game
-has run, and the original public regression and first-level completion remain
-unqualified.** This is Windows
-98 emulator guest input compatibility.
+The caller/accounting repair passed the actual original Shareware 1.11a
+title Enter, name, menu and first-level input. **The full original regression
+failed at the final registration acknowledgement: its live Worker retired
+before post-input settlement. First-level completion was not earned.** The
+failed scope is closed permanently. This is Windows 98 emulator guest input
+compatibility.
 
 The [predecessor](elasto-after-runtime-import-regression-20261229.md), including
 v2 original handle 125450, remains closed and unchanged. Its complete custody
@@ -26,8 +27,8 @@ The historical encoding discarded the distinction between null and an object
 with zero memory. It cannot retrospectively establish that distinction for
 125450. Fresh composed controls execute the actual maintained DOWN, UP and
 `takeInput` methods and reproduce the null-fence lifecycle and former false
-refusal. The repair's consequence in the actual game still needs a fresh
-authorized original; the historical failure is not reclassified as success.
+refusal. A separately authorized fresh original now confirms the repaired
+settlement at the title; the historical failure remains unchanged.
 
 `caller-v3/focus-target.cjs` now records each owner value as an explicit
 released-null fence or a present capability. Malformed maps and entries
@@ -154,9 +155,9 @@ ROOT independently verified all returned files, then observed all fourteen
 PIDs absent, all seven exact locks simultaneously free and all 260 frozen
 pins unchanged. The raw audit, intent and summary are retained with SHA
 readback binding. `ROOT-original-qualified-prerequisites.json` presents the
-future full ordinary route within the coherent 20-minute runtime, five-minute
-cleanup and three-minute whole allowance. It awaits SimCity's priority and a
-distinct fresh ROOT original grant; it grants no authority itself.
+full ordinary route within the coherent 20-minute runtime, five-minute
+cleanup and four-minute whole allowance. ROOT subsequently released serial
+capacity after SimCity closure and issued a distinct one-original grant.
 
 The original-run evidence collector is a separate external file reader. Its
 22 controls include actual retention above the old 600-file ceiling, plus
@@ -166,21 +167,98 @@ old stage/fixture ceiling cannot cover every allowed original observation.
 The new collector bounds are 16,384 files, 64 MiB per file and 320 MiB total,
 covering the existing 256 MiB combined runtime-output limit plus separate
 whole-process pipes. Runtime limits and the stage/fixture collector remain
-unchanged. A distinct file-only grant is still required after the original
-scope's actual terminal result, before classification.
+unchanged. A distinct file-only grant was required after the original scope's actual
+terminal result, before classification. The initial walker omitted the
+root-level `fixtures-native` prelude. Before original custody, a separate
+external v2 collector added that required tree and passed 26 generated
+controls. Its SHA is `c9dad70ca2d56ce26d7c21ff8638616979e85d3d9b3ff08445f4fea499a1db9e`;
+the frozen runtime and earlier collector remain unchanged.
 
-ROOT owns capacity and lifecycle and prioritizes Cave and SimCity. Distinct
-handoffs are required for cold staging/static checks, complete file custody,
-native fixtures and custody/audit, then one fresh original. That original
-must retain ordinary title/name/menu/level entry, throttle/turn/motion,
-advancing original audio/input, earned apple/finish consequences if reached,
-ordinary Quit, **both full RAW16host7alias/input censuses before assertions**,
-one actually awaited `client.finish()` and normal joins. Local fixture passes
-substitute for none of those original-run requirements.
+ROOT's distinct one-original grant admitted process `43960` /
+`cmd_i3kwieolfk7a` once, with runtime deadline `13:52:02.849Z`, cleanup
+`13:57:02.849Z` and whole deadline `14:01:02.849Z`. Every input used the
+real RPC → maintained queue → full browser dispatcher composition, in the
+same retained guest incarnation `628ec0d8-4bd3-410a-a7d4-cf064bce4897`
+and owning Worker endpoint 1. Captures were freshly fetched and personally
+reviewed before further input, with separately awaited command results.
 
-This worker allocated no box and holds no native/browser/game lease. The
-assigned box remains under ROOT lifecycle ownership; the worker's stop receipt
-is null. One native fixture job has completed and passed its full custody and
-closure audit; browser and original attempts remain zero as of this update.
-SimCity has first-original priority on the shared assigned box.
-The archived predecessor box and endpoints were not contacted.
+After the reviewed Shareware 1.11a title, one ordinary Enter DOWN/UP took
+17 raw observations: the first had pending key-up; sample 16 had pending
+zero, empty queue, physical Enter false and an explicit released-null fence,
+with authoritative live Worker identity intact. The fresh capture showed the
+empty name prompt. This directly proves the caller repair in the original;
+it does not reinterpret predecessor 125450. Forty settlements passed across
+118 preserved raw samples; the forty-first settlement refused.
+
+Ordinary name `box`, Play and Warm Up entry worked. Fresh personally reviewed
+captures show throttle motion, a Space turn, further motion, and two ordinary
+“You Failed to Finish!” results. Original audio was running with nonzero
+peak/RMS and advancing worklet progress, including the 11,025 Hz, 16-bit mono
+voice. No apple collection or earned finish was observed. No physics, memory
+or guest patch, snapshot or automated shortcut was used. Capture names such
+as `09-after-throttle-left` describe operator intent and do not establish
+movement direction. All 21 selected named captures are retained.
+
+Ordinary Escape returned through level selection and the main menu to the
+Quit confirmation. Quit Yes Enter settled against the same live Worker at
+sample 30; the next personally reviewed capture showed the original
+registration page. After its ordinary final Enter, raw
+`settlement-0041-key-000-RAW.json` reported stopped true, running false,
+no windows and a fallback `main-instance-read` with identity false. Its
+input queue was empty, all physical keys false, and all seven press fences
+explicitly null. The live-Worker requirement correctly refused that source.
+This is a proved caller composition gap for a gesture that ends the guest;
+it is not a still-pending key-up, and fallback neutral state does not prove
+authoritative live settlement or complete natural retirement.
+
+The final command `64963` / `cmd_ebfsy6fhgzrn` exited one. A separate
+status request on the original handle confirmed terminal one, null signal,
+at `13:46:32.148Z`. No further endpoint, input or status contact followed.
+No both full RAW16host7alias/input censuses, actually awaited original
+`client.finish()`, memory retirement qualification or normal joins were
+obtained. The queue's `completion: control-quit` label is not an ACK: its
+`quitAcknowledged` is false and its report failed.
+
+Under a distinct ROOT file-only grant, actual TTY 16491 returned exit zero
+with all 424 files, 6,571,871 bytes, eight gzip streams and 21 image bodies.
+Every byte passed SHA, fsync/readback and gzip validation before original
+classification, including the unique root native-fixture prelude.
+`original-byte-verification.json` and `original-outcome-verification.json`
+retain that distinction between successful evidence return and failed
+original outcome. Two offline author-verifier mistakes (row-field naming and
+Git show's default output buffer) are preserved with their corrections.
+
+Failure cleanup actually joined native 44055, queue 44062 and browser driver
+44079 at one, Xvfb 44073 at zero and WM 44076 at one. Whole child 43972 joined
+at one and its independent watchdog 43977 at zero. Pipes reached EOF, gzip
+finished, logs were fsynced, and recorded descendants were absent. The
+workspace was removed with `failedScope: true`, `normalClosure: false`;
+these are drained failed joins, not successful normal closure. The separate
+normal/refusal prelude passed, with its fixture finish awaited, and earns no
+original-game credit.
+
+ROOT independently verified all 424 returned files before its physical audit
+at `13:56:05.379Z`: all 107 recorded remote PIDs absent, zero Elasto namespace
+processes, all 260 frozen pins and remote READY unchanged, workspace absent,
+and the exact seven locks plus the ten-lock union simultaneously free. The
+raw intent, observation and summary are retained with SHA readback binding.
+ROOT released this runtime/source freeze for Cave's next separately granted
+phase.
+
+The exact tested caller remains frozen in
+`/home/user/elasto-settlement-v3-20261229-runtime`; it cannot finish the
+original route as composed. A future caller would need a separately tested,
+explicit terminal-input contract: retain pre-gesture process/Worker/endpoint
+identity and actual canonical DOWN/UP release evidence, distinguish live
+settlement from independently evidenced natural retirement, refuse stale or
+foreign state, then collect both full raw censuses before assertions and
+await finish exactly once. It must not accept fallback neutral as a substitute
+for live evidence or clear an actual owner. That is a future contract only;
+no replacement caller, scope reopening or hotpatch was attempted. ROOT must
+assign any future namespace/capacity and each distinct handoff afresh.
+
+The author owns documentation, publication and evidence sealing for this
+failed scope. This worker allocated and stopped no box. Assigned box
+`bx_jrg2hbqk`, fixed expiry `2026-12-29T15:34:49.691Z`, remains under
+ROOT lifecycle ownership; the worker's stop receipt is null. The archived
+predecessor box and endpoints were not contacted.
