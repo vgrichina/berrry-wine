@@ -2034,3 +2034,19 @@ byte-identical S9690/S9695 screenshots. Low passage and base elevator remain
 unverified; no further kill or level transition is claimed.
 
 2026-12-09 active performance: [225-presentation process-CPU baseline, browser publication audit and negative shader-dispatch result](quake2-active-gameplay-cost-and-60fps-20261209T2416.md). Published main at task admission was pinned before transfer. Browser active play completed 261 canvas publications in 8.0149 seconds (32.56435 FPS); steady native USER medians were 375.80587 versus 375.88653 ms/presentation, so the candidate was discarded. The bounded sample does not establish sustained 60 FPS.
+
+## Quake II demo1 CPU profile on 2026-12-29
+
+Run `20261229-q2-profile` on laptop main `299e6253e` used the Node CLI,
+`+set vid_ref gl +map demo1`, null GPU, no threads, seed 42, 100,000 blocks
+and 20 guest ms per batch. Both invocations booted from scratch with the
+same movement and camera inputs. Both produced command hash `0002a179`,
+14,636 draws, 432 presents and zero readbacks over 1,510 batches.
+
+For batches [1000, 1507), the unsampled run used 6.919 s user and 0.204 s
+system CPU for 50.7 million blocks and 243 GL presents. The separate V8
+profile put 26.8% of sampled self time in `$uop_fast`, 15.0% in the null
+executor, 3.4% in `$gl_sw_triangle` and 2.4% in `$gl_finish_immediate`.
+The null executor checks commands and does no real rendering. This profile
+identifies emulator hotspots only. Phone FPS and before/after gains remain
+unmeasured. Next, break down the uop mix in this window.
