@@ -57,12 +57,29 @@ before Cave received any grant. The new owned Boat helper converts its internal
 millisecond argument to documented `timeoutSeconds` (1–600 seconds), retains the
 full response before assertions, and refuses `timedOut`, nonzero exits or truncated
 output without retry. Twenty controls exercise that actual helper through a real
-loopback HTTP endpoint, including first-error preservation. The latest local
-preparation passes 30 suites, 326 controls and 97 syntax checks. The earlier READY
-is retained and superseded. These local controls do not establish live Boat
-custody; ROOT's separately owned inert API proof and subsequent grants remain
-required. See the [API contract](https://docs.boat.dev/api/reference/agent/execute-sandbox-command)
+loopback HTTP endpoint, including first-error preservation. ROOT subsequently
+qualified the unchanged shared helper `2c6493cb…` with an actual detached
+35-second command, separate status calls, timeout, nonzero exit and cancellation
+controls. That proof is retained separately from Cave's unattempted runtime.
+See the [API contract](https://docs.boat.dev/api/reference/agent/execute-sandbox-command)
 and [background-command guidance](https://docs.boat.dev/long-running-tasks/background-commands).
+
+The new `prospective-transport-v2/` caller uses that exact helper for its whole
+and every potentially long ordinary RPC, including reads, input, review and
+finish. Each submission persists its intent and returned handle with fsync;
+separate short calls read status and consume complete output once. Cancellation
+is durable before DELETE. Unknown submissions and failed or incomplete results
+close the scope without resubmitting input or finish. The full positive envelope
+flow now includes this actual adapter and helper with a synthetic API upstream
+of the actual HTTP client, maintained queue and browser dispatcher.
+
+Actual local OS PTY and loopback HTTP controls also exercise the transport entry,
+whole wrapper, independent finite watchdog, protocol pipes and awaited owner and
+watchdog joins. Normal closure passes; refusal, cancellation and fixed-deadline
+termination remain failures. The new preparation passes 34 suites, 359 controls
+and 110 syntax checks. Earlier local READIES remain retained and superseded;
+none was remotely granted. Cave's actual remote native controls and original
+gameplay remain unproved.
 
 Preparation reuses the SimCity author's Node24 locked FULL0 and eight focused0
 build receipts for source `74367535f`, authenticating all 167 actual source
@@ -84,18 +101,20 @@ contact was performed by this worker during local preparation. No box is
 assigned here: ID/state/expiry/stop receipt are all `null`. ROOT retains the old
 box lifecycle; its old endpoints are not reused.
 
-The concrete future whole launch, from a newly assigned namespace and real TTY,
-is:
+The concrete future outer launch, from this checkout and a real TTY, is:
 
 ```sh
-/home/user/cave-envelope-20261229-runtime/runtime/node /home/user/cave-envelope-20261229-runtime/controls/remote-launch.cjs
+/home/user/.nvm/versions/node/v24.18.1/bin/node scratch/runs/P1-owner1072-cave-command-envelope-fix-20261229/prospective-transport-v2/transport-entry.cjs original start
 ```
 
-It requires that namespace as cwd, the new run's separately issued ROOT grants,
+It submits `./runtime/node controls/api-whole.cjs original` with native API
+detachment in the unused `/home/user/cave-envelope-transport-v2-20261229-runtime`
+namespace. A later invocation with `original status` reads the persisted handle.
+It requires the new run's separately issued ROOT grants,
 exact staged READY/manifest/boot/module/source bindings and passed actual native
-fixtures. The launcher starts `launch.cjs` and an independent finite watchdog;
+fixtures. The whole wrapper starts `launch.cjs` and an independent finite watchdog;
 `launch.cjs` takes the seven required leases and awaits `owner.cjs` with durable
-whole output. Startup acknowledgement alone proves no gameplay or closure.
+whole output, and awaits both children. Startup acknowledgement alone proves no gameplay or closure.
 The ordinary healthy route, genuine grounded short hops, pre-contact stops,
 Gunsmith/Polar Star and original enemy HP loss remain the next original goal;
 ordinary Quit and both full RAW16-host/7-alias/input collections before assertions,
