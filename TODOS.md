@@ -53,7 +53,7 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
       (owner, 2026-12-20). Boat must not start either; announce before editing
       the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
-**P4 — Tier C. Owner1062/1064 override (29-Dec): prioritize parallel WineHQ research of popular older Bronze/Garbage candidates**, including exact edition, Wine version, concrete bug and current/fixed/unknown status. Initial leads: RCT2, original Black & White and SimCity 3000; owner1066 also nominates Fallout: Yesterday (Atomsky/Windows requirements unverified).
+**P4 — Tier C. Owner1062/1064 override (29-Dec): prioritize parallel WineHQ research of popular older Bronze/Garbage candidates**, including exact edition, Wine version, concrete bug and current/fixed/unknown status. Shortlist after research: Syberia original demo, NFS: Porsche Unleashed demo, The Longest Journey English demo and Theme Hospital Windows demo; current ratings remain unverified. The nominated RCT rename and Black & White graphics bugs were fixed; SimCity 3000 is existing parked work. Owner1066 also nominates Fallout: Yesterday (Atomsky/Windows requirements unverified).
 Owner1063: offload heavy runs to a separate box; keep this coordinator light. Original 1995–2002 demos remain the normal scope; no retail downloads. Existing P1 work stays open, failed scopes stay closed, and no new candidate is gameplay-qualified by a rating.
 
 **Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
