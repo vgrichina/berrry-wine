@@ -11,7 +11,7 @@ This list replaces all older priority notes. Keep it under 60 lines and update i
   [Complete held browser snapshots and continuation](docs/re-notes/mdk2-connected-continuation-20261224.md) are pushed as `1619e0ca9`; all required connected tests and the normal locked full build pass.
   [LF2 consumer-event diagnostics](docs/re-notes/lf2-consumer-p0-20261225.md) pass final focused tests and normal locked FULL; default-off, qualified remains zero.
   Keep owner-stopped/review-held work closed.
-- 2026-12-29 daily Node24 locked FULL passes on synced main `282193dc2` ([current build note](docs/re-notes/p0-resume-build-20261229.md), `P0-resume-build-20261229`, compiler 281.7 MB). Initial census failure preserved; two untracked closed-experiment reviews preserved outside the live loader, no source/gate/budget change or WIP adoption. Fresh module hashes recorded for ROOT/SimCity; Dec27 is historical.
+- 2026-12-29 current Node24 locked FULL and four affected tests pass after the upstream merge on `4f4f822eb` ([current build note](docs/re-notes/p0-after-upstream-merge-20261229.md), `P0-after-upstream-merge-20261229`, compiler 287.7 MB). New modules are `cce0305e` / `45b0fb91`; queued callers need current bindings. The [earlier census repair](docs/re-notes/p0-resume-build-20261229.md) and its byte-exact closed-experiment preservation remain historical; no source/gate/budget change or WIP adoption.
 - Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running; it cleans `scratch/runs` daily.
   If it is dead, restart it. Do not spend workers on recovering disk by hand.
 
