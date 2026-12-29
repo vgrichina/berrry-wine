@@ -1,8 +1,8 @@
 # SimCity Windows 3.0 save/reload directory fix, 2026-12-29
 
 An authored Win16 executable reproduces and fixes a concrete USER.100
-`DlgDirList` defect. Original SCWv1.0 browser confirmation is pending a fresh
-ROOT remote grant; Save ACK alone remains insufficient proof of a durable city.
+`DlgDirList` defect. Original SCWv1.0 confirmation failed its fresh remote desktop prerequisite
+before Chrome or guest start; Save ACK alone remains insufficient proof of a durable city.
 This work concerns Windows 98 emulator compatibility, including read-only
 inspection of original file API calls, not the separate SimCity 3000 candidate.
 
@@ -67,16 +67,56 @@ Evidence: `scratch/runs/P1-owner1072-simcity-save-reload-fix-20261229/`, notably
 
 ## Original and lifecycle limits
 
-The next authorized original must use a fresh ROOT box/handoff, newly bound
-source/build and dependency-complete actual-driver initialization. It must first
-capture every VFS directory/file metadata row, cwd and bounded actual I/O paths;
-then observe Save→known file content→ordinary typed/list-selected reopen→same
-city, followed by ordinary Exit, BOTH full RAW16/host7/alias/input censuses before
-assertions, actual client.finish awaited once, and normal Chrome/native/desktop/
-whole joins with EOF/gzip/fsync. An observed failure closes that process scope.
-The 43 pinned nonmusic assets and Music No restriction remain in force.
+ROOT supplied a fresh stage-only grant and then the distinct runtime handoff
+for **bx_ef963ecm**, fresh boot269a1915-1982-44b5-b632-1a6a3122fc35,
+namespace `/home/user/simcity-owner1072-runtime`. Exact Node24.18.1,
+196 canonical pins,43 authorized nonmusic files, both new modules and mechanical
+controller closure were staged once. All276 final pin lengths/hashes and actual
+remote driver initialization passed, including expected unsupported-command and
+missing direct/transitive dependency refusals. Local driver boot controls caught
+and corrected an inherited default-display override before READY. No WAT source
+checkout, .git, credentials, music or game download was transferred.
 
-No original, browser, native supervisor, lease or remote box was run in this
-local fix phase. Own box ID/state/expiry/stop receipt are null. No unproved audio,
-performance, original reload, supplemental DC-color repair or whole P1 acceptance
-is claimed. Closed predecessor scopes and endpoints remain closed.
+The runtime handoff was used once at07:14:39 UTC. Both actual remote native queue
+fixtures passed: normal close/actual finish and intentional refusal/closed scope.
+The original desktop wrapper then failed before creating Chrome: `spawn Xvfb
+ENOENT`. The wrapper tried to read a start token from that failed spawn's
+undefined PID; the outer owner then dereferenced its null browser-join result.
+This fresh box lacked the private desktop prerequisite. Local authored controls
+had not tested that real host executable prerequisite or the null spawn/join
+failure. These are preparation/wrapper failures, not an emulator regression or
+proof about SaveCity. The failed scope is permanently closed; no endpoint command,
+original attempt, unchanged retry or in-place repair followed.
+
+Original queue/native/whole exit1 is retained honestly. Whole stdout/stderr reached
+EOF, gzip completion and fsync; the independent finite watchdog exited0 after
+observing the owner absent. These prove failed-scope drainage, **not normal game
+closure**. No actual browser module compile, full VFS census, file I/O bridge,
+new city, Save ACK/content, reopen, ordinary Exit, BOTH raw retirement census or
+original client.finish was earned. The earlier cce0 original's achievements stay
+historical; they do not qualify this changed module. Supplemental DC-color
+baseline failure remains OPEN; audio/performance remain unproved.
+
+All52 unique remote evidence files (71337 bytes) were copied, independently
+SHA-256 read back and fsynced locally. Read-only postflight checks show all eight
+scope PIDs absent, all276 frozen pins unchanged, and all seven lease files free
+by device/inode comparison against /proc/locks. The actual owner failure handler
+used maintained queue AbortSignal cancellation and removed its failed temporary
+workspace after a nonleaking native join; normalClosure remains false. No manual
+remote cleanup or stale endpoint contact occurred.
+
+Evidence includes `remote/evidence/desktop-spawn-error.json`,
+`remote/evidence/desktop-error.json`, `remote/evidence/owner-error.json`,
+`remote/fixtures-native/receipt.json`, `remote/whole-closure.json`,
+`remote-evidence-copy.json` and `postflight-readonly.json` in the run.
+Source fix publication: **74367535f27a952b9e9e2eb615e67739728d12ff**, strict
+pull/push successful. The retained build/source closure authenticates all167
+compiler inputs, both physical/retained new modules and raw facts955a2823…;
+old1e87/6874 modules were not used to qualify changed code.
+
+ROOT owns the box lifecycle. Fixed expiry is **2026-12-29T10:00:54.422Z**;
+last observed box state is idle and the stop receipt is null in this author's
+scope. ROOT verified the evidence and released the runtime/source freeze at
+07:17:48 UTC, retaining lifecycle authority for future distinct scopes. No public deployment, other-box access or worker spawning occurred.
+The production directory-state fix is published and locally verified; original
+SimCity save/reload and whole P1 acceptance remain **unproved**.
