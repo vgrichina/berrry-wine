@@ -1,6 +1,6 @@
 # PRIORITIES — read this first (owner, 2026-12-20)
 
-Work top to bottom. Take a lower row only when all higher rows are done, owned by a worker, or blocked here.
+Apply the owner1062–1066 WineHQ/offload override in P4 first; otherwise work top to bottom and take a lower row only when higher rows are done, owned or blocked here.
 This list replaces all older priority notes. Keep it under 60 lines and update it in place; progress logs go to `docs/re-notes/`.
 
 **P0 — land the work.** Build and commit every day.
@@ -53,8 +53,8 @@ Tomb Raider II ([browser startup disk-stopped before guest launch](docs/re-notes
       (owner, 2026-12-20). Boat must not start either; announce before editing
       the laptop-owned files. See [braid-demo](docs/re-notes/braid-demo.md).
 
-**P4 — Tier C**, only when P0-P3 have nothing ready: scouting and adding other
-1995-2002 demos. No retail games. The owner1054 SimCity exception is tracked under P1 above.
+**P4 — Tier C. Owner1062/1064 override (29-Dec): prioritize parallel WineHQ research of popular older Bronze/Garbage candidates**, including exact edition, Wine version, concrete bug and current/fixed/unknown status. Initial leads: RCT2, original Black & White and SimCity 3000; owner1066 also nominates Fallout: Yesterday (Atomsky/Windows requirements unverified).
+Owner1063: offload heavy runs to a separate box; keep this coordinator light. Original 1995–2002 demos remain the normal scope; no retail downloads. Existing P1 work stays open, failed scopes stay closed, and no new candidate is gameplay-qualified by a rating.
 
 **Not now:** Win16 edge cases that no P1-P3 game hits, new registry entries for old games, more evidence for closed runs.
 
