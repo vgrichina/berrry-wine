@@ -1,9 +1,10 @@
 # Elasto Mania: caller input settlement, 2026-12-29
 
 Run: `scratch/runs/P1-elasto-input-settlement-fix-20261229/`.
-The caller/accounting repair passes local composed controls and fresh remote
-cold staging/static checks. **No fresh game has run, and the original public
-regression and first-level completion remain unqualified.** This is Windows
+The caller/accounting repair passes local composed controls, fresh remote
+cold staging/static checks and inert native closure fixtures. **No fresh game
+has run, and the original public regression and first-level completion remain
+unqualified.** This is Windows
 98 emulator guest input compatibility.
 
 The [predecessor](elasto-after-runtime-import-regression-20261229.md), including
@@ -125,6 +126,49 @@ frozen caller and manifests remain unchanged. A supplemental read-only capture
 reader passes seven local controls, preserving raw replies before checks and
 refusing foreign boot, symlink, changed SHA, truncation and duplicate fetches.
 
+A distinct ROOT native handoff bound the new 1300 guard context, SHA
+`16e0fd20fb0441b00be0d488e8bb05d67180bfeb70196c326f60ead73b6847ef`,
+only for that new phase. Both guards expire at approximately `15:59:32Z`;
+the box's earlier fixed expiry still governs. The original 1100 stage
+authority and frozen bytes were not changed. The native launcher ran once,
+actual TTY exit zero, process `30964` / `cmd_jtu0y3mmtrbk`. A separate status
+request on that same handle returned known terminal zero with null signal.
+
+The first file-only grant failed a local precheck because its false legacy
+fixture-routing flag contradicted the frozen transport. Its raw grant and
+assertion are retained; neither collector nor API was invoked. ROOT issued a
+new grant explicitly limiting the compatible routing flag to the unchanged
+file collector. Actual TTY 29665 returned all 47 files, 32,895 bytes, exit zero.
+SHA, fsync/readback and gzip validation preceded all outcome assertions.
+
+The normal fixture's queue and three desktop children joined at zero, with
+the actual fixture `client.finish()` awaited. The expected refusal exited one;
+its synthetic browser joined after SIGTERM and subsequent stale contact was
+refused. Whole child `30976` and watchdog `30986` actually joined at zero,
+with EOF, finished gzip and fsync. No Chrome or guest ran in these fixtures.
+`native-custody-verification.json` records those results. Both native claims
+identify receiver parent `30965`; it was added from actual evidence to the
+complete fourteen-PID closure set, rather than inferred from PID arithmetic.
+
+ROOT independently verified all returned files, then observed all fourteen
+PIDs absent, all seven exact locks simultaneously free and all 260 frozen
+pins unchanged. The raw audit, intent and summary are retained with SHA
+readback binding. `ROOT-original-qualified-prerequisites.json` presents the
+future full ordinary route within the coherent 20-minute runtime, five-minute
+cleanup and three-minute whole allowance. It awaits SimCity's priority and a
+distinct fresh ROOT original grant; it grants no authority itself.
+
+The original-run evidence collector is a separate external file reader. Its
+22 controls include actual retention above the old 600-file ceiling, plus
+foreign-boot, symlink, changed-byte, traversal and overflow refusals. The
+frozen caller permits 200 commands and 61 raw samples per settlement, so that
+old stage/fixture ceiling cannot cover every allowed original observation.
+The new collector bounds are 16,384 files, 64 MiB per file and 320 MiB total,
+covering the existing 256 MiB combined runtime-output limit plus separate
+whole-process pipes. Runtime limits and the stage/fixture collector remain
+unchanged. A distinct file-only grant is still required after the original
+scope's actual terminal result, before classification.
+
 ROOT owns capacity and lifecycle and prioritizes Cave and SimCity. Distinct
 handoffs are required for cold staging/static checks, complete file custody,
 native fixtures and custody/audit, then one fresh original. That original
@@ -136,6 +180,7 @@ substitute for none of those original-run requirements.
 
 This worker allocated no box and holds no native/browser/game lease. The
 assigned box remains under ROOT lifecycle ownership; the worker's stop receipt
-is null. Native fixtures, browser and original attempts remain zero as of this
-stage update. SimCity has first-original priority on the shared assigned box.
+is null. One native fixture job has completed and passed its full custody and
+closure audit; browser and original attempts remain zero as of this update.
+SimCity has first-original priority on the shared assigned box.
 The archived predecessor box and endpoints were not contacted.
