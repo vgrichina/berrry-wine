@@ -246,6 +246,11 @@ const NOT_REDISTRIBUTABLE = new Set([
 // same tree, or an explicit --files= list. The check runs on every path the
 // deploy is about to upload, so there is no route to berrry around it.
 const NEVER_PUBLISH_PREFIXES = [
+  // Not part of the 2026-12-28 Freedoom release; awaiting their own release.
+  'test/binaries/shareware/aoe2/',
+  'binaries/shareware/aoe2/',
+  'test/binaries/candidates/diablo-2-demo-installer/',
+  'binaries/candidates/diablo-2-demo-installer/',
   // Original Rome promotional slideshow: no redistribution grant established.
   'test/binaries/dos-games/rome-demo/',
   'binaries/dos-games/rome-demo/',
@@ -276,8 +281,6 @@ const neverPublish = p => {
 // this demonstration version ... to your friends, as long as you don't sell
 // it." Same footing as the RCT shareware already live.
 const PUBLISHABLE_OUTSIDE_BINARIES = [
-  // Diablo II local release draft: mounted installed files only. Publication pending owner approval.
-  'test/binaries/candidates/diablo-2-demo-installer/installed-extracted/',
   // Half-Life Uplink demo installed payload, including its original readme.
   // Keep the installer and other Half-Life editions outside this prefix.
   'test/binaries/candidates/half-life-uplink-installer/installed/',

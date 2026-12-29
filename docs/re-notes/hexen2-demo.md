@@ -111,3 +111,13 @@ no tracked leaks. Main advanced to `45cc99b8e` during the run (Sacrifice
 registration only); the runtime qualification above names the actual loaded
 build. Evidence, original pins, input timing and closure receipts:
 `scratch/runs/hexen2-current-first-movement-runtime-fix-20261212T3784/`.
+
+## 2026-12-28 blocking-hook startup crash
+
+The browser desktop entry crashed at startup, on the live site too, with
+`UNIMPLEMENTED API: WSOCK32.dll.#00109` at EIP 0x44d822. Once
+`gethostname` succeeds, GLHexen's address lookup at 0x42b639 calls
+`WSASetBlockingHook(0x42b3b0)` (ordinal 109), `gethostbyname`, then
+`WSAUnhookBlockingHook` (ordinal 110). The hook only cancels a lookup that
+takes too long. Both calls now keep the hook per thread and require
+`WSAStartup`. Our lookup answers at once, so the hook is never called.

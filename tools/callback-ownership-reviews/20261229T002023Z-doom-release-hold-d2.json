@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ac479febd22deae36ed801711d799c9296d286ef04d6d6575d411edc530ddf8d",
+      "sha256": "6131d7c2fe378f71bc1d0aae5e6717ad874650daddd08c4502b46da0dd65e5e2",
+      "reason": "Release branch only: the Diablo II demo row moves from DESKTOP_APPS back to LOCAL_CANDIDATE_APPS because its publication is pending owner approval. No callback, closure, file mount, persistence hook or lifetime changes."
+    }
+  ]
+}

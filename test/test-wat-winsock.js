@@ -372,6 +372,22 @@ async function main() {
       'startup on the other instance works after the zero-count error');
   });
 
+  check('WSASetBlockingHook keeps one hook per thread until it is unhooked', () => {
+    const hook = 0x42b3b0, other = 0x401000;
+    while ((wat.test_wsa_cleanup() | 0) === 0);
+    assert.strictEqual(wat.test_call_WSASetBlockingHook(hook) | 0, 0);
+    assert.strictEqual(wat.test_call_WSAGetLastError(), 10093);
+    assert.strictEqual(wat.test_call_WSAUnhookBlockingHook() | 0, SOCKET_ERROR);
+    assert.strictEqual(wat.test_wsa_startup(alloc(400)) | 0, 0);
+    assert.strictEqual(wat.test_call_WSASetBlockingHook(hook) | 0, 0, 'default hook, nothing kept from the failure');
+    assert.strictEqual(wat.test_call_WSASetBlockingHook(other) | 0, hook, 'returns the previous hook');
+    assert.strictEqual(sibling.test_call_WSASetBlockingHook(hook) | 0, 0, 'other threads keep their own');
+    assert.strictEqual(sibling.test_call_WSAUnhookBlockingHook() | 0, 0);
+    assert.strictEqual(wat.test_call_WSAUnhookBlockingHook() | 0, 0);
+    assert.strictEqual(wat.test_call_WSASetBlockingHook(0) | 0, 0, 'unhook restored the default');
+    assert.strictEqual(wat.test_wsa_cleanup() | 0, 0);
+  });
+
   check('WSACreateEvent resolves and creates a real manual-reset event', () => {
     const api = require('../src/api_table.json').find(a => a.name === 'WSACreateEvent');
     assert(api, 'WSACreateEvent must resolve by name');

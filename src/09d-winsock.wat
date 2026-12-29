@@ -155,6 +155,8 @@
   ;; explicit user count lets ordinary GUI message pumps avoid a host wire
   ;; poll when neither subsystem can consume a frame.
   (global $win16_dde_users (mut i32) (i32.const 0))
+  ;; Winsock 1.1 blocking hook of this thread; 0 is the default hook.
+  (global $wsa_blocking_hook (mut i32) (i32.const 0))
   (global $vsock_ntoa_buf (mut i32) (i32.const 0))
   (global $vsock_hostent (mut i32) (i32.const 0))
   (global $vsock_servent (mut i32) (i32.const 0))
@@ -4090,6 +4092,35 @@
     (call $vsock_set_error
       (select (i32.const 10022) (i32.const 10093) (i32.atomic.load (global.get $WSA_STARTED_SHARED)))) ;; WSAEINVAL / WSANOTINITIALISED
     (i32.store offset=0 (global.get $reg_base) (i32.const -1)))
+
+  ;; WSASetBlockingHook(lpBlockFunc) -- Winsock 1.1, WSOCK32 ordinal 109.
+  ;; Installs this thread's hook and returns the previous one; NULL stands for
+  ;; the default hook, which has no guest address here. The hook is what a
+  ;; blocking call spins on while it waits, and waits here yield to the host
+  ;; instead (see WSAIsBlocking), so it is recorded but never called.
+  ;; Hexen II brackets gethostbyname, which answers at once, with this pair.
+  (func $handle_WSASetBlockingHook (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+                                   (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+    (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED)))
+      (then
+        (call $vsock_set_error (i32.const 10093)) ;; WSANOTINITIALISED
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (return)))
+    (i32.store offset=0 (global.get $reg_base) (global.get $wsa_blocking_hook))
+    (global.set $wsa_blocking_hook (local.get $arg0)))
+
+  ;; WSAUnhookBlockingHook() -- ordinal 110. Restores the default hook.
+  (func $handle_WSAUnhookBlockingHook (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+                                      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+    (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED)))
+      (then
+        (call $vsock_set_error (i32.const 10093)) ;; WSANOTINITIALISED
+        (i32.store offset=0 (global.get $reg_base) (i32.const -1))
+        (return)))
+    (global.set $wsa_blocking_hook (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
   (func $handle_WSASetLastError (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
                                 (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
