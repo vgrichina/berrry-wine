@@ -142,6 +142,10 @@ function createServer(options = {}) {
         const body = Buffer.from(JSON.stringify({ approvals: await terminals.approvals() }));
         return sendBody(req, res, { 'Content-Type': 'application/json', Vary: 'Accept-Encoding' }, body);
       }
+      if (url.pathname === '/api/work-state') {
+        const body = Buffer.from(JSON.stringify(await reader.workSnapshot()));
+        return sendBody(req, res, { 'Content-Type': 'application/json', Vary: 'Accept-Encoding' }, body);
+      }
       if (url.pathname === '/api/state') {
         const data = await snapshot();
         // Parts the client already holds (?known=key.hash,...) are left out and

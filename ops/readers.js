@@ -652,7 +652,20 @@ function createReader(options = {}) {
     const warnings = [];
     return { agents: await sessions(warnings), warnings };
   }
-  return { root, emulatorRoot, inventoryRoot, snapshot, artifact, analyticsSnapshot };
+  // The watchdog needs current ownership/progress and session turn state, not
+  // corpus, run, artifact, registry or process telemetry. Keep the decision
+  // fields verbatim so switching this read cannot reset progress signatures.
+  async function workSnapshot() {
+    const todo = await readText(path.join(root, 'TODOS.md'));
+    const warnings = [];
+    const tasks = parseTasks(todo).map(task => {
+      const {id, owner, status, blocker, dependencies, next, evidence, notes} = task;
+      return {id, owner, status, blocker, dependencies, next, evidence, notes};
+    });
+    const agents = (await sessions(warnings)).map(({id, state}) => ({id, state}));
+    return {generatedAt: new Date().toISOString(), tasks, agents, warnings};
+  }
+  return { root, emulatorRoot, inventoryRoot, snapshot, artifact, analyticsSnapshot, workSnapshot };
 }
 
 module.exports = { createReader, parseTasks, parseSession, safeFile, logWindows, scanGoal };
