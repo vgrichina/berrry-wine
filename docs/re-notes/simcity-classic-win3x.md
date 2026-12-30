@@ -1,5 +1,11 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
+All167 compiler inputs,196 browser files,43 nonmusic originals and current
+fa535fe1/d0ccc1c8 modules verified. Fresh ROOT guardian/phase bindings were
+absent and the local browser reserve failed; no new original run or sound,
+construction, persistence or closure outcome was allocated.
+
 ## Owner1054 priority override and original media (2026-12-26)
 
 Owner1054 explicitly requests finding this game on archive.org and making it playable. This supersedes the earlier Owner1052 catalog-only/P4 scope for this game. All original binary inspection and guest input here serve Windows emulator compatibility; no Wine reference run is used.
@@ -201,3 +207,15 @@ At ROOT08:46:13 disposition, the fresh original remains unallocated: available d
 ROOT08:49:15 then requested a bounded LIGHT feasibility inspection of the existing successful native CLI route, explicitly allowing blocked closeout if its unchanged guard also fails. The retained `P1-simcity-runtime-phase-save-20261226/` driver uses native-supervise with a6000000000-byte live disk floor sampled every250ms, all seven actual leases, unchanged guardian RAM rules,480-second/200000-batch CLI bounds and a510-second supervision bound. That native route has no separate output cap or256MiB allocation reservation; the browser reservation is not altered or waived. Its old always-on Win16 trace wrote186612247 stdout bytes. Current test/run.js already supports frozen control, an explicit published module and scheduled set-win16-trace toggles, so an eventual distinct native diagnostic could keep tracing off through startup. None is executed here.
 
 The actual08:50:49 free-disk observation is **5565829120 bytes**, below even the native6000000000-byte floor. `native-cli-light-inspection.json` correctly records nativeDiskFloorPass=false. An erroneous board sentence saying this value passed was immediately corrected at08:51:03; it grants no authority. The native alternative therefore also remains unallocated, with no new glue, framework, compiler, lease, guest, endpoint or media read. Under ROOT's explicit failure disposition, this task publishes the proven caller repair and precise resource blocker, then releases ownership and stops. It does **not** complete the outstanding original construction/simulation/browser-closure goal.
+
+## 2026-12-30: retained startup initialization gate
+
+[New offline analysis of original28515](simcity-retained-init-diagnosis-20261230.md) authenticates its retained RAW and shows17 effect handles becoming nonzero while the device-initialized flag stays0, multimedia mode stays0 and the music basename stays empty. The captured startup interval has18 module13/ordinal130 entry-plus-loader groups and no SOUND/MMSYSTEM or dynamic131/132 context words. This narrows the next fresh diagnostic to the initialization-input result/branch; it does not explain original25951, qualify the failed historical trace, prove audible effects or justify a production fix. No guest, endpoint or music payload was used. Repeated local6GB-floor cancellation still blocks fresh worker admission.
+
+## 2026-12-30 post-cleanup prerequisite attempt
+
+[The fresh post-cleanup attempt](simcity-after-owner-cleanup-20261230.md) staged293 current-source files and passed both authored native normal/refusal controls. A renewed sub6GB disk dip stopped the worker before original launch. ROOT's later unused original handoff was revoked; no gameplay/audio/save/reload/Quit/final-census/finish claim follows. All48 unique fixture files were returned and physically verified,12 recorded PIDs absent/seven locks free, and box `bx_hz4wgudk` normally archived. Fresh worker/authority and durable resource recovery are required; the real-Windows sound reference remains pending.
+
+## 2026-12-30 current-source save and list reload
+
+[Fresh original construction, simulation, earned Save City, typed and list-selected RIVER.CTY reload, ordinary Exit, both full16-host/7-alias/input censuses, exactly-one awaited actual finish and normal whole closure pass](simcity-save-list-reload-current-20261230.md) on tested `7b59dc00c` / module `fa535fe1`. ROOT personally reviewed the road, residential/fire-station and reload captures, independently verified both raw audits and all31 recorded PIDs absent/seven locks free, and completed the interrupted author's evidence return. All461 generated files and the27,248-byte earned city are authenticated; box `bx_q33whkrt` was normally archived. The disk guard stopped the local worker after the original whole had exited0, so worker closeout remains classified interrupted. Durable list reload is now proved; sound, busy speed, perf and whole P1 remain OPEN. No speculative sound fix or music access; Windows reference7940 remains pending.

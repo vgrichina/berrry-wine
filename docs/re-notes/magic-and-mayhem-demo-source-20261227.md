@@ -48,3 +48,7 @@ The demo readme footer reserves Mythos copyright and states “Confidential and 
 Original Windows demo identity is established. Current authorized payload availability, complete distribution terms, nonmusic classification and installation mapping block recovery. Retail disc/RIP packages, community compatibility installers, remakes and *The Art of Magic* sequel demos cannot fill these gaps. The original-game authorship and August 1998 readme identify this candidate without importing any later edition's contents or terms.
 
 Evidence: `scratch/runs/P4-magic-and-mayhem-demo-source-20261227/` retains small metadata HTML, the original-demo document conversion/text, fetch receipts, focused document checks, report patch and Git publication receipt; `result.json` is written last. Documentation-only validation; no compiler/FULL or runtime tests. Remote box ID, state, expiry and stop receipt are all `null` because none was created.
+
+## WineHQ edition screen,30 December2026
+
+Wine34695/34696 explicitly concern Magic&Mayhem2:The Art of Magic, a separate target from this original1998 demo. [Batch source analysis](winehq-edition-batch-20261230.md) retains the distinctions and current unknowns. No payload or runtime was acquired; current exact-demo rating remains unknown and this source-only intake stays closed.

@@ -174,3 +174,7 @@ owned-path diff/whitespace checks and strict serialized Git publication. No
 compiler or runtime test is appropriate for this documentation-only change.
 Runtime/playability acceptance is false. Box ID/state/expiry/stop receipt are all
 null because no box was created.
+
+## WineHQ edition screen,30 December2026
+
+Wine23261 concerns Industry Giant2 and was historically fixed following5.0-rc6, so it cannot establish a failure in the original target. [Batch source analysis](winehq-edition-batch-20261230.md) retains the distinctions and current unknowns. No payload or runtime was acquired; current exact-demo rating remains unknown and this source-only intake stays closed.

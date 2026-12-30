@@ -137,6 +137,11 @@ function createServer(options = {}) {
         return res.end(JSON.stringify({ posted: true, message: line.trim(), status: 'Awaiting owner verification' }));
       }
       if (!['GET', 'HEAD'].includes(req.method)) return fail(405, 'Method not supported');
+      if (url.pathname === '/api/approvals') {
+        // Approval monitoring must not wait for corpus/session telemetry.
+        const body = Buffer.from(JSON.stringify({ approvals: await terminals.approvals() }));
+        return sendBody(req, res, { 'Content-Type': 'application/json', Vary: 'Accept-Encoding' }, body);
+      }
       if (url.pathname === '/api/state') {
         const data = await snapshot();
         // Parts the client already holds (?known=key.hash,...) are left out and

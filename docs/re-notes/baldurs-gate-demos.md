@@ -70,3 +70,19 @@ input. Screenshots are written under
 `build/local-candidate-smoke/baldurs-gate-demos/`.
 
 - 2026-12-08 [2144 current-published Candlekeep service-window readiness](../perf/baldurs-gate-service-gameplay-performance-window-20261208T2144.md): newly earned12980..12987=8412 actual guestms/DD1; full512/5×4442/19 beforeSTEP and independent original seed/endpoints/+40 statePNG exact, physicalUP/nativequeues/normalQuit. Preparation accepted; faithful capture placement PENDING, CPU/FPS null. Historical2088 +40 and BG0416 rejected allparts remain literal.
+
+## Owner1087: classic inventory corpus lead, 2026-12-30
+
+The [linked Victor post](https://x.com/Victor_CB9/status/2137910532455768322) shows the classic BG1 inventory interface, including the familiar Imoen/Xzar/Montaron party portraits. This is a visual family identification from the post's still thumbnail; its exact executable, expansion or visual mod cannot be established from that frame. Official X oEmbed metadata confirms the author,29-Dec post and interface caption. No video/audio or new game archive was fetched.
+
+This maps to existing corpus entries, rather than a new title:
+
+| Registered entry | Current local presence | Registered bytes | Executable identity |
+|---|---:|---:|---|
+| `baldurs_gate_interactive_demo` |304/304,0 missing|520,592,465|`BGDemo.exe`, SHA `ed7f1efd…343d9`, matches the pinned interactive build above|
+| `baldurs_gate_chapters_1_2_demo` |55/55,0 missing|653,010,356|`BGMain.exe`, SHA `af46f2df…3c10f`, matches the pinned Chapters build above|
+| `baldurs_gate_noninteractive_demo` |8/8,0 missing|52,381,414|`Baldur.exe`, SHA `0990036b…caa`, matches the pinned promotional build above|
+
+These counts come directly from the current `lib/apps.js` executable/file declarations and filesystem metadata. Only the executable hashes were freshly checked; this is not a new whole-payload hash audit, launch, gameplay result, inventory-screen reproduction or perf-corpus qualification. The existing remote source404 remains historical; it does not describe the currently present registered local set. Existing patches, failed attempts and qualification limits remain unchanged. No BG2/offloaded-title scope was reopened.
+
+Evidence: `scratch/runs/P4-owner1087-x-corpus-lead-20261230/` (`local-corpus-inventory.json`, official oEmbed response, thumbnail and receipt). Telegram1087 was acknowledged as7953/delivered; the substantive identification and existing-entry result was sent as7954. No duplicate game entry or download was needed.

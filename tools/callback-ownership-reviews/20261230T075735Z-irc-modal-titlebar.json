@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "6c552595435d03140167ff971a339d5d2bca7105221f53efd6891cdc86a42651",
+      "sha256": "16e147c596ee9e4aa3797e4a38ea40cdec62509a27cb72bafb9710a36a977418",
+      "reason": "Active cooperative guest DialogBox titlebar close uses the existing ordinary SC_CLOSE input queue and wake path already used by guest Workers, instead of recursively calling a guest procedure and force-removing its frame. The owning guest modal pump retains completion, deferred destruction and refusal authority. The only new read is the existing shared dialogbox_hwnd accessor; no new callback, retained closure, timer, actor substitution, fabricated return or relaxed invocation/window/thread/lifetime guard. Focused old-fail/new-pass tests cover exact queued event, no synchronous send/cancel/destroy, frame preservation, wake, Worker and unrelated modeless routing. Actual EndDialog nested lifecycle and dialog input ordering controls pass; normal FULL remains required. General callback ownership remains pending. Run IRC-modal-titlebar-fix-20261230."
+    }
+  ]
+}
