@@ -178,3 +178,30 @@ change this legacy fixed pool; both callers are obsolete and must not run.
 The next server needs a supported original configuration or another original
 Win32 daemon. Actual welcome, two joins, bidirectional peer transcripts and
 normal application shutdown remain required.
+
+## Window storage limit and restored experiment
+
+A complete bounded-window capacity increase was attempted in the two owned
+source files: window records, all identified parallel per-slot regions, bitmaps
+and retirement generations together. The standard region compiler refused
+both 512 and 384 entries: the enlarged fixed canonical update-rectangle
+storage leaves TEXT_DX_SCRATCH without space before the pinned THREAD_RPC
+region in the existing fixed 512 MB map. Memory limits and allocator guards
+were not changed. The attempted patch is retained in
+`window-capacity-layout-refused.patch`; this is not a committed implementation.
+
+Both source files were immediately restored byte-exact to published main.
+The generated region mirror never changed.
+`source-after-capacity-restore.json` rehashes all 167 actual compiler inputs
+and finds zero mismatches against the last passing FULL build. No new FULL
+or original run is claimed for the refused experiment. A true larger-window
+implementation needs a separate storage design; simply raising MAX_WINDOWS
+is insufficient.
+
+Alternative screening has not yet produced a runnable replacement daemon.
+The author's [IRCDSS page](https://www.colinjs.com/software.htm) targets
+Windows 7 or later, so that package was not downloaded for this Win98 test.
+The historical DALnet WinIRCd download endpoint timed out. The developer's
+[old UnrealIRCd SourceForge directories](https://sourceforge.net/projects/unrealircd/files/)
+currently establish source archives, not an acquired Windows executable.
+These discovery results do not qualify another server or an IRC pair.
