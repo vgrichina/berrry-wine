@@ -68,3 +68,46 @@ the clear device flag, or explain original25951's zero sampled output. No
 audibility, continuous-silence, performance, normal Quit, retirement or current
 module gameplay claim follows. Both earlier failed originals remain failed.
 No production fix is established or published here.
+
+## Follow-up: initialization file open actually fails
+
+A second retained-data analysis in
+`scratch/runs/P1-simcity-retained-openfile-diagnosis-20261230/`
+correlates the eighteenth load with its nested OpenFile failure. Its executable
+assertions also pass on independent output reproduction. No original is rerun.
+
+The first17 module13/ordinal130 entries return to SCW5:07a2, matching the
+effect-loading call in the retained original disassembly. The eighteenth
+returns to SCW5:0980, immediately after the initialization-input load at097b.
+Its loader record identifies entry segment70, offset011c. The observed segment
+layout agrees with the nested OpenFile return at that library's0166.
+
+That OpenFile entry and return are contiguous in the numeric stream, have
+matching module1/ordinal74 context and return EIP, and remove14 bytes, matching
+the far return plus its Pascal frame. AX is0xffff. The filename far pointer
+is identical in the outer initialization load and nested OpenFile entry. These
+checks establish a particular failed OpenFile return; they do not infer guest
+library return values from unrelated adjacent records.
+
+The same original's browser log is authenticated against its complete retained
+custody inventory. It records17 successful named effect TSF opens followed by
+one failed `C:\SOUND\.TSF` open at line223. The original loader's disassembly
+compares AX with0xffff at0166, follows its error path and explicitly zeroes AX
+at0179. SimCity's0980–0987 instructions store/test the load result and skip
+initialization on zero. This supplies a concrete static control-flow explanation
+for this startup's clear device flag. The guest-library return and branch
+were not separately sampled, so that last step remains an inference.
+
+The new view uses the now-known loader-record width solely for offline diagnosis.
+The frozen historical classifier, its90 unknown words, failed original, absent
+effects actions and incomplete closure remain unchanged. The cause of the
+different original25951's zero sampled output remains unknown. No production
+source changed.
+
+Before changing INI precedence, adding assets or claiming an emulator sound
+defect, a real Windows reference with the same43 nonmusic files and ordinary
+Music No / Sound Effects Yes settings is needed. In particular, determine
+whether ordinary effects work without SCWMUSIC.TSF and whether the same
+initialization failure occurs. This follows AGENTS.md's rule that reference
+behavior must come from a real Windows VM rather than Wine. No music file is
+requested, read or fetched by this analysis.
