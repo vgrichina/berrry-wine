@@ -54,7 +54,7 @@ identity, original media, local registration and limited input/audio evidence:
 
 | App | File |
 |---|---|
-| Cave Story (current fresh-New preparation and synthetic fixture blocker) | [cave-single-fresh-new-native-fixture-20261230.md](cave-single-fresh-new-native-fixture-20261230.md) |
+| Cave Story (native fixture qualified; visible fresh save, command-envelope blocker) | [cave-checkpoint-fixture-current-20261230.md](cave-checkpoint-fixture-current-20261230.md) |
 | Abe's Oddysee demo | [abes-oddysee-demo.md](abes-oddysee-demo.md) |
 | Age of Empires III trial | [age-of-empires3-demo.md](age-of-empires3-demo.md) |
 | Beyond Good and Evil demo | [beyond-good-evil-demo.md](beyond-good-evil-demo.md) |
