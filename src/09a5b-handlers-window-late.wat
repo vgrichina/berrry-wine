@@ -2684,11 +2684,18 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (local.set $client (call $wnd_get_parent (local.get $child)))
     (if (i32.eqz (call $mdi_client_state (local.get $client)))
       (then (return (i32.const 0))))
+    ;; WM_SETFOCUS activates only an inactive MDI child. The application's
+    ;; callback may already have handed focus to an edit descendant before
+    ;; chaining here. Reactivating the current child steals that focus back
+    ;; and recursively repeats its WM_SETFOCUS handler (original mIRC).
+    (if (i32.eq (local.get $msg) (i32.const 0x0007))
+      (then
+        (if (i32.ne (call $mdi_client_active (local.get $client)) (local.get $child))
+          (then (drop (call $mdi_client_register_child (local.get $child)))))
+        (return (i32.const 1))))
     (if (i32.or
           (i32.eq (local.get $msg) (i32.const 0x0001))  ;; WM_CREATE
-          (i32.or
-            (i32.eq (local.get $msg) (i32.const 0x0022)) ;; WM_CHILDACTIVATE
-            (i32.eq (local.get $msg) (i32.const 0x0007)))) ;; WM_SETFOCUS
+          (i32.eq (local.get $msg) (i32.const 0x0022))) ;; WM_CHILDACTIVATE
       (then
         (drop (call $mdi_client_register_child (local.get $child)))
         (return (i32.const 1))))

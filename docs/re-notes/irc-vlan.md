@@ -323,3 +323,35 @@ modules also passed the existing synchronous reverse lookup regression.
 Evidence: `scratch/runs/IRC-async-reverse-20261230/`, final build and four
 `final-*.log` focused runs. This implementation alone does not establish a
 two-client original application exchange; that requires a fresh runtime.
+
+### Channel focus recursion isolated, 30 December
+
+A fresh original run on published `b7a835973` and module `df99d1b7` completed
+reverse lookup, sent JOIN, received the daemon's JOIN/353/366 responses, and
+created the channel window. It then trapped before Bob started. A separate
+fresh diagnostic with selected paint/focus APIs showed that paint callbacks
+return normally. The loop is instead in MDI focus default processing:
+mIRC's child `WM_SETFOCUS` handler selects its edit descendant, then chains to
+`DefMDIChildProcA`. Our default reactivated the already active MDI child,
+stole focus back from the edit, and repeated the set/kill notifications until
+the unchanged invocation guard trapped.
+
+[Microsoft's A/W contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-defmdichildproca)
+activates the child on WM_SETFOCUS only when it is not already active. The
+minimal correction treats that already-active default message as handled
+without another focus transfer. Explicit activation and other MDI messages
+retain their existing paths. The ANSI/Wide regression reproduces the lost
+focus before the fix, checks preservation after an application-selected
+descendant, verifies inactive-child activation, and preserves stdcall cleanup.
+
+Both failed offloaded scopes were closed and their raw evidence returned
+with verified hashes before normal archival. No two-client chat or ordinary
+application Quit was proved by these failures. Evidence:
+`scratch/runs/IRC-pair-after-reverse-20261230/` and
+`scratch/runs/IRC-channel-paint-diagnostic-20261230/`; fix validation is in
+`scratch/runs/IRC-mdi-focus-fix-20261230/`.
+
+The corrected source passed the normal locked FULL build, the extended
+ANSI/Wide MDI default-procedure suite and the MDI child resize regression.
+The retained pre-fix failure and post-fix passes establish this focus defect;
+they do not substitute for the pending fresh original pair run.

@@ -62,6 +62,27 @@ const extraWat = String.raw`
       (local.get $child) (i32.const 1) (i32.const 0) (i32.const 0)))
     (local.get $child))
 
+  (func (export "test_make_descendant") (param $parent i32) (result i32)
+    (call $test_make_window (local.get $parent) (i32.const 0) (i32.const 17)))
+  (func (export "test_select_focus") (param $hwnd i32)
+    (call $set_focus (local.get $hwnd)))
+  (func (export "test_def_child_focus") (param $wide i32) (param $child i32)
+      (param $previous i32) (result i32)
+    (local $saved i32) (local $before i32) (local $result i32)
+    (local.set $saved (i32.load offset=16 (global.get $reg_base)))
+    (local.set $before (local.get $saved))
+    (if (local.get $wide)
+      (then (call $handle_DefMDIChildProcW
+        (local.get $child) (i32.const 7) (local.get $previous)
+        (i32.const 0) (i32.const 0) (i32.const 0)))
+      (else (call $handle_DefMDIChildProcA
+        (local.get $child) (i32.const 7) (local.get $previous)
+        (i32.const 0) (i32.const 0) (i32.const 0))))
+    (local.set $result (i32.load (global.get $reg_base)))
+    (global.set $test_mdi_delta (i32.sub (i32.load offset=16 (global.get $reg_base)) (local.get $before)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $saved))
+    (local.get $result))
+
   (func (export "test_active") (param $client i32) (result i32)
     (call $mdi_client_active (local.get $client)))
   (func (export "test_focus") (result i32)
@@ -239,6 +260,26 @@ const extraWat = String.raw`
     'WM_MDINEXT wraps at the last child');
   assert.strictEqual(e.test_client_message(client, 0x0229, 0, 0) >>> 0, first,
     'WM_MDIGETACTIVE returns the selected child');
+
+  // An MDI child may select its edit control from WM_SETFOCUS before
+  // chaining to DefMDIChildProc, exactly as original mIRC does. The default
+  // activates only an inactive MDI child; an already active child must not
+  // steal that focus back and recursively trigger another set/kill pair.
+  const descendant = e.test_make_descendant(first) >>> 0;
+  for (const wide of [0, 1]) {
+    e.test_select_focus(descendant);
+    assert.strictEqual(e.test_focus() >>> 0, descendant);
+    e.test_def_child_focus(wide, first, frame);
+    assert.strictEqual(e.test_mdi_delta(), 20, 'default child focus preserves A/W stdcall cleanup');
+    assert.strictEqual(e.test_active(client) >>> 0, first);
+    assert.strictEqual(e.test_focus() >>> 0, descendant,
+      'already active MDI child default preserves the focus selected by its callback');
+    e.test_select_focus(second);
+    e.test_def_child_focus(wide, second, first);
+    assert.strictEqual(e.test_active(client) >>> 0, second,
+      'default focus still activates a previously inactive MDI child');
+    e.test_client_message(client, 0x0222, first, 0);
+  }
 
   const observed = e.guest_alloc(4) >>> 0;
   const proc = e.guest_alloc(32) >>> 0;
