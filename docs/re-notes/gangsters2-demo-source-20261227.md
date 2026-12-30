@@ -52,3 +52,7 @@ Recovery must therefore stop at these reproducible document checks:
 Ignored evidence: `scratch/runs/P4-gangsters2-demo-source-20261227/`. It retains document responses, HTTP provenance, original text-only RTF documentation, rough text extractions for searching, checks, an owned report patch and publication receipt; `result.json` is written last. RTF text extractions are aids, not faithful rendered editions. No game archive/executable/music/recording/media download, runtime/browser/emulator/lease, compiler/FULL, source/registry/test/shared-index edit, remote box, perf run, worker or deployment occurred. Box ID/state/expiry/stop receipt: all null.
 
 Outcome: authentic original Windows demo identified; exact licence and selective nonmusic recovery blockers documented. No playability, installation success, audio or performance claim.
+
+## WineHQ source follow-up,30 December2026
+
+[German-demo historical issues](gangsters2-winehq-screen-20261230.md) have primary fixed/closed evidence: menu mouse27142 in1.3.23, video test28491 around1.3.37 and timing28577 in1.5.8. They do not establish current unresolved Wine failures or validate the English edition. Current exact-demo rating and tested-byte identity remain unknown. No payload/runtime was acquired; the original selective-media intake remains closed.
