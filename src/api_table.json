@@ -43245,5 +43245,12 @@
     "test_call": true,
     "convention": "stdcall",
     "hash": 1244460290
+  },
+  {
+    "id": 5100,
+    "name": "waveInMessage",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3439683442
   }
 ]
