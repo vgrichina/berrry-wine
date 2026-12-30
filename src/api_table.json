@@ -43245,5 +43245,13 @@
     "test_call": true,
     "convention": "stdcall",
     "hash": 1244460290
+  },
+  {
+    "id": 5100,
+    "name": "GetSystemTimeAdjustment",
+    "nargs": 3,
+    "test_call": true,
+    "convention": "stdcall",
+    "hash": 490072372
   }
 ]

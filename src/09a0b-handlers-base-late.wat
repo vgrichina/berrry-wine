@@ -2269,6 +2269,23 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
+  ;; GetSystemTimeAdjustment — the virtual calendar has millisecond resolution
+  ;; and no programmed periodic slew. Both nominal increments are therefore
+  ;; 10000 100-ns units, with adjustment disabled (TRUE). This is a query of
+  ;; the emulated clock, not the host machine's timer hardware.
+  (func $handle_GetSystemTimeAdjustment (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (i32.or (i32.eqz (local.get $arg0))
+          (i32.or (i32.eqz (local.get $arg1)) (i32.eqz (local.get $arg2))))
+      (then
+        (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+      (else
+        (call $gs32 (local.get $arg0) (i32.const 10000))
+        (call $gs32 (local.get $arg1) (i32.const 10000))
+        (call $gs32 (local.get $arg2) (i32.const 1))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 1))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+
   ;; API 627: SetLocalTime — process virtual calendar, local SYSTEMTIME input.
   (func $handle_SetLocalTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32) (local $ok i32)

@@ -1,0 +1,56 @@
+# IRC client/server compatibility
+
+Owner request, 2026-12-30: find an original Windows IRC server/client pair
+that exchanges messages inside the emulator's virtual LAN, trying mIRC first.
+Public Internet IRC is a separate capability: `vsock_connect` admits room
+addresses and rejects external destinations with WSAENETUNREACH. No gateway
+or public deployment was added.
+
+## First candidates and startup finding
+
+Run: `scratch/runs/owner1083-1085-irc-vlan-20261230/`.
+
+- [Beware IRCd 1.6.3](https://www.bircd.org/ircd/download.html), original
+  Win32 ZIP, 188,533 bytes, SHA-256
+  `e5ae7a8dae63358392394abc02aa60e5ddc79342797bf334fe7e6076fbba4552`.
+  The publisher's [requirements](https://www.bircd.org/ircd/required.html)
+  list Windows 95. Use the daemon, not the separate IRC services package.
+  Its documented INI switches disable DNS and ident lookups for this isolated
+  room; the test config uses `irc.vlan.test` and client port 6667.
+- mIRC 6.35, original executable extracted without running installers from
+  the historical TG007 archive. The archive has an outer NSIS container and
+  a nested installer; exact outer, inner and executable hashes are retained
+  in `acquisition.json`. The bundled readme identifies version 6.35.
+  The current publisher's old-version link returned HTML, which was retained
+  as failed acquisition evidence and never executed. No music was acquired.
+
+On source `a6db8532794921b701d059e4b9aa738f0bb44082` with the December 30
+P0 module, the original UPX-packed daemon exited normally at batch 337
+without listening. The complete fresh API trace establishes the immediate
+boundary: `GetProcAddress("GetSystemTimeAdjustment")` returned zero and the
+loader immediately called `ExitProcess(0)`. This is a startup compatibility
+failure, not evidence that the VLAN TCP implementation failed.
+
+## Clock query implementation
+
+`GetSystemTimeAdjustment` now reports the emulator's existing unslewed,
+millisecond-resolution virtual calendar: adjustment and increment 10,000
+100-nanosecond units, adjustment-disabled TRUE. The query does not read or
+change the host's clock. All three outputs are required; NULL fails with
+ERROR_INVALID_PARAMETER before any output is written. Successful queries
+preserve last error. Guest DWORD stores handle sparse page boundaries.
+The API is appended to the stable API table and exported by the generated
+KERNEL32 image.
+
+Contract: [Microsoft GetSystemTimeAdjustment](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemtimeadjustment).
+No programmable clock-slew setter is claimed.
+
+Focused regression: `node test/test-system-time-adjustment.js` exercises
+actual WAT outputs, sparse DWORD crossings, canaries, NULL failures without
+partial publication, last error, stdcall cleanup and overlapping outputs.
+The normal unit-tier collector discovers the test.
+
+An IRC chat is **not yet qualified**. Required follow-up: fresh original
+daemon startup, two original clients on distinct room IPs, channel join,
+bidirectional unique message receipt, and bounded normal cleanup. A listener,
+source compatibility, or a successful clock API test alone is insufficient.

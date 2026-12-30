@@ -2382,6 +2382,7 @@
     { "name": "WritePrivateProfileStructA", "api": "WritePrivateProfileStructA", "ordinal": 663 },
     { "name": "WritePrivateProfileStructW", "api": "WritePrivateProfileStructW", "ordinal": 664 },
     { "name": "InitializeSListHead", "api": "InitializeSListHead", "ordinal": 665 },
-    { "name": "RegGetValueA", "api": "RegGetValueA", "ordinal": 666 }
+    { "name": "RegGetValueA", "api": "RegGetValueA", "ordinal": 666 },
+    { "name": "GetSystemTimeAdjustment", "api": "GetSystemTimeAdjustment", "ordinal": 667 }
   ]
 }
