@@ -2,6 +2,12 @@
 
 ## Local caller preparation (2026-12-30)
 
+[Fresh post-cleanup caller controls](heroes3-after-owner-cleanup-preparation-20261230.md):
+current release and original assets authenticate; 59 fresh caller/support sources
+compose the reader and cancellation-inventory repairs. Callback33, reader7,
+inventory10, local persistent-queue finish2, phase-contract24 and transport8 pass.
+Distinct ROOT box/phase grants remain prerequisites; original gameplay is UNRUN.
+
 [Fresh light scope closed before allocation](heroes3-light-original-after-irc-20261230.md):
 current 167 compiler inputs, 196 static files and 30 local media pins authenticate.
 Historical CLI disk admission fails; maintained remote caller lacks fresh
