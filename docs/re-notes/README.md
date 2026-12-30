@@ -54,6 +54,7 @@ identity, original media, local registration and limited input/audio evidence:
 
 | App | File |
 |---|---|
+| Cave Story (new save exported and First Cave reached; guarded approach closed) | [cave-real-input-save-gameplay-20261230.md](cave-real-input-save-gameplay-20261230.md) |
 | Cave Story (remote Node copy staged; real input shape blocks checkpoint admission) | [cave-remote-node-save-gameplay-20261230.md](cave-remote-node-save-gameplay-20261230.md) |
 | Cave Story (save envelope fixed offline; staging deadline closed before game) | [cave-save-envelope-current-20261230.md](cave-save-envelope-current-20261230.md) |
 | Abe's Oddysee demo | [abes-oddysee-demo.md](abes-oddysee-demo.md) |
