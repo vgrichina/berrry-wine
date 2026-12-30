@@ -398,3 +398,69 @@ The reviewed normal locked FULL then passed, with all 495 source boundaries
 unchanged. This is a host input-routing change; the `fa535fe1` WebAssembly
 module bytes remain unchanged. The pending original test must bind the new
 renderer source as well as that module.
+
+### Working original pair, 30 December
+
+**BewareIRCD 1.6.3 for Windows plus two mIRC 6.03 clients passed the fresh
+application test** on published `04b523b12513b43dbed66db4fd84a930d31f28cd`.
+The normal module is `fa535fe1ee82411acc0591c60b2af33f8aae37906bde493feb8c97d92e08c28f`;
+the corrected renderer input file is `16e147c596ee9e4aa3797e4a38ea40cdec62509a27cb72bafb9710a36a977418`.
+The retained original executables are unchanged.
+
+The supported original mIRC command line `-s10.0.0.1:6667` selects the local
+server at startup. The [publisher's command-line reference](https://www.mirc.com/help/html/command_line.html)
+describes this server option. Use separate ordinary INI files with Alice/Bob
+names and addresses, and virtual IPs 10.0.0.2/10.0.0.3. The original daemon uses
+10.0.0.1 and port 6667, with NTservice, DNS lookup and ident disabled in its
+configuration. The network is the production ProcessHub virtual LAN, not host
+TCP, an external IRC network, or a browser WebRTC room.
+
+The fresh driver uses supported free-running `--real-ticks`, the pinned Node
+24.18.1 runtime and 529 authenticated runtime/original-file entries. About
+closes through the actual title-bar input path and its DialogBox return is
+explicitly awaited. Any Channels Folder uses its live caption geometry and
+must also return before proceeding. The original clients then join `#berrry`
+and receive each other's messages:
+
+```
+<Alice> A2B_CLI_1234
+<Bob> B2A_CLI_5678
+```
+
+Both original `/savebuf` files contain the opposite exact token. ROOT viewed
+both final captures: each shows the channel, Alice/Bob user list and both
+messages, without the prior folder overlay or blank desktop. This proves
+visible two-way original application chat, beyond successful socket calls or
+server forwarding alone.
+
+The original daemon accepts OPER, grants operator status, processes DIE and
+calls ExitProcess(0). Each original client then executes its documented
+`/exit -n` command and exits 0. All three awaited controlled reports pass with
+actual pipe EOF, gzip completion and fsync, no termination attempts and no
+signals. The native supervisor exits 0 with no leaked processes. The final
+5,129,467 byte evidence archive was retrieved and SHA-256 verified before box
+shutdown. An independent audit of both isolated selected-runtime targets found
+all 35 supervised process observations absent across 11 scopes, both sets of
+529 staged files unchanged, and all seven leases simultaneously free.
+
+The earlier unsupported/configuration-failed scopes remain failures. In
+particular, the bare default-startup Options path did not complete channel
+creation and remains unqualified; adding only the saved server preference did
+not fix it. The working command-line configuration does not establish that
+all mIRC options or startup paths work. No capacity expansion, game binary
+patch, public deployment, browser WebRTC acceptance or performance result is
+claimed.
+
+Reproduction and raw evidence:
+`scratch/runs/IRC-original-pair-after-titlebar-20261230/cli-pair.cjs`, its fresh
+launch/grant, `cli-outcome-response.json`, `cli-returned/`, all failed-scope
+archives and `both-target-closure-response.json`. Earlier partial chat evidence
+is retained separately in `IRC-original-pair-after-focus-20261230`; it does not
+inherit this final run's successful ordinary exits.
+
+The owned box `bx_t66aewpj` archived normally at 08:08:51.032Z; stop operation
+`stop_2e58d774e7573ae5` is completed, nonforced and error-free. Both returned
+transcripts, both personally viewed captures, opposite-destination wire data,
+three actual successful controlled joins and the native/archival receipts are
+cross-checked in `outcome-verified.json`. The original client exit command is
+also described in the [publisher's command reference](https://www.mirc.com/help/html/mirc_commands.html).
