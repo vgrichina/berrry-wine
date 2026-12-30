@@ -84,3 +84,58 @@ Before another original, address the Ops disk headroom or identify its
 avoidable write burst. Use a fresh worker, run, namespace and authority;
 preserve the six-GB guard and unchanged movement restrictions. Do not retry
 this original or contact its old renderer endpoint.
+
+## P2 metadata investigation: snapshot staging burst
+
+Run `scratch/runs/P2-cave-disk-burst-20261230T2010/` observed a substantial
+platform writer without opening transcripts, databases or snapshot payloads.
+The exact historical 19:39 writer remains unproved: the guard retained its
+signal event, not contemporaneous writer identities or allocation deltas.
+
+Three finite sample series (13 at five-second intervals, 91 at one-second
+intervals, then 61 privileged metadata samples at one-second intervals) caught
+the following mechanism. Unprivileged process I/O omitted root-owned writers;
+the last series included them, reading only process identity/I/O counters,
+descriptor paths/access flags and file allocation/mtime metadata.
+
+- At `20:13:12.842Z`, `ascii-capture` PID 36746, start token `248763123`,
+  wrote `engine/chunk-*` files beneath
+  `/var/lib/ascii-snapshot-staging/inc-snapshot-primary-e235bdbb/`.
+  Its `write_bytes` rose from 81,342,464 to at least 1,195,057,152 before exit.
+- `tar` PID 36842, start token `248763130`, used that same staging directory
+  and held the changing coordinator rollout open for reading. That file was
+  approximately 3.85 GB; this establishes a source path without reading it.
+- Free space fell from 6,488,164,352 bytes at `20:13:08.717Z` to
+  6,040,551,424 at `20:13:21.144Z`, then recovered to 6,482,247,680 by
+  `20:13:57.288Z`. Open chunk sizes, allocation and writer counters changed
+  through the dip. The earlier unprivileged series also caught a recovered
+  348,696,576-byte dip, but could not attribute its root-owned writer.
+- The 10.6-GB `thread_history_1.sqlite` file's size, allocated bytes and mtime
+  remained unchanged throughout the privileged series. Its size does not
+  explain this observed dip. This does not exclude it from historical captures.
+
+This is direct evidence of a current snapshot-staging burst and a plausible
+mechanism for the earlier guard crossing, not proof that this exact process
+caused the 19:39 cancellation. Repository writer review covered watchdog
+rollout gzip/state/pruning, analytics cache publication and launcher streaming
+gzip. None established a repository defect responsible for the observed
+platform chunk writes. The capture executable is installed at
+`/opt/ascii-agent/ascii-capture`; its implementation is outside this checkout.
+No executable fix was invented, no build/game was launched, and no guard,
+snapshot exclusion, service, database or stored asset was changed.
+
+Before another original, the concrete prerequisite is platform-owner access to
+the capture implementation and its 19:39 process/allocation metadata, followed
+by a reviewed bound on local snapshot spool allocation/backpressure that fits
+above the unchanged six-GB floor while preserving snapshot recovery. The
+observed approximately 448-MB transient is a lower bound, not a safe budget.
+Do not treat idle free space or this completed investigation as admission for
+another original. No box was created by P2.
+
+The investigation worker itself was interrupted at `20:15:22.074Z` by the
+unchanged disk guard at 5,988,200,448 free bytes. The launcher signal audit
+identifies guard PID 4096506; its event gzip is fsynced but incomplete and its
+final message is empty. ROOT retained the metadata and completed this report
+after verifying both worker and launcher absent. The sampling ended before
+that second crossing, so it does not identify that crossing's exact writer.
+No failed worker or runtime was restarted.
