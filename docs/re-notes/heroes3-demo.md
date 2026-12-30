@@ -2,6 +2,11 @@
 
 ## Local caller preparation (2026-12-30)
 
+[Fresh light scope closed before allocation](heroes3-light-original-after-irc-20261230.md):
+current 167 compiler inputs, 196 static files and 30 local media pins authenticate.
+Historical CLI disk admission fails; maintained remote caller lacks fresh
+worker/run guard context and phase handoffs. Gameplay/audio/input/Quit are unrun.
+
 [Direct-owner reader repair](heroes3-owner-read-fix-20261230.md) passes seven local checks on the production host class. It fixes the operator expression from the closed startup attempt; original startup and gameplay still need a fresh runtime.
 [Cancellation-marker inventory repair](heroes3-cancel-inventory-fix-20261230.md) passes ten local filesystem checks while retaining the existing caps, symlink rejection and unrelated unknown-file errors.
 
