@@ -1,5 +1,10 @@
 # Elasto Mania 1.0
 
+[2026-12-30 current-source public regression preparation](elasto-current-source-preparation-20261230.md):
+current IRC release authenticated; omitted static-probe dependency repaired;
+actual extracted package and current caller controls pass. Light preparation
+only: no current original/runtime grant, box or gameplay/closure claim.
+
 [2026-12-12 browser first-acceleration attempt: primary SIGTERM at level menu](elasto-mania-browser-first-acceleration-20261212.md).
 
 Registered executable: `test/binaries/candidates/elasto-mania/Elma/Elma.exe`,
