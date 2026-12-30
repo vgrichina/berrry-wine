@@ -235,3 +235,64 @@ The focused suite and normal Node24 locked FULL pass, including the new
 dispatch-table page crossing at API 5120. Evidence logs:
 `optional-import-focused-4.log` and `optional-import-2-full-build.log`.
 No fresh original-daemon runtime or IRC chat is claimed by these tests.
+
+## Fresh remote original startup and registration, 30 December
+
+Owner1063's authorized gameplay offload provided a fresh noEnv, 16 GB box,
+`bx_gre6zffr`, named `wine-bench-irc-vlan-202612300652`, with a 30 minute lifetime.
+Only selected runtime dependencies, fonts, the passing modules, pinned
+Node 24.18.1 and the original IRC files were staged; there was no repository
+checkout, clone, compiler or source adoption on the box. All 529 staged files
+were authenticated. Tested main was `a78c69a91`, differing only in documents
+from the passing merged P0 source `8a9d33711`; the normal module SHA-256 was
+`2af1d14d3092ec0869d3c779e0c66a359ddfc7bf1fd318ce8d335090a40c0868`.
+
+Preparatory upload and Node package-metadata failures remain preserved.
+The final runtime includes package.json metadata needed to resolve staged
+package entry points. An actual native supervisor fixture exited 0 without
+leaked children before an original was admitted. Startup 6 GB + 256 MiB reserve,
+continuous 6 GB disk guard, 3 GB ongoing RAM floor, seven nonblocking leases and
+fixed runtime/cleanup deadlines were retained. No local reserve exception was
+applied.
+
+The full API trace first exceeded its unchanged log cap. A later caller also
+exposed basic API-name output that needed `--quiet-api`; its host write failure
+is retained. A 200 batch observation remained inside the original UPX startup.
+With quiet output, all 5,000 deterministic service-clock batches completed but
+the program remained in clock calibration. These are failed or incomplete
+startup scopes, not proof of an emulator clock defect or a reason to raise
+their caps. An incompatible `--real-ticks --frozen` caller was refused before
+guest loading; that mistake is retained as well.
+
+The CLI documents wall-clock mode for networked processes. In a separate fresh
+supported free-running `--real-ticks` scope, the unchanged original
+BewareIRCD 1.6.3 reached its port 6667 listener at batch 627. Diagnostic controller
+Quit, process exit 0, actual pipe EOF, gzip completion/fsync and outer exit 0
+followed. Controller Quit is distinct from an ordinary daemon Quit.
+
+A fresh three-program caller then launched the original daemon and mIRC 6.03
+over the production ProcessHub VLAN. Retained wire data shows Alice's
+NICK/USER, the daemon's PING, Alice's PONG, the daemon's 001 welcome and version
+1.6.3 identification, and Alice's subsequent USERHOST request/reply. This is
+stronger than a TCP handshake: the original server accepted and registered one
+original client. It still does not prove a two-client channel exchange.
+
+Alice then stopped at the exact absent `WSAAsyncGetHostByAddr` API, before the
+channel/Bob/message assertions. Its retained seven-argument frame supplies an
+IPv4 address, destination HWND/message, output buffer and 1024 byte capacity.
+The already-implemented synchronous reverse lookup and asynchronous hostname
+queue are relevant to the next compatibility fix. No missing API was bypassed
+or made to report success. The pair's inherited scope-prose error is retained
+with an explicit erratum; it is not used as evidence of new owner approval.
+
+The pair failed, with native exit 1 and no leaked processes; server termination
+on cancellation is not ordinary Quit. All supervised identities were absent,
+all seven leases were reacquired together, and all 529 staged hashes remained
+unchanged. The 342,936 byte evidence archive was retrieved and SHA-256 verified
+before the box stopped normally at 07:13:50.819Z. Stop operation
+`stop_3b6cb89f66b9ba8d` is completed, nonforced and error-free, with the box
+archived. No performance numbers, browser WebRTC result, two-client chat,
+ordinary original Quit or public deployment is claimed.
+
+Evidence: `scratch/runs/IRC-remote-admission-20261230/`, including returned raw
+logs, wire frames, caller inputs, native receipts and source/module manifests.
