@@ -535,3 +535,53 @@ the GMS1.4 HD port is the slow one.
   speed for room speed 30. The guest main Worker used 590-612 ms/s, so it
   has headroom. rpcWait was still 30 ms/s (the reg_open_key above). The low
   fps was the loaded laptop, not the game.
+
+## Popular freeware/demo batch (2026-12-29, run 20261229-gm-popular)
+
+Twelve popular Game Maker titles, registered `localOnly` in `lib/apps.js`;
+sources and terms are in `test/binaries/SOURCES.md`. All runs are
+headless on a cloud box (`--d3d9-gps=software`), not a browser, and say nothing
+about fps. "Moves" means held direction keys moved the player between frames.
+
+| App | Reached | Route |
+|---|---|---|
+| `undertale_demo_gm8` | Moves in the first room | Z / arrows through name entry |
+| `untitled_story_gm7` | Moves, leaves the nest | Enter: mode, slot; type a name (WM_CHAR); Enter |
+| `jumper_gm`, `jumper_two_gm5` | Moves | title, then arrows |
+| `jumper_three_gm7` | Moves in Sector 1 | name needs `keypress`; several S presses pass the level card |
+| `karoshi_gm7`, `karoshi2_gm7` | Moves | title, then arrows |
+| `garden_gnome_carnage_gm7` | Moves | title, then arrows |
+| `princess_remedy_gm7` | Moves | dialogue advances with Z/Space, not Enter; extra presses restart it |
+| `hyper_princess_pitch_gm5` | First room and controls shown | movement not shown |
+| `karoshi_factory_gm7` | Moves in level 1 | N starts a new game; Z jumps |
+| `flail_gm7` | Stage 1-1 loads | 4-letter name by `keypress`, Enter, RIGHT LEFT UP DOWN JUMP FLY CANCEL keys, Enter x4; play icon is 5 right, zone 1 is Down |
+
+Emulator fixes that came out of it:
+
+- **INI flush.** GM's `ini_close` ends with
+  `WritePrivateProfileStringA(NULL, NULL, NULL, file)`. We created an empty
+  file, and An Untitled Story then reported "Record File Corrupt". An all-NULL
+  call now returns 0 and touches nothing.
+- **Negative client area.** A GM7 window is born 0x0 and clamped to the
+  112x27 minimum, one pixel shorter than our 28px frame. The client height came
+  out as -1, read back as 65535, and the game centred itself off screen.
+  `$defwndproc_do_nccalcsize` now never goes below an empty client.
+- **Present to another window.** GM7 passes its form's current HWND as
+  `hDestWindowOverride` on every `Present`. Delphi destroys and recreates that
+  window when the form goes borderless, and we kept drawing to the destroyed
+  one: the game ran, the screen was black. `$d9g_present` now honours it.
+- **FLaiL audio.** The WAT BASS has no compressed streams. The row loads the
+  game's own `bass.dll` through `dlls:`.
+- Also DirectMusic GSM segments, `waveInMessage` and D3D8 `CopyRects`
+  read-back.
+
+Open:
+
+- GM's own "Error Messages" window comes up black although its paint calls run.
+- FLaiL crashes on exit after such an error (a call through a freed object).
+- On a 640x480 desktop An Untitled Story puts its own caption at y=-24: it
+  centres a 508px window on 480 lines. That is the game's arithmetic.
+- An end-of-run `--png` reads the D3D back buffer, not the screen, so it hid
+  the black-window bug above. Check `--input=B:png:F` or `--png-canvas`.
+- `test-d3d9-gps-caps` and `test-d3d9-state-guard` fail on unmodified main
+  6e0940260 as well.
