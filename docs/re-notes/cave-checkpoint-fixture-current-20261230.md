@@ -170,3 +170,21 @@ Profile payload is unavailable. The old missing Profile is not reconstructed.
 A future route must start with a newly authorized caller/run and earn a fresh
 ordinary save; none
 of this run's closed handles or grants can be reused.
+
+## Closed transport archive recovery
+
+After closure, ROOT consolidated this run's `caller-v1/api-response-raw` and
+`caller-v1/api-transport` spools. Their byte-exact contents are retained beside
+the original paths as `<directory>.archived-20261230T1710.tar.gz`, with a
+`.index.json.gz` listing every original file's size and SHA-256 and a
+`.RECOVERY.txt` recipe. Every file was verified in the durable archive before
+its unpacked copy was removed; selective recovery was then checked again.
+To restore a spool when needed, run `tar -xzf ARCHIVE -C CALLER_DIRECTORY`.
+Individual members can be read with `tar -xOf ARCHIVE MEMBER`, avoiding a full
+unpack. Caller code, ordinary saves, captures, modules and game assets remain
+unpacked and unchanged. This storage change does not revise the run outcome.
+
+The six-archive verification and recovery records are in
+`scratch/runs/P0-cave-own-spool-archive-20261230T1710/`. Fresh callers should
+derive required scripts and immutable inputs, without copying historical
+transport spools or archives into a new run.
