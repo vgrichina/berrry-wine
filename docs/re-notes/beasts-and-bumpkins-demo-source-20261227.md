@@ -48,3 +48,7 @@ Retail ISO/rips, modern compatibility bundles and fan patches are not substitute
 ## Evidence and validation
 
 Ignored evidence: `scratch/runs/P4-beasts-and-bumpkins-demo-source-20261227/`. Contains selected metadata/document HTML, archive JSON, publisher PDF/text, retrieval manifest, report patch and focused document checks; `result.json` is written last. No payload/media, runtime, browser, emulator, lease, compiler/FULL, registry/test/shared-index edit, worker, remote box or performance run. Box ID/state/expiry/stop receipt: **null**. Report checks validate the cited metadata fields, member names, document restrictions and report boundaries; no game acceptance is asserted.
+
+## WineHQ edition screen,30 December2026
+
+Wine48381 was resolved NOTOURBUG in2024 after a graphics-driver/distribution update; its owned-copy report does not establish a demo failure. [Batch source analysis](winehq-edition-batch-20261230.md) retains the distinctions and current unknowns. No payload or runtime was acquired; current exact-demo rating remains unknown and this source-only intake stays closed.
