@@ -156,13 +156,25 @@ renderer keypress routing had left the edit empty in an earlier preserved
 failed scope. This is Win32 emulator input, not host keyboard capture, and
 does not yet qualify browser input routing.
 
-The full daemon startup trace explains a concrete prerequisite: 335 window
-creation attempts, only 256 allocated. Its hidden XSocketWindowClass pool
-exhausts the emulator window table, and the listener later calls
-WSAAsyncSelect with HWND zero. It never accepts the incoming connection.
-The documented INI setting `MaxClients=512` is excessive for a two-client
-test. A fresh caller `vlan-chat603-small-pool.cjs` mounts `MaxClients=16`
-without changing the original executable or emulator window capacity. Its
-first finite admission window refused insufficient startup disk reserve;
-that scope allocated no runtime. Actual welcome, two joins, bidirectional
-peer transcripts and normal application shutdown remain required.
+The full daemon startup trace establishes 335 window creation attempts and
+only 256 allocated. The hidden XSocketWindowClass pool exhausts the emulator
+window table, and the listener later calls WSAAsyncSelect with HWND zero.
+It never accepts the incoming connection.
+
+Static inspection then corrected the proposed configuration workaround.
+The publisher's current INI documents MaxClients, but the original 0.7.08
+option table contains no such setting. Its initialization at 0x0044f32f
+unconditionally constructs 33 sockets, then another fixed 33-by-9 pool at
+0x0044f3b1: 330 hidden socket windows before the listener. Those are guest
+code addresses in this exact original version, not emulator region bases.
+An analysis-only copy was decompressed with the official UPX 5.3.1 release
+solely to inspect the compatibility prerequisite; it was never executed.
+The packed original remains unchanged. Exact hashes and disassembly are in
+`legacy-pool-correction.json` and `bircd0708-fixed-pool-{a,b}.txt`.
+
+The two prepared MaxClients=16 scopes were refused during finite startup
+disk admission and allocated no runtime. Their proposed setting would not
+change this legacy fixed pool; both callers are obsolete and must not run.
+The next server needs a supported original configuration or another original
+Win32 daemon. Actual welcome, two joins, bidirectional peer transcripts and
+normal application shutdown remain required.
