@@ -355,3 +355,46 @@ The corrected source passed the normal locked FULL build, the extended
 ANSI/Wide MDI default-procedure suite and the MDI child resize regression.
 The retained pre-fix failure and post-fix passes establish this focus defect;
 they do not substitute for the pending fresh original pair run.
+
+### Two-way original chat and modal close defect, 30 December
+
+On published `4af49ae0a` / module `fa535fe1`, the unchanged original daemon
+registered both mIRC 6.03 clients. Each joined `#berrry`, sent a unique message,
+and received the peer's message. Both original `/savebuf` files contain the
+opposite exact short token. An earlier long-token check failed because mIRC
+preserves visual wrapping in its saved text; its raw result remains retained.
+The daemon accepted its original OPER/DIE commands and called ExitProcess(0).
+
+Complete closure still failed. Neither main-window WM_CLOSE nor the original
+`/exit -n` command produced client process exit within the fixed deadline.
+Closing the automatic Channels Folder did not fix that. Personally reviewed
+captures show the first folder overlay obscuring the channel and a later
+blank desktop after folder closure; these are not proof of correct visible
+chat rendering. The raw transcripts prove application-level message delivery.
+
+A fresh shutdown diagnostic found the original clients still parked in the
+About DialogBox call after their main window was destroyed and PostQuitMessage
+ran. Three snapshots have the same continuation EIP, original DialogBox return
+address and About HWND, with no remaining renderer windows. The titlebar helper
+could synchronously send close and then force-remove an active guest DialogBox
+frame without completing its modal invocation. Active cooperative guest
+DialogBox closes now use the same ordinary SC_CLOSE input queue and wake path
+as Worker-owned dialogs. The guest pump owns deferred completion and teardown;
+unrelated modeless and native paths retain their existing handling.
+
+The queue regression fails before this correction and passes afterward,
+checking the exact event, preserved frame, no recursive send or forced
+cancel/destruction, wake, Worker behavior and unrelated modeless routing.
+Actual nested EndDialog lifecycle and modal input-order controls pass. The
+first normal FULL correctly stopped at the changed producer review before
+compiling; its failure is retained, and the scoped hash-anchored lifetime
+review preserves pending ownership and all existing guards.
+
+Evidence: `scratch/runs/IRC-original-pair-after-focus-20261230/` and
+`scratch/runs/IRC-modal-titlebar-fix-20261230/`. A fresh original run is still
+required to establish corrected visible rendering and normal client exits.
+
+The reviewed normal locked FULL then passed, with all 495 source boundaries
+unchanged. This is a host input-routing change; the `fa535fe1` WebAssembly
+module bytes remain unchanged. The pending original test must bind the new
+renderer source as well as that module.
