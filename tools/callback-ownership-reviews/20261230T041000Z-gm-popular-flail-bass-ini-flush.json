@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "7a5a096f9299efc057d42ef73ea0f2443ee77589bd9c6f8c4c69743ddae7a4b7",
+      "sha256": "2ef9c27814bc0201992bc5e47b458e3c4691450c86d62df41768f2cdd383dbc4",
+      "reason": "Twelve local-only Game Maker rows and their shared corpus root: static app metadata, companion manifests and the existing dlls list (FLaiL seeds the bass.dll it ships). No callback, closure, file mount hook, persistence or lifetime changes."
+    },
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "d92b9c08127b49d5501da110d3161d9668b333784d3fb65985c7d6537fdd7152",
+      "sha256": "ff2dc46da5e7f217bbbf76d331182879b4b0a853a2daf549247bfa86bf4ad89d",
+      "reason": "ini_write_string returns 0 before any read or write when app, key and value are all NULL (the documented cache flush). A synchronous early return; no callback, retained guest pointer, listener or lifetime changes."
+    }
+  ]
+}
