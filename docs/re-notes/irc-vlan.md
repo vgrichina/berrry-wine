@@ -79,3 +79,24 @@ batch 10,001 with its main window, status pane, toolbar/tree icons and normal
 30-day evaluation dialog rendered (`mirc-after-icons.png`). The diagnostic
 controller quits and joins with complete output; this is startup evidence,
 not an IRC connection or an ordinary application Quit qualification.
+
+## Gregorian calendar enumeration
+
+Both published daemon versions (1.6.3 and 0.7.08) require
+`EnumCalendarInfoA` during their original loader import resolution. The API
+now enumerates the one installed en-US Gregorian calendar, using the existing
+date/day/month strings and the existing `system_string_enum_a` SYS1 callback
+frame. That frame owns and frees the callback string; callback producer code
+and the 495-boundary ownership census are unchanged. General retained-context
+ownership remains pending, as before.
+
+Supported locale aliases match `IsValidLocale`: en-US, user default and system
+default. Calendar 1 and ENUM_ALL_CALENDARS select the installed Gregorian
+calendar. Unsupported locales/calendars, NULL callbacks and invalid CALTYPE
+flags fail explicitly; CAL_RETURN_NUMBER is not an LPSTR enumeration mode.
+The focused `test/test-enum-calendar-info.js` executes real x86 callbacks,
+checks representative calendar fields, FALSE stopping, error paths and the
+complete callback/API stack cleanup. The literals need 64 additional bytes
+in the existing string-pool region; no compiler or resource gate is bypassed.
+
+Contract: [Microsoft EnumCalendarInfoA](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-enumcalendarinfoa).

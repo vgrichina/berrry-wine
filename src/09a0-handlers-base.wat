@@ -1015,6 +1015,51 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (call $locale_format_enum_a (local.get $arg0) (local.get $arg2) (local.get $ret) (i32.const 1)))
 
+  ;; The installed en-US Gregorian calendar, using the same strings as the
+  ;; date formatter and GetLocaleInfo. CALTYPE has a different numbering.
+  (func $calendar_enum_text (param $kind i32) (result i32)
+    (local.set $kind (i32.and (local.get $kind) (i32.const 0xFFFF)))
+    (if (i32.eq (local.get $kind) (i32.const 1)) (then (return "1")))
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then (return "Gregorian Calendar")))
+    (if (i32.eq (local.get $kind) (i32.const 3)) (then (return "0")))
+    (if (i32.eq (local.get $kind) (i32.const 4)) (then (return "A.D.")))
+    (if (i32.eq (local.get $kind) (i32.const 5)) (then (return (call $dtf_default_picture (i32.const 0)))))
+    (if (i32.eq (local.get $kind) (i32.const 6)) (then (return (call $dtf_default_picture (i32.const 1)))))
+    (if (i32.and (i32.ge_u (local.get $kind) (i32.const 7)) (i32.le_u (local.get $kind) (i32.const 13)))
+      (then (return (call $cal_day_name (i32.sub (local.get $kind) (i32.const 6)) (i32.const 0)))))
+    (if (i32.and (i32.ge_u (local.get $kind) (i32.const 14)) (i32.le_u (local.get $kind) (i32.const 20)))
+      (then (return (call $cal_day_name (i32.sub (local.get $kind) (i32.const 13)) (i32.const 1)))))
+    (if (i32.and (i32.ge_u (local.get $kind) (i32.const 21)) (i32.le_u (local.get $kind) (i32.const 32)))
+      (then (return (call $cal_month_name (i32.sub (local.get $kind) (i32.const 21)) (i32.const 0)))))
+    (if (i32.and (i32.ge_u (local.get $kind) (i32.const 34)) (i32.le_u (local.get $kind) (i32.const 45)))
+      (then (return (call $cal_month_name (i32.sub (local.get $kind) (i32.const 34)) (i32.const 1)))))
+    (if (i32.or (i32.eq (local.get $kind) (i32.const 33)) (i32.eq (local.get $kind) (i32.const 46)))
+      (then (return ""))) ;; Gregorian has no thirteenth month.
+    (if (i32.eq (local.get $kind) (i32.const 47)) (then (return (call $dtf_default_picture (i32.const 3)))))
+    (if (i32.eq (local.get $kind) (i32.const 48)) (then (return "2029")))
+    (i32.const 0))
+
+  (func $handle_EnumCalendarInfoA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $ret i32) (local $error i32)
+    (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+    (if (i32.or (i32.eqz (local.get $arg0))
+          (i32.and (i32.ne (local.get $arg2) (i32.const 1)) (i32.ne (local.get $arg2) (i32.const -1))))
+      (then (local.set $error (i32.const 87))))
+    (if (i32.and (i32.ne (local.get $arg1) (i32.const 0x409))
+          (i32.and (i32.ne (local.get $arg1) (i32.const 0x400)) (i32.ne (local.get $arg1) (i32.const 0x800))))
+      (then (local.set $error (i32.const 87))))
+    ;; NOUSEROVERRIDE and USE_CP_ACP are meaningful string-query flags.
+    ;; CAL_RETURN_NUMBER belongs to GetCalendarInfo, not this LPSTR callback.
+    (if (i32.or (i32.ne (i32.and (local.get $arg3) (i32.const 0x3FFF0000)) (i32.const 0))
+          (i32.eqz (call $calendar_enum_text (local.get $arg3))))
+      (then (local.set $error (i32.const 1004))))
+    (if (local.get $error) (then
+      (global.set $last_error (local.get $error))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+      (return)))
+    (call $system_string_enum_a (local.get $arg0) (call $calendar_enum_text (local.get $arg3)) (local.get $ret)))
+
   ;; EnumResourceLanguagesW(hModule, type, name, callback, lParam). PE resource
   ;; lookup already falls back to the available language; enumerate the stable
   ;; US-English LANGID expected by Win98 common controls and MFC property sheets.

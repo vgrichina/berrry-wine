@@ -2383,6 +2383,7 @@
     { "name": "WritePrivateProfileStructW", "api": "WritePrivateProfileStructW", "ordinal": 664 },
     { "name": "InitializeSListHead", "api": "InitializeSListHead", "ordinal": 665 },
     { "name": "RegGetValueA", "api": "RegGetValueA", "ordinal": 666 },
-    { "name": "GetSystemTimeAdjustment", "api": "GetSystemTimeAdjustment", "ordinal": 667 }
+    { "name": "GetSystemTimeAdjustment", "api": "GetSystemTimeAdjustment", "ordinal": 667 },
+    { "name": "EnumCalendarInfoA", "api": "EnumCalendarInfoA", "ordinal": 668 }
   ]
 }

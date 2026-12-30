@@ -43253,5 +43253,12 @@
     "test_call": true,
     "convention": "stdcall",
     "hash": 490072372
+  },
+  {
+    "id": 5101,
+    "name": "EnumCalendarInfoA",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3006719141
   }
 ]
