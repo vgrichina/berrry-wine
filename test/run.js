@@ -12467,6 +12467,12 @@ async function main() {
         }
       } else if (ev.action === 'png' && renderer && renderer.canvas) {
         try {
+          // The D3D8/9 ring presents without a readback, so a fullscreen game's
+          // window was black here while the final --png showed the frame. Land
+          // the executor's picture first, as that capture does.
+          if (instance.exports.d3d9_gps_stat && instance.exports.d3d9_gps_stat(14)) {
+            instance.exports.d3d9_gps_sync_front();
+          }
           if (typeof renderer.repaint === 'function') renderer.repaint();
           const buf = canvasToPng(renderer.canvas);
           fs.writeFileSync(ev.path, buf);
