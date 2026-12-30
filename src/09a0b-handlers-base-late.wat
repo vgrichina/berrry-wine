@@ -4828,3 +4828,10 @@
   (func $handle_GetFileAttributesExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $file_attributes_ex (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+
+  ;; Optional imports may be linked by a program whose ordinary execution never
+  ;; calls them. Resolve the declared Win32 entry point, but keep unsupported
+  ;; paths explicit: no invented SCM handles, variant results or socket success.
+  (func $handle_optional_import_unimplemented (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_fallback (local.get $name_ptr)
+      (call $lookup_api_id (local.get $name_ptr))))

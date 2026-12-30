@@ -43267,5 +43267,165 @@
     "nargs": 2,
     "convention": "stdcall",
     "hash": 4225634519
+  },
+  {
+    "id": 5103,
+    "name": "StartServiceCtrlDispatcherA",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3211289777,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5104,
+    "name": "SetServiceStatus",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3750080232,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5105,
+    "name": "RegisterServiceCtrlHandlerA",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 3733400273,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5106,
+    "name": "QueryServiceStatus",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 972522568,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5107,
+    "name": "OpenServiceA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1912541211,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5108,
+    "name": "DeleteService",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 1908915537,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5109,
+    "name": "CreateServiceA",
+    "nargs": 13,
+    "convention": "stdcall",
+    "hash": 4277323175,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5110,
+    "name": "ControlService",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3241693365,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5111,
+    "name": "SafeArrayRedim",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1936078614,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5112,
+    "name": "VarBstrFromBool",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1518714203,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5113,
+    "name": "VarBstrFromDate",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 1731012731,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5114,
+    "name": "VarBstrFromCy",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 3954297719,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5115,
+    "name": "VarBoolFromStr",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 58180217,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5116,
+    "name": "VarCyFromStr",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 957744241,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5117,
+    "name": "VarDateFromStr",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2971032193,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5118,
+    "name": "VarR8FromStr",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3911726363,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5119,
+    "name": "VarNot",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1537318395,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5120,
+    "name": "VarNeg",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 1283976824,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5121,
+    "name": "VariantChangeTypeEx",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 419462535,
+    "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5122,
+    "name": "WSAIoctl",
+    "nargs": 9,
+    "convention": "stdcall",
+    "hash": 1859611163,
+    "handler": "optional_import_unimplemented"
   }
 ]

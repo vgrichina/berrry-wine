@@ -205,3 +205,33 @@ The historical DALnet WinIRCd download endpoint timed out. The developer's
 [old UnrealIRCd SourceForge directories](https://sourceforge.net/projects/unrealircd/files/)
 currently establish source archives, not an acquired Windows executable.
 These discovery results do not qualify another server or an IRC pair.
+
+## Newer daemon: explicit unsupported import entries
+
+The original 1.6.3 PE imports eight absent service functions, eleven absent
+automation functions and WSAIoctl. Its upstream ordinary NTservice=0 branch
+avoids the service dispatcher; however, the packed loader resolves every
+linked import before entering that branch. The exact static list is retained
+in `bircd163-imports.txt`; the analysis-only unpacked copy is not a runtime
+substitute for the original packed executable.
+
+Those twenty names now have append-only API identities and their x86 stdcall
+argument footprints. Each explicitly dispatches to the existing named
+unimplemented-API failure path. This adds import resolution, **not service,
+automation conversion or WSAIoctl support**. Any actual call still stops;
+there are no invented handles, outputs, success results or normal returns.
+The SDK's by-value DATE and CY occupy two x86 argument cells each.
+
+`test/test-optional-import-fail-fast.js` checks all twenty through actual
+LoadLibraryA/GetProcAddress thunks, distinct generated API identities,
+argument-byte metadata and actual failing dispatch, with unchanged outputs,
+parent ESP, EAX and last error. Unknown names retain the existing unresolved
+sentinel. The first test incorrectly expected -1 instead of the existing
+0xffff sentinel; that oracle was corrected and the failed log retained.
+
+The first normal FULL refused a duplicated failure body. The final handler
+reuses the existing fallback body instead; the duplicate gate is unchanged.
+The focused suite and normal Node24 locked FULL pass, including the new
+dispatch-table page crossing at API 5120. Evidence logs:
+`optional-import-focused-4.log` and `optional-import-2-full-build.log`.
+No fresh original-daemon runtime or IRC chat is claimed by these tests.
