@@ -70,3 +70,7 @@ Accordingly there is no verified complete, legitimate, music-free installed payl
 Ignored evidence: `scratch/runs/P4-gangsters-demo-source-20261227/`. It retains timestamped HTTP status/URL/text responses for the original document views, component/member listings and Archive.org metadata, plus selected web-tool responses including access failures. No game archive, executable, music, recording, image asset or disc image was fetched. Document pages may contain unfetched thumbnail/media URLs.
 
 Initial Git source was `69fc5798c8ca8f01f23121cdab7552cfaec7cc07`; the relevant `lib/apps.js` binary diff was empty. Owned report patch, document checks, exact publication receipts and final evidence hashes are retained in the run. Only documentation changed, so no compiler/FULL, game tests, emulator lease, browser, remote box or worker was needed. Box ID/state/expiry/stop receipt are all null. `result.json` is written last after publication and release.
+
+## WineHQ source follow-up,30 December2026
+
+[Bug11446 source screening](gangsters-winehq-screen-20261230.md) records a historical DirectDraw menu/intro lead on Wine0.9.51 and a1.5.5 retest, plus a2016 demo-source pointer. Current bug state, exact-demo rating and byte identity remain unknown; inconsistent archive-index dates do not establish a modern reproduction. No payload or runtime was acquired, and this source-only intake remains closed with its selective-media blockers unchanged.
