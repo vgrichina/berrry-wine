@@ -100,3 +100,21 @@ complete callback/API stack cleanup. The literals need 64 additional bytes
 in the existing string-pool region; no compiler or resource gate is bypassed.
 
 Contract: [Microsoft EnumCalendarInfoA](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-enumcalendarinfoa).
+
+## Daemon GUI candidate and guest keyboard layout
+
+After the calendar fix, 1.6.3's original loader next requires
+`StartServiceCtrlDispatcherA`. The publisher's older 0.7.08 package also
+contains `bircdgui.exe`, which avoids that service-manager import. Its next
+missing export was `ActivateKeyboardLayout`.
+
+The latter now selects the sole installed US guest layout consistently with
+LoadKeyboardLayoutA/GetKeyboardLayout: HKL_NEXT, HKL_PREV and the installed
+handle return the previous US handle. Reorder and process-selection flags
+preserve that one-item installation; other activation modes and unloaded
+handles fail explicitly. This implements the guest Windows API and never
+reads or changes the real user's input layout. `test/test-activate-keyboard-layout.js`
+checks selection, errors, last error, unchanged layout and stdcall cleanup;
+the normal FULL build passes.
+
+Contract: [Microsoft ActivateKeyboardLayout](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-activatekeyboardlayout).

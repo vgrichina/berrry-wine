@@ -43260,5 +43260,12 @@
     "nargs": 4,
     "convention": "stdcall",
     "hash": 3006719141
+  },
+  {
+    "id": 5102,
+    "name": "ActivateKeyboardLayout",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4225634519
   }
 ]

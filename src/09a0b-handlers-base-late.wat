@@ -754,6 +754,22 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
+  ;; ActivateKeyboardLayout selects an already loaded guest layout. This
+  ;; installation has exactly the US layout returned by Load/GetKeyboardLayout,
+  ;; so the circular NEXT/PREV selections and process-wide selection stay US.
+  ;; Reordering one item does not change it. Other activation modes are refused.
+  (func $handle_ActivateKeyboardLayout (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $answer i32)
+    (if (i32.ne (i32.and (local.get $arg1) (i32.const 0xFFFFFEF7)) (i32.const 0))
+      (then (global.set $last_error (i32.const 1004))) ;; ERROR_INVALID_FLAGS
+      (else
+        (if (i32.or (i32.le_u (local.get $arg0) (i32.const 1))
+              (i32.eq (local.get $arg0) (i32.const 0x04090409)))
+          (then (local.set $answer (i32.const 0x04090409)))
+          (else (global.set $last_error (i32.const 87)))))) ;; unloaded/invalid HKL
+    (i32.store offset=0 (global.get $reg_base) (local.get $answer))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
   ;; CreateIconFromResourceEx(presbits, dwResSize, fIcon, dwVer, cx, cy, Flags)
   ;; — 7 args. Decode the packed RT_ICON/RT_CURSOR bytes into an owned
   ;; CURSOR_TABLE object, preserving Win9x LOCALHEADER hotspots and requested
