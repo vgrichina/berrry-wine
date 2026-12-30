@@ -1219,6 +1219,32 @@ Delphi 6-7). Same terms as the other Remar games: "This game is entirely
 free. Bundling this game with adware (or any sort of install programs) or
 selling it for money is illegal." The zip also carries the `.gmk` source.
 
+**Popular Game Maker games 2026-12-29** (local only, nothing published;
+results in `docs/re-notes/game-maker-benchmark-attempts.md`). Same layout:
+`<dir>/download/` and `<dir>/extracted/`. The Undertale demo is Toby Fox's own
+free demo; no redistribution terms were found, so ask before publishing it. The
+Thorson games are freeware from the author's old site. The three Karoshi games
+are Jesse Venbrux's original freeware releases, from the Internet Archive items
+`Karoshi_game`, `Karoshi_2-0` and `Karoshi_Factory`. The Remar games carry the
+Iji terms above. Paid games are not downloaded; they are tested only from a copy
+the owner supplies. Hero Core is the `gm-remar-herocore` zip already here, and
+Stealth Bastard's free build was not found (its site is gone).
+
+| Directory | Zip bytes | Zip SHA-256 | Runner | Main file (SHA-256) |
+|---|---|---|---|---|
+| `gm-undertale-demo/` | 25,532,592 | `5ec38c1600152b720fd4d0700e8ea226083d40e0b4c4e13243a215738ccfb837` | GM8.0 | `UndertaleDemo.exe` `f04af107a29237f89d5fae8eae04f9bf44e38df9c9af959e3ea33ae3cc1338c8` |
+| `gm-thorson-an-untitled-story/` | 20,301,422 | `4df5461858025c20ce2098b3bb596137128400f155417fab9cd748ae976b610b` | GM7 | `AnUntitledStory.exe` `049ad368ef12634f08af84f9a9e5c5b0c01839943a44471b4e9b631e9ec944a2` |
+| `gm-thorson-flail/` | 11,620,640 | `0d02b97691d0328db5bb602a83433b751f9556cea28656203b463af2ed3d9f79` | GM7 | `FLaiL.exe` `1129aa0d1065877a3ef6de60350a43a2da54526ad547d70d69f17525a0f86281` |
+| `gm-thorson-jumper/` | 1,182,176 | `54802e8f27ba4ad38447dbacf1d7b36cdbdf4dc89f86a4cb06c7708241242164` | not identified | `jumper v1.1.exe` `72e362a899a3b29f2a9295b1aed99b137c3f5bea6bb29fc507fad63adbb81d3d` |
+| `gm-thorson-jumper-two/` | 1,745,018 | `df3d4d4823c81dd400c4fa2a6a9b34cbfdbba12cf97d8171a2b5d7c65a83c2d0` | GM5 | `Jumper Two.exe` `2ff0e6d35ac342b720b2a4043cf3b6703ecb6812411b09c3134b16d07ac8348d` |
+| `gm-thorson-jumper-three/` | 8,859,204 | `ec70bc127fb44cee1bd821796060d877394c4433e236a4a345ce9e205e0ea633` | GM7 | `jumperthree.exe` `65670b31feb7730d20cf62b5e2acb5bcaa46a599f8dfb0e627cc4c0f0fe470eb` |
+| `gm-venbrux-karoshi/` | 4,211,736 | `0c9cc66b8b3af3abedd55d5d32b69278c2a3d6412b5c53fef31cd8bae0a92094` | GM7 | `Karoshi1.1.exe` `3d20d81bac37368542cdfafa0230bce53e589427d749cc47a7b593296a8ac6ae` |
+| `gm-venbrux-karoshi-2/` | 9,145,520 | `6d7899ba7074cadfef552b94a2e4cfd9a6f3c98410a6ad2a3ec78a462edeae50` | GM7 | `Karoshi 2.0.exe` `6399c7adbf17530252f3e7193c901a43c4e984a999317ed30494c1d93cbfd149` |
+| `gm-venbrux-karoshi-factory/` | 7,996,165 | `7e2a70e29dc9e76ba02010c85a8e8bf0fcbe747f6d60a8f860a663ea3fb91adc` | GM7 | `Karoshi Factory.exe` `c25364719ce95e72f6ea04e091b6a469aeaf35b400354def90614cf2e95093d7` |
+| `gm-remar-garden-gnome-carnage/` | 8,801,260 | `2ee1bb2bfb6276bb642467b63091465a51509974cda1412a35c130bf14e63909` | GM7 | `ggc.exe` `19b7534253930969c8888a8736d4161ecb65eeb04c80d1d80c4a99cb7bbfb12d` |
+| `gm-remar-hyper-princess-pitch/` | 37,439,816 | `1c253a8cf940df36bb0d43272991b022001faaff2477474cf76f96e02edd057b` | GM5 and GM7 | `pitch gm5.exe` `87cd122dbccfc50803ad8c49d265c97f78d24bc0d5c754dbc23ab90c81204cb6` |
+| `gm-remar-princess-remedy/` | 20,817,236 | `272e16c03f5885368293cb864fcce0c6ef8c4fc0a8aeb177157055bf03a06660` | GM5 and GM7 | `remedy gm7.exe` `69e013adcb01f6f8decc94bebd89bf66fa6de178940640c13ba7e033b9612244` |
+
 **Tools.** `delphi-heidisql-10.0-portable/` -- HeidiSQL 10.0 32-bit
 portable (GPL-2.0), `https://github.com/HeidiSQL/HeidiSQL/releases/download/10.0/HeidiSQL_10.0_32_Portable.zip`
 (10,524,311 bytes, SHA-256

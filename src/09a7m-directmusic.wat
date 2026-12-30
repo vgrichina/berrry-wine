@@ -476,7 +476,9 @@
     ;; MS-ADPCM and IMA ADPCM decode through the codecs a stock Win98 ACM
     ;; installs (DirectMusic's wave track converts with ACM): the record then
     ;; owns the decoded 16-bit PCM in place of the file.
-    (if (i32.and (i32.ne (local.get $tag) (i32.const 1))
+    ;; GSM 6.10 (0x31, msgsm32.acm) is the format Game Maker 8 stores its
+    ;; compressed sounds in (the Undertale demo).
+    (if (i32.or (i32.eq (local.get $tag) (i32.const 0x31))
           (i32.or (i32.eq (local.get $tag) (i32.const 2)) (i32.eq (local.get $tag) (i32.const 0x11))))
       (then
         (local.set $pcm_gp (call $dm_wave_adpcm (i32.add (local.get $data_gp) (local.get $fmt))
@@ -487,7 +489,7 @@
         (local.set $pcm (i32.const 0))
         (local.set $tag (i32.const 1))))
     (if (i32.ne (local.get $tag) (i32.const 1))
-      (then (call $crash_unimplemented "DirectMusic WAVE segment in a compressed format other than MS-ADPCM / IMA ADPCM")))
+      (then (call $crash_unimplemented "DirectMusic WAVE segment in an unsupported compressed format")))
     (local.set $channels (i32.load16_u offset=2 (i32.add (local.get $data) (local.get $fmt))))
     (local.set $rate (i32.load offset=4 (i32.add (local.get $data) (local.get $fmt))))
     (local.set $bits (i32.load16_u offset=14 (i32.add (local.get $data) (local.get $fmt))))
@@ -541,9 +543,11 @@
   (func $dm_wave_adpcm (param $fmt i32) (param $src i32) (param $len i32) (result i32)
     (local $spb i32) (local $tag i32) (local $ch i32) (local $align i32) (local $ncoef i32)
     (local $st i32) (local $out i32) (local $blocks i32) (local $bytes_per i32) (local $i i32)
+    (local.set $tag (call $gl16 (local.get $fmt)))
+    (if (i32.eq (local.get $tag) (i32.const 0x31))
+      (then (return (call $dm_wave_gsm (local.get $fmt) (local.get $src) (local.get $len)))))
     (local.set $spb (call $acm_adpcm_samples_per_block (local.get $fmt)))
     (if (i32.eqz (local.get $spb)) (then (return (i32.const 0x88781200))))
-    (local.set $tag (call $gl16 (local.get $fmt)))
     (local.set $ch (call $gl16 (i32.add (local.get $fmt) (i32.const 2))))
     (local.set $align (call $gl16 (i32.add (local.get $fmt) (i32.const 12))))
     (local.set $ncoef (select (call $gl16 (i32.add (local.get $fmt) (i32.const 20))) (i32.const 0)
@@ -586,6 +590,241 @@
       (br $each)))
     (call $heap_free (local.get $st))
     (global.set $dm_wave_adpcm_bytes (i32.mul (local.get $blocks) (local.get $bytes_per)))
+    (local.get $out))
+
+  ;; ---- GSM 6.10 full rate (ETSI GSM 06.10), Microsoft's WAV49 packing ----
+  ;; A 65-byte block holds two 260-bit frames back to back, fields LSB first;
+  ;; each frame decodes to 160 samples. Fixed point throughout, with the
+  ;; standard's saturating 16-bit add and rounded multiply, so the output is
+  ;; the standard's bit for bit. State (guest block of $GSM_STATE_SIZE bytes,
+  ;; all i32, carried from frame to frame):
+  ;;   +0 residual: 120 history + 160 current   +1120 LAR previous[8]
+  ;;   +1152 LAR current[8]   +1184 v[9]   +1220 rrp[8]   +1252 nrp   +1256 msr
+  (global $GSM_STATE_SIZE i32 (i32.const 1260))
+
+  (func $gsm_mult_r (param $a i32) (param $b i32) (result i32)
+    (call $acm_clamp16 (i32.shr_s (i32.add (i32.mul (local.get $a) (local.get $b))
+      (i32.const 16384)) (i32.const 15))))
+
+  ;; $n (<= 7) bits at bit $pos of $src, least significant first. The second
+  ;; byte is read only when the field reaches it, so nothing past the block is.
+  (func $gsm_bits (param $src i32) (param $pos i32) (param $n i32) (result i32)
+    (local $v i32) (local $sh i32) (local $at i32)
+    (local.set $at (i32.add (local.get $src) (i32.shr_u (local.get $pos) (i32.const 3))))
+    (local.set $sh (i32.and (local.get $pos) (i32.const 7)))
+    (local.set $v (call $gl8 (local.get $at)))
+    (if (i32.gt_u (i32.add (local.get $sh) (local.get $n)) (i32.const 8))
+      (then (local.set $v (i32.or (local.get $v)
+        (i32.shl (call $gl8 (i32.add (local.get $at) (i32.const 1))) (i32.const 8))))))
+    (i32.and (i32.shr_u (local.get $v) (local.get $sh))
+      (i32.sub (i32.shl (i32.const 1) (local.get $n)) (i32.const 1))))
+
+  ;; Coded width of LARc[i].
+  (func $gsm_lar_bits (param $i i32) (result i32)
+    (if (i32.eq (local.get $i) (i32.const 0)) (then (return (i32.const 6))))
+    (if (i32.eq (local.get $i) (i32.const 1)) (then (return (i32.const 6))))
+    (if (i32.eq (local.get $i) (i32.const 2)) (then (return (i32.const 5))))
+    (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i32.const 5))))
+    (if (i32.eq (local.get $i) (i32.const 4)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $i) (i32.const 6)) (then (return (i32.const 3))))
+    (i32.const 3))
+
+  ;; Table 4.1 B[i]; MIC[i] is -(1 << (width - 1)).
+  (func $gsm_lar_b (param $i i32) (result i32)
+    (if (i32.eq (local.get $i) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $i) (i32.const 1)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $i) (i32.const 2)) (then (return (i32.const 2048))))
+    (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i32.const -2560))))
+    (if (i32.eq (local.get $i) (i32.const 4)) (then (return (i32.const 94))))
+    (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i32.const -1792))))
+    (if (i32.eq (local.get $i) (i32.const 6)) (then (return (i32.const -341))))
+    (i32.const -1144))
+
+  ;; Table 4.2 INVA[i].
+  (func $gsm_lar_inva (param $i i32) (result i32)
+    (if (i32.eq (local.get $i) (i32.const 0)) (then (return (i32.const 13107))))
+    (if (i32.eq (local.get $i) (i32.const 1)) (then (return (i32.const 13107))))
+    (if (i32.eq (local.get $i) (i32.const 2)) (then (return (i32.const 13107))))
+    (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i32.const 13107))))
+    (if (i32.eq (local.get $i) (i32.const 4)) (then (return (i32.const 19223))))
+    (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i32.const 17476))))
+    (if (i32.eq (local.get $i) (i32.const 6)) (then (return (i32.const 31454))))
+    (i32.const 29708))
+
+  ;; Table 4.3b long-term gain QLB[bc].
+  (func $gsm_qlb (param $i i32) (result i32)
+    (if (i32.eq (local.get $i) (i32.const 0)) (then (return (i32.const 3277))))
+    (if (i32.eq (local.get $i) (i32.const 1)) (then (return (i32.const 11469))))
+    (if (i32.eq (local.get $i) (i32.const 2)) (then (return (i32.const 21299))))
+    (i32.const 32767))
+
+  ;; Table 4.6 FAC[mant] = 18431 + 2048 * mant.
+  (func $gsm_fac (param $i i32) (result i32)
+    (i32.add (i32.const 18431) (i32.shl (local.get $i) (i32.const 11))))
+
+  ;; 5.2.9: rrp[] for the segment that starts at sample $k, from the previous
+  ;; and current log-area ratios.
+  (func $gsm_rrp (param $st i32) (param $k i32)
+    (local $i i32) (local $p i32) (local $c i32) (local $v i32) (local $a i32)
+    (loop $each
+      (local.set $a (i32.add (local.get $st) (i32.shl (local.get $i) (i32.const 2))))
+      (local.set $p (call $gl32 (i32.add (local.get $a) (i32.const 1120))))
+      (local.set $c (call $gl32 (i32.add (local.get $a) (i32.const 1152))))
+      (local.set $v (local.get $c))
+      (if (i32.eqz (local.get $k))
+        (then (local.set $v (call $acm_clamp16 (i32.add (i32.shr_s (local.get $p) (i32.const 1))
+          (i32.add (i32.shr_s (local.get $p) (i32.const 2)) (i32.shr_s (local.get $c) (i32.const 2))))))))
+      (if (i32.eq (local.get $k) (i32.const 13))
+        (then (local.set $v (i32.add (i32.shr_s (local.get $p) (i32.const 1)) (i32.shr_s (local.get $c) (i32.const 1))))))
+      (if (i32.eq (local.get $k) (i32.const 27))
+        (then (local.set $v (call $acm_clamp16 (i32.add (i32.shr_s (local.get $c) (i32.const 1))
+          (i32.add (i32.shr_s (local.get $p) (i32.const 2)) (i32.shr_s (local.get $c) (i32.const 2))))))))
+      ;; 5.2.9.2: LARp -> reflection coefficient, odd-symmetric.
+      (local.set $p (select (i32.sub (i32.const 0) (local.get $v)) (local.get $v) (i32.lt_s (local.get $v) (i32.const 0))))
+      (local.set $p (call $acm_clamp16 (local.get $p)))
+      (local.set $p
+        (if (result i32) (i32.lt_s (local.get $p) (i32.const 11059))
+          (then (i32.shl (local.get $p) (i32.const 1)))
+          (else (if (result i32) (i32.lt_s (local.get $p) (i32.const 20070))
+            (then (i32.add (local.get $p) (i32.const 11059)))
+            (else (call $acm_clamp16 (i32.add (i32.shr_s (local.get $p) (i32.const 2)) (i32.const 26112))))))))
+      (call $gs32 (i32.add (local.get $a) (i32.const 1220))
+        (select (i32.sub (i32.const 0) (local.get $p)) (local.get $p) (i32.lt_s (local.get $v) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $each (i32.lt_u (local.get $i) (i32.const 8)))))
+
+  ;; One frame at bit $pos of $src -> 160 samples of 16-bit PCM at $dst.
+  (func $gsm_decode_frame (param $st i32) (param $src i32) (param $pos i32) (param $dst i32)
+    (local $i i32) (local $k i32) (local $sub i32) (local $n i32) (local $v i32) (local $r i32)
+    (local $nr i32) (local $gain i32) (local $mc i32) (local $exp i32) (local $mant i32)
+    (local $cur i32) (local $a i32) (local $s i32) (local $msr i32)
+    ;; Log-area ratios: the last frame's become "previous", then 5.2.8.
+    (loop $lar
+      (local.set $a (i32.add (local.get $st) (i32.shl (local.get $i) (i32.const 2))))
+      (call $gs32 (i32.add (local.get $a) (i32.const 1120)) (call $gl32 (i32.add (local.get $a) (i32.const 1152))))
+      (local.set $n (call $gsm_lar_bits (local.get $i)))
+      (local.set $v (i32.shl (i32.sub (call $gsm_bits (local.get $src) (local.get $pos) (local.get $n))
+        (i32.shl (i32.const 1) (i32.sub (local.get $n) (i32.const 1)))) (i32.const 10)))
+      (local.set $pos (i32.add (local.get $pos) (local.get $n)))
+      (local.set $v (call $gsm_mult_r (call $gsm_lar_inva (local.get $i))
+        (call $acm_clamp16 (i32.sub (local.get $v) (i32.shl (call $gsm_lar_b (local.get $i)) (i32.const 1))))))
+      (call $gs32 (i32.add (local.get $a) (i32.const 1152))
+        (call $acm_clamp16 (i32.shl (local.get $v) (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $lar (i32.lt_u (local.get $i) (i32.const 8))))
+    ;; Four subframes of 40: excitation (5.2.15-17) plus long-term prediction (5.3.2).
+    (loop $subs
+      (local.set $cur (i32.add (local.get $st) (i32.mul (i32.add (i32.const 3) (local.get $sub)) (i32.const 160))))
+      (local.set $nr (call $gsm_bits (local.get $src) (local.get $pos) (i32.const 7)))
+      (if (i32.or (i32.lt_u (local.get $nr) (i32.const 40)) (i32.gt_u (local.get $nr) (i32.const 120)))
+        (then (local.set $nr (call $gl32 (i32.add (local.get $st) (i32.const 1252))))))
+      (call $gs32 (i32.add (local.get $st) (i32.const 1252)) (local.get $nr))
+      (local.set $gain (call $gsm_qlb (call $gsm_bits (local.get $src) (i32.add (local.get $pos) (i32.const 7)) (i32.const 2))))
+      (local.set $mc (call $gsm_bits (local.get $src) (i32.add (local.get $pos) (i32.const 9)) (i32.const 2)))
+      (local.set $v (call $gsm_bits (local.get $src) (i32.add (local.get $pos) (i32.const 11)) (i32.const 6)))
+      (local.set $pos (i32.add (local.get $pos) (i32.const 17)))
+      (local.set $exp (i32.const 0))
+      (if (i32.gt_u (local.get $v) (i32.const 15))
+        (then (local.set $exp (i32.sub (i32.shr_u (local.get $v) (i32.const 3)) (i32.const 1)))))
+      (local.set $mant (i32.sub (local.get $v) (i32.shl (local.get $exp) (i32.const 3))))
+      (if (i32.eqz (local.get $mant))
+        (then (local.set $exp (i32.const -4)) (local.set $mant (i32.const 7)))
+        (else
+          (block $normal (loop $shift
+            (br_if $normal (i32.gt_u (local.get $mant) (i32.const 7)))
+            (local.set $mant (i32.or (i32.shl (local.get $mant) (i32.const 1)) (i32.const 1)))
+            (local.set $exp (i32.sub (local.get $exp) (i32.const 1)))
+            (br $shift)))
+          (local.set $mant (i32.sub (local.get $mant) (i32.const 8)))))
+      (local.set $exp (i32.sub (i32.const 6) (local.get $exp)))    ;; right shift, 0..10
+      (local.set $r (select (i32.shl (i32.const 1) (i32.sub (local.get $exp) (i32.const 1))) (i32.const 0)
+        (local.get $exp)))
+      (local.set $k (i32.const 0))
+      (loop $exc
+        ;; The 13 pulses sit at Mc, Mc+3, ... Mc+36; every other sample is 0.
+        (local.set $v (i32.const 0))
+        (local.set $n (i32.sub (local.get $k) (local.get $mc)))
+        (if (i32.and (i32.and (i32.ge_s (local.get $n) (i32.const 0)) (i32.le_s (local.get $n) (i32.const 36)))
+              (i32.eqz (i32.rem_s (local.get $n) (i32.const 3))))
+          (then
+            (local.set $v (i32.shl (i32.sub (i32.shl (call $gsm_bits (local.get $src) (local.get $pos) (i32.const 3))
+              (i32.const 1)) (i32.const 7)) (i32.const 12)))
+            (local.set $pos (i32.add (local.get $pos) (i32.const 3)))
+            (local.set $v (i32.shr_s (call $acm_clamp16 (i32.add
+              (call $gsm_mult_r (call $gsm_fac (local.get $mant)) (local.get $v)) (local.get $r))) (local.get $exp)))))
+        (call $gs32 (i32.add (local.get $cur) (i32.shl (local.get $k) (i32.const 2)))
+          (call $acm_clamp16 (i32.add (local.get $v) (call $gsm_mult_r (local.get $gain)
+            (call $gl32 (i32.add (local.get $cur) (i32.shl (i32.sub (local.get $k) (local.get $nr)) (i32.const 2))))))))
+        (local.set $k (i32.add (local.get $k) (i32.const 1)))
+        (br_if $exc (i32.lt_u (local.get $k) (i32.const 40))))
+      (local.set $sub (i32.add (local.get $sub) (i32.const 1)))
+      (br_if $subs (i32.lt_u (local.get $sub) (i32.const 4))))
+    ;; Short-term synthesis lattice (5.3.4) and de-emphasis (5.3.5-7).
+    (local.set $msr (call $gl32 (i32.add (local.get $st) (i32.const 1256))))
+    (local.set $k (i32.const 0))
+    (loop $synth
+      (if (i32.or (i32.or (i32.eqz (local.get $k)) (i32.eq (local.get $k) (i32.const 13)))
+            (i32.or (i32.eq (local.get $k) (i32.const 27)) (i32.eq (local.get $k) (i32.const 40))))
+        (then (call $gsm_rrp (local.get $st) (local.get $k))))
+      (local.set $s (call $gl32 (i32.add (local.get $st) (i32.add (i32.const 480) (i32.shl (local.get $k) (i32.const 2))))))
+      (local.set $i (i32.const 7))
+      (loop $stage
+        (local.set $a (i32.add (local.get $st) (i32.shl (local.get $i) (i32.const 2))))
+        (local.set $r (call $gl32 (i32.add (local.get $a) (i32.const 1220))))
+        (local.set $v (call $gl32 (i32.add (local.get $a) (i32.const 1184))))
+        (local.set $s (call $acm_clamp16 (i32.sub (local.get $s) (call $gsm_mult_r (local.get $r) (local.get $v)))))
+        (call $gs32 (i32.add (local.get $a) (i32.const 1188))
+          (call $acm_clamp16 (i32.add (local.get $v) (call $gsm_mult_r (local.get $r) (local.get $s)))))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br_if $stage (i32.ge_s (local.get $i) (i32.const 0))))
+      (call $gs32 (i32.add (local.get $st) (i32.const 1184)) (local.get $s))
+      (local.set $msr (call $acm_clamp16 (i32.add (local.get $s) (call $gsm_mult_r (local.get $msr) (i32.const 28180)))))
+      (call $gs16 (i32.add (local.get $dst) (i32.shl (local.get $k) (i32.const 1)))
+        (i32.and (call $acm_clamp16 (i32.shl (local.get $msr) (i32.const 1))) (i32.const 0xFFF8)))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $synth (i32.lt_u (local.get $k) (i32.const 160))))
+    (call $gs32 (i32.add (local.get $st) (i32.const 1256)) (local.get $msr))
+    ;; The last 120 residual samples are the next frame's history.
+    (local.set $k (i32.const 0))
+    (loop $hist
+      (call $gs32 (i32.add (local.get $st) (local.get $k))
+        (call $gl32 (i32.add (local.get $st) (i32.add (local.get $k) (i32.const 640)))))
+      (local.set $k (i32.add (local.get $k) (i32.const 4)))
+      (br_if $hist (i32.lt_u (local.get $k) (i32.const 480)))))
+
+  ;; $dm_wave_adpcm for a GSM 6.10 wave: mono, 65-byte blocks of 320 samples
+  ;; (the only layout the format defines), else DMUS_E_INVALIDFILE.
+  (func $dm_wave_gsm (param $fmt i32) (param $src i32) (param $len i32) (result i32)
+    (local $st i32) (local $out i32) (local $blocks i32) (local $i i32) (local $at i32)
+    (if (i32.or (i32.ne (call $gl16 (i32.add (local.get $fmt) (i32.const 2))) (i32.const 1))
+          (i32.ne (call $gl16 (i32.add (local.get $fmt) (i32.const 12))) (i32.const 65)))
+      (then (return (i32.const 0x88781200))))
+    (local.set $blocks (i32.div_u (local.get $len) (i32.const 65)))
+    (if (i32.gt_u (local.get $blocks) (i32.div_u (i32.const 0x7FFFFFFF) (i32.const 640)))
+      (then (return (i32.const 0x8007000E))))
+    (local.set $st (call $heap_alloc (global.get $GSM_STATE_SIZE)))
+    (if (i32.eqz (local.get $st)) (then (return (i32.const 0x8007000E))))
+    (loop $zero
+      (call $gs32 (i32.add (local.get $st) (local.get $i)) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br_if $zero (i32.lt_u (local.get $i) (global.get $GSM_STATE_SIZE))))
+    (call $gs32 (i32.add (local.get $st) (i32.const 1252)) (i32.const 40))   ;; nrp's reset value
+    ;; At least one byte, so a file of no whole block still owns a block.
+    (local.set $out (call $heap_alloc (i32.add (i32.mul (local.get $blocks) (i32.const 640)) (i32.const 1))))
+    (if (i32.eqz (local.get $out))
+      (then (call $heap_free (local.get $st)) (return (i32.const 0x8007000E))))
+    (local.set $i (i32.const 0))
+    (block $decoded (loop $each
+      (br_if $decoded (i32.ge_u (local.get $i) (local.get $blocks)))
+      (local.set $at (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 640))))
+      (call $gsm_decode_frame (local.get $st) (local.get $src) (i32.const 0) (local.get $at))
+      (call $gsm_decode_frame (local.get $st) (local.get $src) (i32.const 260) (i32.add (local.get $at) (i32.const 320)))
+      (local.set $src (i32.add (local.get $src) (i32.const 65)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each)))
+    (call $heap_free (local.get $st))
+    (global.set $dm_wave_adpcm_bytes (i32.mul (local.get $blocks) (i32.const 640)))
     (local.get $out))
 
   (func $dm_seg_is_wave (param $obj i32) (result i32)

@@ -106,8 +106,8 @@ function fixture(module, pid) {
     ['empty', ['Save', 'Slot', ''], ';authored only\r\n[Save]\r\nSlot=\r\nEmpty=\r\nDup=new\r\ndup=case\r\n' + tail, ''],
     ['delete-key', ['Save', 'Slot', null], ';authored only\r\n[Save]\r\nEmpty=\r\nDup=new\r\ndup=case\r\n' + tail, 'Fallback'],
     ['delete-section', ['Save', null, 'ignored'], ';authored only\r\n' + tail, 'Fallback'],
-    // Current all-NULL cache-flush behaviour is a no-op on this fixture;
-    // this guard deliberately makes no new Windows policy claim.
+    // All-NULL is the documented cache flush: it returns zero and touches
+    // no file, so flushing a profile that does not exist must not create it.
     ['flush', [null, null, null], original, 'Old'],
     ['create', ['Save', 'Slot', 'Az7_qP'], '\r\n[Save]\r\nSlot=Az7_qP', 'Az7_qP'],
     ['flush-missing', [null, null, null], '', 'Fallback'],
@@ -115,6 +115,7 @@ function fixture(module, pid) {
   function exercise(t, wide, variant, layout = {}) {
     const [label, args, literal, readback] = variant;
     if (label === 'create' || label === 'flush-missing') layout = { ...layout, create: true }; 
+    if (label.startsWith('flush') && !layout.ignoredShared && layout.invalid !== 2 && layout.result === undefined) layout = { ...layout, result: 0 };
     stats.current = { pid, tid: api(t, 'GetCurrentThreadId'), wide, label, layout }; stats.cases++;
     const name = layout.preparedName || (layout.longFile ? 'C:\\' + 'f'.repeat(253) + '.ini' : 'C:\\wp' + pid + '-' + (++serial) + '.ini');
     const diskWide = !!layout.diskWide;
@@ -148,6 +149,7 @@ function fixture(module, pid) {
     if (failedStore) eq('failed setter preserves persistence', exportStore(), failedStore);
     guarded.forEach(([p, size], i) => eq('complete input guards', read(t, p, size), before[i]));
     const bytes = Buffer.from((vfs.files.get(name.toLowerCase()) || {}).data || []);
+    if (label === 'flush-missing') eq('flush creates no file', vfs.files.has(name.toLowerCase()), false);
     const expected = layout.expected === undefined ? (layout.create ? (label === 'flush-missing' ? '' : '\r\n[Save]\r\nSlot=Az7_qP') : literal) : layout.expected;
     eq('literal independent resulting INI bytes', bytes, Buffer.from((diskWide ? '\ufeff' : '') + expected, diskWide ? 'utf16le' : 'latin1'));
     if (layout.readback !== false) {

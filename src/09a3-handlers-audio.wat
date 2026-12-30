@@ -3809,6 +3809,25 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; DRVM_MAPPER_PREFERRED_GET (0x2015), asked of WAVE_MAPPER by waveOutMessage
+  ;; or waveInMessage: *dw1 = the preferred device's id, *dw2 = its status
+  ;; flags. There is one device each way, 0, with no "preferred only" flag.
+  (func $wave_mapper_preferred_get (param $id_ptr i32) (param $flags_ptr i32) (result i32)
+    (if (i32.or (i32.eqz (local.get $id_ptr)) (i32.eqz (local.get $flags_ptr)))
+      (then (return (i32.const 11)))) ;; MMSYSERR_INVALPARAM
+    (call $gs32 (local.get $id_ptr) (i32.const 0))
+    (call $gs32 (local.get $flags_ptr) (i32.const 0))
+    (i32.const 0))
+
+  ;; waveInMessage(hwi, uMsg, dw1, dw2): OpenAL32 asks the mapper for the
+  ;; preferred capture device. The capture driver has no message of its own.
+  (func $handle_waveInMessage (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (i32.and (i32.eq (local.get $arg0) (i32.const -1)) (i32.eq (local.get $arg1) (i32.const 0x2015)))
+        (then (call $wave_mapper_preferred_get (local.get $arg2) (local.get $arg3)))
+        (else (i32.const 8)))) ;; MMSYSERR_NOTSUPPORTED
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))  ;; 4 args stdcall
+
   ;; Capture-device validation remains separate from the common bounded writer.
   (func $wave_in_dev_caps (param $device i32) (param $caps_g i32) (param $cb i32) (param $wide i32) (result i32)
     (if (local.get $device)

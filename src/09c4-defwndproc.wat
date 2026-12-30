@@ -890,11 +890,17 @@
           (then (local.set $right (i32.add (local.get $right) (i32.const 16)))))
         (if (i32.and (local.get $style) (i32.const 0x00100000)) ;; WS_HSCROLL
           (then (local.set $bot (i32.add (local.get $bot) (i32.const 16)))))))
+    ;; A window smaller than its own frame has an EMPTY client area, never a
+    ;; negative one: a 27px minimum-track window under our 28px chrome gave -1,
+    ;; which GetClientRect and WM_SIZE report as 65535. An Untitled Story then
+    ;; centred its window by that height, off the top of the screen.
+    (local.set $w (i32.sub (local.get $w) (local.get $right)))
+    (local.set $h (i32.sub (local.get $h) (local.get $bot)))
     ;; Store window-local l/t/r/b.
     (call $client_rect_set (local.get $hwnd)
       (local.get $bw) (local.get $cy)
-      (i32.sub (local.get $w) (local.get $right))
-      (i32.sub (local.get $h) (local.get $bot))))
+      (select (local.get $w) (local.get $bw) (i32.gt_s (local.get $w) (local.get $bw)))
+      (select (local.get $h) (local.get $cy) (i32.gt_s (local.get $h) (local.get $cy)))))
 
   ;; Default WM_NCHITTEST: classify (screen_x, screen_y) against window
   ;; chrome. Returns a HT* code. Button geometry matches
