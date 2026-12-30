@@ -666,7 +666,7 @@
     (owner "10-helpers.wat:$paint_flag_store"))
   (region.declare $TAB_NATIVE_STATE_TABLE (size 0x00000100) (align 0x00000100)
     (owner "09c3-controls.wat:$tab_native_state_get"))
-  (region.declare $ICON_TABLE (size 0x00000100) (align 0x00000100)
+  (region.declare $ICON_TABLE (size 0x00000800) (align 0x00000100)
     (owner "09a4b-handlers-cursor-icon.wat:$icon_intern"))
   (region.declare $CURSOR_TABLE (size 0x00000400) (align 0x00000100)
     (stride $CURSOR_TABLE_STRIDE (count 32))

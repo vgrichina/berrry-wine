@@ -1312,7 +1312,7 @@
   ;; 0x07F00400  3KB     PROP_TABLE (256 entries × 12 bytes)
   ;; 0x07F01000  256B    PAINT_FLAGS (1 byte per window slot)
   ;; 0x07F01200  256B    TAB_NATIVE_STATE_TABLE (32 × {hwnd, mirror state ptr})
-  ;; 0x07F01300  256B    ICON_TABLE (32 entries × {hInstance, resource id})
+  ;; ICON_TABLE: 2048B (256 entries × {hInstance, resource id}); address from region layout.
   ;; 0x07F01400  768B    CURSOR_TABLE (32 × ICONINFO + pushed flag)
   ;; 0x07F01700  160B    CURSOR_MASK_DESC + CURSOR_COLOR_DESC (two 80B surfaces)
   ;; 0x07F01800  3KB     EDIT_LAYOUT_SCRATCH (384 entries × 8 bytes)
@@ -2415,10 +2415,11 @@
   ;; survive the round trip from LoadIcon/LoadImage to DrawIconEx, which may
   ;; happen long afterwards and from a different module, so each entry keeps
   ;; the pair needed to find the pixels again: {hInstance, resource id}.
-  ;; 32 entries x 8 bytes. Handles are $ICON_HANDLE_TAG | slot.
+  ;; 256 entries x 8 bytes. Handles are $ICON_HANDLE_TAG | slot. mIRC loads
+  ;; more than 32 distinct toolbar/tree resources before showing its window.
   (global $ICON_TABLE i32 (region.addr $ICON_TABLE 0))
   (global $ICON_TABLE_SIZE i32 (region.size $ICON_TABLE))
-  (global $MAX_ICONS i32 (i32.const 32))
+  (global $MAX_ICONS i32 (i32.const 256))
   (global $ICON_HANDLE_TAG i32 (i32.const 0x00650000))
   ;; CURSOR_TABLE: an icon or cursor BUILT from bitmaps, which ICON_TABLE
   ;; cannot describe — there is no {module, resource} to remember, only the

@@ -54,3 +54,28 @@ An IRC chat is **not yet qualified**. Required follow-up: fresh original
 daemon startup, two original clients on distinct room IPs, channel join,
 bidirectional unique message receipt, and bounded normal cleanup. A listener,
 source compatibility, or a successful clock API test alone is insufficient.
+
+## mIRC icon capacity
+
+The clock fix is published in `3f4fca6e9`. A fresh daemon trace confirms that
+the loader resolves that export and next stops at missing `EnumCalendarInfoA`.
+
+mIRC 6.35's first complete startup trace separately shows 32 distinct resource
+icon handles, followed by 19 fallback loads. The 32-slot resource icon table
+was exhausted; the tree control's subsequent 16x16 `CopyImage` failed on an
+opaque fallback, and mIRC destroyed its main window and exited. This was
+ordinary UI initialization, after its executable read, not an integrity-check
+bypass.
+
+The bounded table now holds 256 eight-byte records (2 KiB). The standard region
+mirror is regenerated; existing handle encoding and ownership stay intact.
+`test/test-icon-resource-capacity.js` covers 96 distinct module/resource keys,
+private-copy destruction without losing the shared resource, full-table refusal,
+duplicate lookup while full, and guard bytes beyond the table. The existing
+`test/test-cursor-icon-indirect.js` also passes all 29 image/lifetime checks.
+
+The normal locked FULL build passes. A fresh original mIRC run then reaches
+batch 10,001 with its main window, status pane, toolbar/tree icons and normal
+30-day evaluation dialog rendered (`mirc-after-icons.png`). The diagnostic
+controller quits and joins with complete output; this is startup evidence,
+not an IRC connection or an ordinary application Quit qualification.
