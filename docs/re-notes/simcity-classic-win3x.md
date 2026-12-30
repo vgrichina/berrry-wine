@@ -1,5 +1,11 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
+All167 compiler inputs,196 browser files,43 nonmusic originals and current
+fa535fe1/d0ccc1c8 modules verified. Fresh ROOT guardian/phase bindings were
+absent and the local browser reserve failed; no new original run or sound,
+construction, persistence or closure outcome was allocated.
+
 ## Owner1054 priority override and original media (2026-12-26)
 
 Owner1054 explicitly requests finding this game on archive.org and making it playable. This supersedes the earlier Owner1052 catalog-only/P4 scope for this game. All original binary inspection and guest input here serve Windows emulator compatibility; no Wine reference run is used.
