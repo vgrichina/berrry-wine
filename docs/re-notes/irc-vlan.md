@@ -118,3 +118,51 @@ checks selection, errors, last error, unchanged layout and stdcall cleanup;
 the normal FULL build passes.
 
 Contract: [Microsoft ActivateKeyboardLayout](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-activatekeyboardlayout).
+
+## Original mIRC 6.03 and first VLAN registration
+
+After the ordinary Continue action, mIRC 6.35 reaches a separate nested
+RichEdit/focus/paint invocation-depth failure. The 63-frame guard stays
+unchanged; no binary or callback-ownership bypass was made. Its startup
+screenshot is not a working-client claim.
+
+The next original client is mIRC 6.03 from the historical
+[TG007 archive](https://www.tg007.net/cms/uploads/files/mircversions/mirc603.exe).
+The 1,216,000-byte installer SHA-256 is
+`3305aeb11cda26a1789da6db72dc3a0500bab01ec3fe08d7dc2ade73138f4067`.
+Its own installer ran through Welcome, license acceptance, the default folder,
+Install and Finish inside the emulator. The complete original installation
+exited normally with joined controller/native output in `mirc603-install-auto`.
+The installed 1,790,464-byte mIRC executable SHA-256 is
+`22bdb2606020b82349a629248b599b64235c91e8b450e355a245ef09ece57e1d`.
+No custom installer payload was decrypted or rewritten.
+
+The server candidate is the publisher's original
+[Beware IRCd 0.7.08](https://www.bircd.org/ircd/bewareircd_old.zip),
+265,242 bytes, archive SHA-256
+`cce157880a7db0f3ac82da709b37484d6bf9ae5e1f329ec476c041a8597d1e91`.
+Use `bircd.exe` for the daemon; `bircdgui.exe` is its separate control panel.
+
+The fresh `vlan-chat603-default-clock` scope connects original mIRC 6.03
+(10.0.0.2) to that daemon (10.0.0.1:6667) through the production ProcessHub
+virtual-LAN transport. Original socket calls and retained VLAN frames prove
+the TCP handshake and the client's actual `NICK Alice` and `USER` lines.
+No server welcome or chat message was received. The timeout aborts and joins
+the scope; this failed run is retained unchanged. Browser WebRTC is untested.
+
+The client commands were delivered as guest WM_CHAR and Enter messages to
+its actual standard Edit HWND, after normal About-dialog dismissal. Generic
+renderer keypress routing had left the edit empty in an earlier preserved
+failed scope. This is Win32 emulator input, not host keyboard capture, and
+does not yet qualify browser input routing.
+
+The full daemon startup trace explains a concrete prerequisite: 335 window
+creation attempts, only 256 allocated. Its hidden XSocketWindowClass pool
+exhausts the emulator window table, and the listener later calls
+WSAAsyncSelect with HWND zero. It never accepts the incoming connection.
+The documented INI setting `MaxClients=512` is excessive for a two-client
+test. A fresh caller `vlan-chat603-small-pool.cjs` mounts `MaxClients=16`
+without changing the original executable or emulator window capacity. Its
+first finite admission window refused insufficient startup disk reserve;
+that scope allocated no runtime. Actual welcome, two joins, bidirectional
+peer transcripts and normal application shutdown remain required.
