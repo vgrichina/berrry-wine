@@ -1,5 +1,9 @@
 # Heroes of Might and Magic III Demo
 
+## Browser state reader preparation (2026-12-30)
+
+[Direct-owner reader repair](heroes3-owner-read-fix-20261230.md) passes seven local checks on the production host class. It fixes the operator expression from the closed startup attempt; original startup and gameplay still need a fresh runtime.
+
 ## Current published-source battle attempt (2026-12-22)
 
 [Fresh battle preview and actual storage blocker](heroes3-current-battle-20261222.md):
