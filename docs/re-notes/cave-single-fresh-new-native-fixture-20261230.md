@@ -110,3 +110,21 @@ Only documentation is published; no production build or new locked FULL pass
 is claimed. ROOT's publication closeout is in
 `scratch/runs/P1-cave-author-return-20261230T1155/`. The successor task is
 prepared for a fresh worker, subject to unchanged resource admission.
+
+## Closed transport archive recovery
+
+After closure, ROOT consolidated this run's `caller-v1/api-response-raw` and
+`caller-v1/api-transport` spools. Their byte-exact contents are retained beside
+the original paths as `<directory>.archived-20261230T1710.tar.gz`, with a
+`.index.json.gz` listing every original file's size and SHA-256 and a
+`.RECOVERY.txt` recipe. Every file was verified in the durable archive before
+its unpacked copy was removed; selective recovery was then checked again.
+To restore a spool when needed, run `tar -xzf ARCHIVE -C CALLER_DIRECTORY`.
+Individual members can be read with `tar -xOf ARCHIVE MEMBER`, avoiding a full
+unpack. Caller code, ordinary saves, captures, modules and game assets remain
+unpacked and unchanged. This storage change does not revise the run outcome.
+
+The six-archive verification and recovery records are in
+`scratch/runs/P0-cave-own-spool-archive-20261230T1710/`. Fresh callers should
+derive required scripts and immutable inputs, without copying historical
+transport spools or archives into a new run.

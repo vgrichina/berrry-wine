@@ -168,3 +168,14 @@ reopened. The new route and closure do not retroactively qualify that scope.
 Recovery uses exact Git commit/diffs and owned new-file patches, with original
 inputs/modules referenced by path/SHA. No source-tree snapshot, frame series or media copies were retained. This report is the only tracked change;
 focused caller proofs and this same original were verified by their author.
+
+## Closed transport archive recovery
+
+After closure, ROOT retained every file from this run's caller-v1/api-response-raw
+and api-transport spools in adjacent `.archived-20261230T1730.tar.gz` archives.
+Each archive has a `.index.json.gz` with original paths, sizes and SHA-256 values
+and a `.RECOVERY.txt` recipe. All file bytes were verified before unpacked-copy
+removal. Restore with `tar -xzf ARCHIVE -C CALLER_DIRECTORY`, or read one member
+with `tar -xOf ARCHIVE MEMBER`. Code, saves, captures and modules remain unpacked
+and unchanged; the historical gameplay outcome is unchanged. The consolidation
+record is `scratch/runs/P0-cave-own-spool-archive-20261230T1730/result.json`.
