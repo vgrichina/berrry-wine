@@ -3273,6 +3273,15 @@ class WineAssembly {
         };
         continue;
       }
+      // Asked on every final LeaveCriticalSection; it only reads which
+      // thread waits on the section.
+      if (name === 'cs_released') {
+        h[name] = function(cs) {
+          const epoch = self._d3dimWriterObservation;
+          return epoch ? RenderWorker.observeCall(epoch, fn, this, [cs]) : fn(cs);
+        };
+        continue;
+      }
       if (name === 'math_pow' || name === 'math_atan2') {
         h[name] = function(x, y) {
           const epoch = self._d3dimWriterObservation;

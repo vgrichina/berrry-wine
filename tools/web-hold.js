@@ -158,6 +158,9 @@ async function main() {
   if (BROWSER === 'chromium') {
     launch.executablePath = CHROME;
     launch.args = ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--window-size=1100,950'];
+    // --cdp-port=N lets tools/cdp-cpu-profile.js attach to the held page.
+    const cdpPort = (process.argv.find(a => a.startsWith('--cdp-port=')) || '').slice(11);
+    if (cdpPort) launch.args.push(`--remote-debugging-port=${cdpPort}`);
   }
   const browser = await type.launch(launch);
   const context = await browser.newContext({ viewport: { width: 1100, height: 820 } });
