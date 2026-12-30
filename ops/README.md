@@ -16,6 +16,13 @@ actions create/edit/reorder tasks in `TODOS.md`, append discussion to
 `messageboard.txt`, or send terminal input after enabling Control. Creating a
 task or posting a note does not launch or wake an agent.
 
+Telegram's approval monitor reads `GET /api/approvals`, which returns the same
+live terminal approval scan as `/api/state` without waiting for corpus or session
+telemetry. It retains the loopback/origin checks and does not accept decisions;
+`POST /api/approval-decision` keeps its existing prompt and terminal identity
+checks. Deploy the matching server and receiver versions together when updating
+this internal service; an older server does not provide the new read route.
+
 The supported-app inventory reads `lib/apps.js`, the candidate manifest and
 picker labels from the data checkout (`--root`) by default. If that checkout is
 deliberately behind current source, set `WINE_INVENTORY_ROOT` to a maintained

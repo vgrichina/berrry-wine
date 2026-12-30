@@ -77,7 +77,7 @@ async function main(){
       if(state.owner){
         // Approval monitoring must not hold up replies when the dashboard is unavailable.
         try{
-          const snapshot=await local('/api/state');
+          const snapshot=await local('/api/approvals');
           const prompts=snapshot.approvals?.items||[];
           for(const p of prompts)await bot.notifyApproval(p);
           if(!prompts.some(p=>p.terminalId==='orchestrator')&&!snapshot.approvals?.warnings?.length){
