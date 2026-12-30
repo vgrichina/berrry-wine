@@ -43248,6 +43248,28 @@
   },
   {
     "id": 5100,
+    "name": "GetSystemTimeAdjustment",
+    "nargs": 3,
+    "test_call": true,
+    "convention": "stdcall",
+    "hash": 490072372
+  },
+  {
+    "id": 5101,
+    "name": "EnumCalendarInfoA",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3006719141
+  },
+  {
+    "id": 5102,
+    "name": "ActivateKeyboardLayout",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4225634519
+  },
+  {
+    "id": 5103,
     "name": "waveInMessage",
     "nargs": 4,
     "convention": "stdcall",
