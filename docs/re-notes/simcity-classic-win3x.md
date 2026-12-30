@@ -211,3 +211,7 @@ The actual08:50:49 free-disk observation is **5565829120 bytes**, below even the
 ## 2026-12-30: retained startup initialization gate
 
 [New offline analysis of original28515](simcity-retained-init-diagnosis-20261230.md) authenticates its retained RAW and shows17 effect handles becoming nonzero while the device-initialized flag stays0, multimedia mode stays0 and the music basename stays empty. The captured startup interval has18 module13/ordinal130 entry-plus-loader groups and no SOUND/MMSYSTEM or dynamic131/132 context words. This narrows the next fresh diagnostic to the initialization-input result/branch; it does not explain original25951, qualify the failed historical trace, prove audible effects or justify a production fix. No guest, endpoint or music payload was used. Repeated local6GB-floor cancellation still blocks fresh worker admission.
+
+## 2026-12-30 post-cleanup prerequisite attempt
+
+[The fresh post-cleanup attempt](simcity-after-owner-cleanup-20261230.md) staged293 current-source files and passed both authored native normal/refusal controls. A renewed sub6GB disk dip stopped the worker before original launch. ROOT's later unused original handoff was revoked; no gameplay/audio/save/reload/Quit/final-census/finish claim follows. All48 unique fixture files were returned and physically verified,12 recorded PIDs absent/seven locks free, and box `bx_hz4wgudk` normally archived. Fresh worker/authority and durable resource recovery are required; the real-Windows sound reference remains pending.
