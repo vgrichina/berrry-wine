@@ -56,9 +56,10 @@ async function run(gps, extra) {
     await s.evaluate('ctx.d9g.u32(ctx.d9g.rect,[0,0,4,4]);ctx.d9g.u32(ctx.d9g.r2,[0,0,4,4]);true');
     await ok('IDirect3DDevice9_Present', '[ctx.d9g.device,ctx.d9g.rect,ctx.d9g.r2,0,0]');
     l = await layer([[1, 1]]);
-    // (WebGL's frame surface is its drawable, which a partial present does
-    // not resize: only the software layer is the frame's own size.)
-    if (gps === 'software') assert.deepStrictEqual([l.w, l.h], [4, 4], `${gps}: the 4x4 sub-rect`);
+    // WebGL's frame surface is its whole drawable, which a partial present
+    // does not resize: the window must still get only the frame (An Untitled
+    // Story's black spill past its window).
+    assert.deepStrictEqual([l.w, l.h], [4, 4], `${gps}: the 4x4 sub-rect`);
     assert.strictEqual(await stretched(), 1, `${gps}: same-size present is not stretched`);
     if (l.px.length) assert.deepStrictEqual(l.px[0], RED_RGBA, `${gps}: sub-rect pixel`);
 

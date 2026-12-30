@@ -775,7 +775,11 @@
   ;; $handle_IDirectDraw_CreateSurface: +12 w, +14 h, +16 bpp, +18 pitch,
   ;; +20 DIB (WASM addr), +24 vidmem bytes, +28 flags (1=primary, 4=offscreen).
   ;; Flag 0x400 selects heap-owned backing (GL CPU texture images); ordinary
-  ;; D3D render targets retain DIB backing. Release uses the same ownership bit.
+  ;; D3D render targets take DIB backing and move to the heap when the 63 MB
+  ;; arena has no run left: GDI bitmaps share it, and Game Maker 7 (Karoshi)
+  ;; holds 60 MB of them when it creates its device. The executor owns the
+  ;; pixels, so the surface needs addressable storage, not the arena.
+  ;; Release uses the same ownership bit.
   ;; Returns the COM object, or 0 when backing or the object table is full.
   (func $d3d9_create_surface (param $w i32) (param $h i32) (param $bpp i32) (param $flags i32) (result i32)
     (local $pitch i32) (local $size i32) (local $dib_guest i32) (local $dib_wa i32)
@@ -786,6 +790,10 @@
     (local.set $size (i32.mul (local.get $pitch) (local.get $h)))
     ;; Match DirectDraw's canonical storage ownership, including Release/GetDC.
     (local.set $dib_guest (call $dx_surface_storage_alloc (local.get $size) (local.get $flags)))
+    (if (i32.and (i32.eqz (local.get $dib_guest))
+          (i32.eqz (i32.and (local.get $flags) (i32.const 0x400)))) (then
+      (local.set $flags (i32.or (local.get $flags) (i32.const 0x400)))
+      (local.set $dib_guest (call $dx_surface_storage_alloc (local.get $size) (local.get $flags)))))
     ;; g2w(0) is the base of the guest image; never zero a surface from there.
     (if (i32.eqz (local.get $dib_guest)) (then (return (i32.const 0))))
     (local.set $dib_wa (call $g2w (local.get $dib_guest))) (call $zero_memory (local.get $dib_wa) (local.get $size))

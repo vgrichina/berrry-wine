@@ -552,7 +552,7 @@ about fps. "Moves" means held direction keys moved the player between frames.
 | `karoshi_gm7`, `karoshi2_gm7` | Moves | title, then arrows |
 | `garden_gnome_carnage_gm7` | Moves | title, then arrows |
 | `princess_remedy_gm7` | Moves | dialogue advances with Z/Space, not Enter; extra presses restart it |
-| `hyper_princess_pitch_gm5` | First room and controls shown | movement not shown |
+| `hyper_princess_pitch_gm5` | First room and controls shown | Enter x4 through the intro |
 | `karoshi_factory_gm7` | Moves in level 1 | N starts a new game; Z jumps |
 | `flail_gm7` | Stage 1-1 loads | 4-letter name by `keypress`, Enter, RIGHT LEFT UP DOWN JUMP FLY CANCEL keys, Enter x4; play icon is 5 right, zone 1 is Down |
 
@@ -574,6 +574,14 @@ Emulator fixes that came out of it:
   game's own `bass.dll` through `dlls:`.
 - Also DirectMusic GSM segments, `waveInMessage` and D3D8 `CopyRects`
   read-back.
+- **Karoshi, "Failed to initialize drawing surfaces" (browser only).** The game
+  holds about 60 MB of GDI bitmaps when it creates its D3D8 device. The 63 MB
+  DIB arena had 242 contiguous pages left and a 640x480x4 back buffer needs
+  300, so `CreateDevice` returned out of video memory.
+  `$d3d9_create_surface` now retries from the heap, as GDI bitmaps and
+  DirectDraw surfaces already did (`test-d3d8-device-full-dib-arena.js`).
+- **An Untitled Story drew outside its window.** WebGL frames now show only the
+  part the game presents.
 
 Open:
 
@@ -585,3 +593,32 @@ Open:
   the black-window bug above. Check `--input=B:png:F` or `--png-canvas`.
 - `test-d3d9-gps-caps` and `test-d3d9-state-guard` fail on unmodified main
   6e0940260 as well.
+
+### Browser fps and CPU (2026-12-30, run 20261229-gm-popular-fps)
+
+Headful Chrome on an M1 laptop with its real GPU, one game at a time, 20 s of
+held movement keys, each checked by screenshot to be in play. "Thread" is the
+CPU use of the renderer thread that runs the guest. "Own cap" is presents per
+guest second with surplus CPU, headless; a "~" marks a cap only inferred from a
+flat reading. Load average was 2-6 except where noted.
+
+| App | Median fps | p10 | Own cap | Thread | Verdict |
+|---|---|---|---|---|---|
+| `karoshi_gm7` | 60 | 59 | ~60 | 66% | at cap |
+| `karoshi2_gm7` | 60 | 59 | 60 | 75% | at cap |
+| `karoshi_factory_gm7` (load 15-18) | 60 | 58 | 60 | 72% | at cap |
+| `undertale_demo_gm8` | 60 | 59 | ~60 | 23% | at cap |
+| `jumper_three_gm7` | 54 | 53 | 60 | 99% | CPU |
+| `flail_gm7` | 53 | 50 | not measured | 99% | CPU |
+| `hyper_princess_pitch_gm5` | 38 | 34 | not measured | 75% | not CPU; may be a 40 fps cap |
+| `jumper_gm` | 30 | 30 | ~30 | 67% | at cap |
+| `jumper_two_gm5` | 30 | 30 | ~30 | 53% | at cap |
+| `princess_remedy_gm7` | 30 | 30 | ~30 | 32% | at cap |
+| `garden_gnome_carnage_gm7` | 30 | 30 | 30 | 80% | at cap |
+| `untitled_story_gm7` (load 44-62) | 30 | 30 | ~30 | 27% | at cap |
+
+Readings taken the day before under load 20-150 put Karoshi 2.0, Garden Gnome
+Carnage, Jumper Three and Hyper Princess Pitch 12-60% lower, with the thread at
+94-99%, so all four looked CPU bound. Only Jumper Three still does.
+Do not judge a cap from a loaded machine. The key routes are in the run's
+`scripts/gm-fps.js`. Run it under `caffeinate`: idle sleep spoils a reading.
