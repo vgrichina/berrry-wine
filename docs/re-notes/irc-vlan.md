@@ -296,3 +296,30 @@ ordinary original Quit or public deployment is claimed.
 
 Evidence: `scratch/runs/IRC-remote-admission-20261230/`, including returned raw
 logs, wire frames, caller inputs, native receipts and source/module manifests.
+
+### Asynchronous reverse lookup implementation, 30 December
+
+The exact API reached by the original mIRC 6.03 registration now uses the
+existing virtual Winsock resolver and asynchronous request pool.
+`WSAAsyncGetHostByAddr` is appended to the API table and exported by name and
+ordinal 102 through both Winsock DLL paths. Its seven-argument stdcall wrapper
+checks startup, address family, length and the full readable address span,
+then copies the lookup decision before returning a unique task handle. The
+virtual machine's own IPv4 address resolves to its existing `PC` record;
+unknown addresses complete with `WSAHOST_NOT_FOUND`. It does not consult host
+DNS or claim records outside the existing virtual namespace.
+
+Name and reverse requests share the existing bounded allocation, deferred
+message pump, cancellation and final `WSACleanup` retirement. The pump and
+callback ownership boundaries are unchanged. Invalid family/address, short
+output buffers, cancellation and protected-page failures retain their actual
+error behavior; no guest binary or compatibility gate was changed.
+
+The normal locked FULL build passed. Public name, ordinal and dynamically
+resolved thunks passed actual x86 calling-convention, copied-input, deferred
+completion, buffer-local hostent, errors, mixed-pool exhaustion, foreign-thread
+message ownership, cancellation and cleanup tests. Both tail-call and compat
+modules also passed the existing synchronous reverse lookup regression.
+Evidence: `scratch/runs/IRC-async-reverse-20261230/`, final build and four
+`final-*.log` focused runs. This implementation alone does not establish a
+two-client original application exchange; that requires a fresh runtime.

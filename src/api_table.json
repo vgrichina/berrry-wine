@@ -43434,5 +43434,12 @@
     "convention": "stdcall",
     "hash": 1859611163,
     "handler": "optional_import_unimplemented"
+  },
+  {
+    "id": 5124,
+    "name": "WSAAsyncGetHostByAddr",
+    "nargs": 7,
+    "convention": "stdcall",
+    "hash": 2364661438
   }
 ]
