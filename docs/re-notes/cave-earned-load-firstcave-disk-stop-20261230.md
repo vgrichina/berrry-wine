@@ -139,3 +139,25 @@ final message is empty. ROOT retained the metadata and completed this report
 after verifying both worker and launcher absent. The sampling ended before
 that second crossing, so it does not identify that crossing's exact writer.
 No failed worker or runtime was restarted.
+
+## Installed capture options and headroom constraint
+
+ROOT inspected only the installed executable's `--help` interface in
+`scratch/runs/P2-cave-capture-options-root-20261230T2035/`; the command exited zero
+without capture inputs, credentials or a capture launch. The help documents
+a **2 GB staging budget**, explaining that a chunk holds a staging permit
+until its upload completes. It describes `--max-upload-width` as the upload
+thread ceiling (default 64), `--chunk-size-bytes` as the target frame/chunk
+size, and `--max-chunks` as a presign chunk-index bound. None is documented
+as an independently configurable local spool-byte ceiling. Changing upload
+width is therefore not a demonstrated remedy for local staging pressure.
+
+This sharpens the platform-owner request: idle free space near 6.5 GB leaves
+only about 0.5 GB above the unchanged six-GB guard, while the tool documents
+a materially larger staging allowance. Covering that documented allowance
+alone calls for roughly 8 GB free before other local writes and an operating
+margin. This is a planning requirement, not proof of the implementation's
+maximum disk usage or approval to launch at that threshold. A supported
+lower spool bound or sustained additional headroom is still needed. No
+platform configuration, snapshot behavior, service, database, asset or guard
+was changed, and no new game or worker was launched.
