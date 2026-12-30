@@ -5197,14 +5197,22 @@
   ;; keeps a 640x480 back buffer and presents (0,0,960,720) -> (0,0,960,720)
   ;; once Spelunky's settings.cfg scale 3 resizes its window. A fullscreen
   ;; device owns the whole screen at the back buffer's size: no rects.
-  (func $d9g_present (param $device i32) (param $srect i32) (param $drect i32) (result i32)
+  (func $d9g_present (param $device i32) (param $srect i32) (param $drect i32) (param $override i32) (result i32)
     (local $h i32) (local $p i32) (local $seq i32) (local $hwnd i32) (local $state i32)
     (local $sx i32) (local $sy i32) (local $sw i32) (local $sh i32)
     (local $dx i32) (local $dy i32) (local $dw i32) (local $dh i32)
-    (local $rt i32) (local $cs i32) (local $v i32)
+    (local $rt i32) (local $cs i32) (local $v i32) (local $windowed i32)
     (local.set $state (call $d3d9_program_state (local.get $device)))
     (local.set $hwnd (if (result i32) (local.get $state)
       (then (call $gl32 (i32.add (local.get $state) (i32.const 1684)))) (else (i32.const 0))))
+    (local.set $windowed (i32.and (i32.ne (call $d3d9_windowed_hwnd_get) (i32.const 0))
+      (i32.eq (call $d3d9_windowed_hwnd_get) (local.get $hwnd))))
+    ;; hDestWindowOverride redirects this one Present; NULL is the device's
+    ;; window. GameMaker 7 passes its form's current HWND every frame, and
+    ;; Delphi replaces that HWND when the form goes borderless: presenting to
+    ;; the destroyed one left Karoshi Factory and FLaiL black.
+    (if (i32.eq (local.get $override) (local.get $hwnd)) (then (local.set $override (i32.const 0))))
+    (if (local.get $override) (then (local.set $hwnd (local.get $override))))
     ;; No window to present to (the old path's own refusal): stat 67.
     (if (i32.eqz (local.get $hwnd)) (then (call $d9g_stat (i32.const 67) (i32.const 1)) (call $d9g_fail (i32.const 12))))
     (if (i32.eqz (call $d9g_bb_ensure (local.get $device))) (then (call $d9g_fail (i32.const 13))))
@@ -5214,8 +5222,7 @@
     (local.set $sh (global.get $d9g_rt_h))
     (local.set $dw (local.get $sw))
     (local.set $dh (local.get $sh))
-    (if (i32.and (i32.ne (call $d3d9_windowed_hwnd_get) (i32.const 0))
-          (i32.eq (call $d3d9_windowed_hwnd_get) (local.get $hwnd)))
+    (if (local.get $windowed)
       (then
         (if (local.get $srect) (then
           (local.set $sx (call $gl32 (local.get $srect)))
@@ -5251,9 +5258,11 @@
     ;; source sub-rect, a destination offset or a stretch. GameMaker 7
     ;; (Metrojd) draws its 448x448 room into a 640x480 back buffer and
     ;; presents (0,0,448,448) -> (80,0,560,480), aspect-fit in the client.
+    ;; An overridden window counts too: a capture's $dx_present would put the
+    ;; back buffer in the device's window instead.
     (i32.store offset=2956 (call $d9g_m)
       (i32.or
-        (i32.or (i32.ne (i32.or (local.get $sx) (local.get $sy)) (i32.const 0))
+        (i32.or (i32.or (i32.ne (local.get $override) (i32.const 0)) (i32.ne (i32.or (local.get $sx) (local.get $sy)) (i32.const 0)))
           (i32.ne (i32.or (local.get $dx) (local.get $dy)) (i32.const 0)))
         (i32.or
           (i32.or (i32.ne (local.get $sw) (global.get $d9g_rt_w)) (i32.ne (local.get $sh) (global.get $d9g_rt_h)))
