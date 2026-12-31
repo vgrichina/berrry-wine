@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 sequential follow-up](lf2-current-stage13-artifact-ordering-20261231.md#fresh-sequential-follow-up-http409-gateway-failure)
+awaited each actual operator join and capture ACK before artifact access. Its one
+original23568 is **FAIL**: capture07's accessor received HTTP409
+`sandbox_direct_failed` / `HTTP2StreamReset` (retryable false), closing the
+controller. Title/menu were viewed; no Stage combat, Escape, complete censuses
+or actual finish were earned (finish0). ROOT independently cancelled143/SIGTERM.
+All144 unique outputs plus19 critical profile files are retained; four NEW
+truncated gzip streams remain failed. Exact973-pin/full41-PID/workspace/display/
+seven-lock physical cleanup passed. Prior63345 and its four failed streams remain
+separately closed; no emulator regression or repair is inferred.
+
 The [2026-12-31 current-source original](lf2-current-stage13-artifact-ordering-20261231.md)
 reached stock RGB565 Stage1-1 → 1-2 → 1-3 with advancing original audio and
 ordinary guest input. The one original is **FAIL**: the operator read a capture
