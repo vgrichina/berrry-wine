@@ -5460,7 +5460,10 @@
           (call $menu_track_state_set (i32.const 0))
           (br $done)))
       (if (i32.eq (call $menu_track_state_get) (i32.const 1))
-        (then (call $menu_track_park) (return (i32.const 0))))
+        (then
+          (call $menu_track_opening_release (local.get $hwnd))
+          (call $menu_track_park)
+          (return (i32.const 0))))
       (local.set $ret (call $menu_track_popup_open
         (local.get $hmenu) (local.get $flags) (local.get $x) (local.get $y) (local.get $hwnd)))
       (if (i32.eqz (i32.and (local.get $flags) (i32.const 0x0100))) (then (br $done)))
@@ -5471,6 +5474,40 @@
       (return (i32.const 0)))
     (i32.store offset=0 (global.get $reg_base) (local.get $ret))
     (i32.const 1))
+
+  ;; A popup may be published by the client DOWN handler after the renderer
+  ;; has already queued its UP. Its synchronous tracker owns that release,
+  ;; just as renderer menu capture owns the UP when the popup predates DOWN.
+  ;; Poll normally (including the renderer's press barrier), retaining the
+  ;; exact cached packet for ordinary USER if it is not an unarmed left UP
+  ;; addressed to this live owner on the calling thread. In particular a
+  ;; guarded DOWN/key still needs its real USER-return receipt; this internal
+  ;; release handling must never manufacture one or select a menu command.
+  (func $menu_track_opening_release (param $hwnd i32)
+    (local $packed i32)
+    (if (i32.eqz (call $wnd_lookup_live (local.get $hwnd))) (then (return)))
+    (if (i32.ne (call $wnd_get_thread (local.get $hwnd))
+          (global.get $current_thread_id)) (then (return)))
+    (if (i32.eqz (global.get $pending_input_packed))
+      (then
+        (local.set $packed (call $host_check_input))
+        (global.set $pending_input_token (call $host_check_input_token))
+        (if (i32.eqz (local.get $packed)) (then (return)))
+        (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
+        (global.set $pending_input_lparam (call $host_check_input_lparam))
+        (global.set $pending_input_wparam (i32.or
+          (i32.shr_u (local.get $packed) (i32.const 16))
+          (i32.and (call $host_check_input_wparam) (i32.const 0xFFFF0000))))
+        (global.set $pending_input_extra_info (call $host_check_input_extra_info))
+        (global.set $pending_input_packed (local.get $packed))
+        (call $user_queue_input_arrived (i32.const 1))))
+    (if (global.get $pending_input_token) (then (return)))
+    (if (i32.ne (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF))
+          (i32.const 0x0202)) (then (return)))
+    (if (i32.ne (global.get $pending_input_hwnd) (local.get $hwnd)) (then (return)))
+    (call $input_sync_note (i32.const 0x0202)
+      (global.get $pending_input_wparam) (global.get $pending_input_lparam))
+    (global.set $pending_input_packed (i32.const 0)))
 
   ;; Leave the stdcall frame on the stack and re-enter this call on the next
   ;; slice, the net-wait park: hosts clear the yield and resume at the thunk.

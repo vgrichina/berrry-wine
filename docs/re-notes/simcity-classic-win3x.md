@@ -1,11 +1,8 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
-Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup and complete-MOUSE repairs are published through `58fc33b9f`. Fresh original18116 reaches the ordinary Load dialog, then filename entry fails closed on a legitimate queued Shift release whose `modifierDown` operand the KEY observer omitted. This scope and prior35525 remain **CLOSED FAIL**. Powered construction/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup, complete-MOUSE and complete KEY modifier/side-state observation repairs are published through `3a130fd4`. Fresh current-source original15732 passes ordinary uppercase filename entry, loads RIVER in December1901 with funds19,390, and visibly advances to May1902. After an ordinary power-tool click, the next capture fails closed on `mouse settlement deadline`. Original15732, prior18116 and prior35525 remain **CLOSED FAIL**; power selection/placement, powered growth, Save/reload, normal Exit/two full RAW censuses/one actual awaited finish remain unproved. Sound7940 and busy/perf remain open.
 
-The subsequent narrow KEY observer repair validates complete modifier-release
-and side-state operands. Its236 controls, focused dialog input and normal
-locked full build pass with unchanged WASM bytes. No new original consumes
-that repair in this task.
+The current caller passes the existing236 observation controls and61 mandatory-field controls. Actual filename entry now consumes the maintained modifier release and complete side-state operands without editing the queue or changing target identity. This is actual progress beyond prior18116, not powered-city completion. No new native/bootstrap qualification campaign or production/source mutation was made in this task.
 
 Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
 All167 compiler inputs,196 browser files,43 nonmusic originals and current
@@ -267,3 +264,7 @@ pending real-Windows sound reference7940 remain unchanged.
 ## 2026-12-31 focused-dialog successor: load, construction and reload
 
 [Fresh1815 repairs the demonstrated run-local parent/owner traversal and passes ordinary earned-city load, road construction, Save/reload and normal Exit](simcity-scan-closure-recording-20261231.md#fresh1815-focused-dialog-repair-and-ordinary-savereload). Twenty-three focused cases pass; no production defect or source change is established. The earned27,248-byte RIVER city remains byte-identical after reload. Both complete raw censuses, exactly one awaited actual finish and all normal joins pass. All350 unique files and12 selected actual PNGs are retained; ROOT checks664 pins/all117 host PIDs absent/owned display and workspace gone/empty namespace/seven locks free. Earlier1725 remains closed failed. Power selection, plant placement, powered growth, sound reference7940 and busy speed/performance remain open; only43 nonmusic assets, Music=No.
+
+## 2026-12-31 synchronous popup opening-release repair
+
+[Fresh2240 repairs the demonstrated zero-poll opening-release path](simcity-popup-lifetime-powered-attempt-20261231.md#fresh2240-prerequisite-synchronous-opening-release-service). The normal tracker polls and consumes only its live owner's unarmed left release; guarded and unrelated input remains available for a genuine USER return. The BB module fails the new public-NE regression, while both new module variants pass eight cases, existing popup lifetime coverage and affected checks; normal locked Node24 FULL passes. P2's preceding cause-only result and the2132 failed original remain unchanged. Powered construction/growth, Save/reload and normal original closure await the separately granted fresh ordinary run; these unit results earn no gameplay credit.

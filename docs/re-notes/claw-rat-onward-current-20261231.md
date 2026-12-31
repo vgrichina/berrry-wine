@@ -1,4 +1,66 @@
-# Captain Claw: current-module route attempt and failed closure
+# Captain Claw: fresh 2145 startup stalled before gameplay
+
+Run `P1-claw-corrected-after-resource-stop-20261231T2145` completed a new
+byte stage and launched one original on the current bb0377 module. The ordinary
+visible picker selected Captain Claw and Launch downloaded all three original
+files. The game never produced a window. The personally reviewed final image,
+`route-08.png`, shows “Waiting for program to appear” at9:07 elapsed with all
+three downloads marked Done. New Game, the upper landing/flag, rat and onward
+route remain unproved on this module.
+
+This was Windows98 emulator compatibility and ordinary guest-input preparation
+with authorized local assets. No guest keyboard input reached gameplay. The
+actual state retained a worker/thread manager, no render manager, zero observed
+slice counters, no pending/pressed keys and no reported guest/render error.
+The current compiled-module check matched
+`bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+The last console messages reported successful mss32 DllMain return. ROOT's
+22:07:15 read-only journal snapshot contained no browser exception explaining
+the stall. These observations establish a startup shortfall; they do not
+identify a concrete emulator defect. An audio context briefly ran after ordinary
+UI clicks, with no voices or output evidence; game audio is unproved.
+
+The fixed14-minute Quit reserve began22:09:17.151Z. No game menu was available.
+The worker stopped further investigation and explicitly cancelled only owned
+original24684 at22:11:29.978Z. The actual command-stop response reports
+running=false, exit143 and SIGTERM. This is a failed original, without ordinary
+End Game/Quit, promotions, natural retirement, either final RAW census or an
+actual client.finish call. No stale endpoint contact or replacement original
+followed. Final custody and physical cleanup are recorded separately below
+when available; a stopped command alone proves neither process-tree cleanup
+nor normal whole joins.
+
+The initial source binding was main3cb18c5819bb88d3bc96f3eb493ce953f18c4370.
+All48 maintained callers derive from the completed2115 correction by new
+actor/current source/namespace/2040-guard identity changes only. The necessary
+two freshness body fixes and historical24 actual-chain inert checks remain
+preserved. The269/native/bootstrap qualification campaigns were not repeated.
+All48 syntax checks and694 actual module/inventory/manifest agreements passed.
+ROOT supplied the required real32-hex nonce; all module-bearing consumers agreed
+on current tail/compatibility bytes. Predecessor1358041 was never resumed.
+
+ROOT independently proved predecessor stage17477 terminal and leases/cache,
+then supplied distinct local-binding, file-stage and original grants. Actual
+new stage22615 exited0/null:277 verified cache copies and three cold controls,
+280 rows total. Metadata readback, explicit historical native23572 import,
+289-pin physical proof and newly derived READY preceded the original. Historical
+native evidence remained historical. A stale PID in a nonauthority operational
+request was refused by ROOT before issuing the correctly bound actual grants.
+No consumed grant or runtime predicate was edited.
+
+The assigned retained box is `bx_4huvurcp`, boot
+`02ec6425-9952-4eaf-9959-266363738906`, namespace `/home/user/cf-2145`,
+expiry2027-01-01T00:14:53.235Z. ROOT manages its lifecycle. Worker-created box
+and worker stop receipt are null. No production source changed, new media was
+acquired, Wine reference was used or public deployment occurred. Evidence,
+actual grants, full RAW responses and selected named screenshots are retained
+in the ignored2145 run, with Git as the source archive.
+
+The historical1320 report follows unchanged. Its older module, failed crossing
+and failed closure do not supply current gameplay acceptance. The1740 ordinary
+six-promotion retirement PASS described in the companion note remains historical.
+
+## Historical1320 route attempt and failed closure
 
 One fresh ROOT-granted original ran under
 `P1-claw-rat-onward-current-20261231T1320`. It visibly removed the first

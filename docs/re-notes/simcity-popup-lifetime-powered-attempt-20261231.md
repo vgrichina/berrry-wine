@@ -314,3 +314,106 @@ the run-specific inputs without a source-tree snapshot or media bundle.
 `ROOT-file-stage-request.json`, `ROOT-first-original-handoff-request.json`,
 the actual grant preflights, immutable custody/physical author verifications
 and final `result.json` preserve the concrete authority and outcome boundaries.
+
+## Current modifier-corrected original15732 (31 December, 21:51–21:57 UTC)
+
+The fresh actor/namespace2132 derives from current source at
+`3cb18c5819bb88d3bc96f3eb493ce953f18c4370`, including the published
+`3a130fd4` complete KEY modifier observation repair. The maintained MOUSE/KEY
+observer retains direct operands, owner/process incarnation, target window
+identity, press fences and bounded natural drain. Existing236 observer controls
+and61 mandatory-field controls pass through the actual new caller. No new
+native/bootstrap qualification campaign was run; the unchanged historical
+native receipt and seven current toolchain identities were explicitly imported.
+Both WASM modules remain byte-identical to the prior attempt.
+
+Distinct ROOT file-stage and original grants admitted one original on fresh
+box `bx_gghx86gz`, boot `2ad79401-6023-4437-a7fd-543ed754ada3`, using
+`/home/user/sc-2132`. Cached sc2040 files were data only; no prior endpoint,
+authority or failed process was reused. File stage14013 terminates0/null and
+passes299 exact pins (294 cached, five cold). Original15732 starts at
+21:51:46.467 UTC before its fixed21:52:58.935 latest start. The fixed runtime,
+cleanup, whole and custody bounds are22:37:58.935,22:47:58.935,22:52:58.935
+and23:07:58.935 UTC, with task stop23:15 UTC. This is original guest input
+inside the Windows98 emulator for compatibility, not real-user capture.
+
+The author personally reviews six named screenshots. Ordinary Load opens the
+original filename dialog; ordinary text enters `C:\CITY\RIVER.CTY` with
+released physical keys, released press owners and an empty queue. Ordinary
+Load opens RIVER at December1901 with funds19,390. The next city capture shows
+May1902, a rendered river and a residential zone. The complete modifier fix
+therefore passes the actual point where prior18116 failed.
+
+At21:56:55 UTC an ordinary reviewed click on the visible power-tool icon at
+guest(55,322) returns successfully, with one queued WM_LBUTTONUP and no held
+physical input. The next capture command18923 exits1/null at21:57:04.827;
+its retained response says `mouse settlement deadline`. This does not prove
+power-tool selection or placement, and no seventh successful capture exists.
+The worker closes the scope at21:57:05.939, makes zero subsequent API/endpoint
+calls, does not retry and does not issue finish. No queue clearing, synthetic
+release, forged census, guest state edit or production/source mutation occurs.
+RIVER Load and visible simulation advance pass; plant selection/placement,
+power connection/growth, Save/reload, normal Exit, two full RAW censuses, one
+actual awaited finish and normal whole closure remain unproved. Prior18116
+and35525 remain closed failures.
+
+Evidence is ignored under
+`scratch/runs/P1-simcity-modifier-corrected-powered-gameplay-20261231T2132/`;
+ROOT independent custody is under
+`scratch/runs/P1-simcity-current-host-20261231T2132/`. Six named PNGs have exact
+review target/hash receipts. The failed local custody request verifies63 full
+RAW responses,694 local files and212 gzip streams before ROOT handoff. Source
+recovery uses the recorded main commit, exact relevant diffs and owned new-file
+patches, original media identities and the named earned input; no source-tree
+snapshot, media bundle or frame series is retained. The final custody/physical
+receipts and `result.json` record the failure and all remaining evidence gaps.
+
+The immutable custody review verifies267 unique files (3,831,768 bytes), six
+exact PNGs,563 complete RAW responses and18 gzip streams. The first ROOT file
+transfer ends with SIGTERM143 and leaves response00273 incomplete; those
+artifacts remain intact. A distinct file-only transfer verifies the same
+immutable before/after inventory and completes custody. It grants no runtime
+retry or endpoint access. The separate critical-workspace probe finds
+`/tmp/simcity1072-Vf0RhP` already removed by failed cleanup; unavailable profile,
+tmp, cache and crash files are not reconstructed or claimed as retained.
+
+Samples0079–0119, from21:57:03.210 through21:57:04.666 UTC, all record the same
+complete valid WM_LBUTTONUP514 for live HWND65602/generation66, `wParam=0`,
+`lParam=786444`, guest(55,322), zero buttons and the same live pointer process.
+Physical keys and press owners are released; no observation error is present.
+The original mousedown is consumed, then the log records eight repeated
+yield8 parks at guest EIP003f03c8. This proves an undrained release at the
+deadline, rather than another omitted operand. It does not by itself establish
+the underlying host/menu defect, so this task applies no speculative source
+repair. The retained whole receipt actually awaits child15744/code1 and
+watchdog15750/code0, both without a signal, with EOF and finished gzip pipes.
+That is failed closure; it earns no normal-Exit or finish credit.
+
+## Fresh2240 prerequisite: synchronous opening-release service
+
+P2's published4922cba1 bounded cause proves zero host polls over41 actual
+public-NE popup retries; it supplies no repair or new build. Fresh2240 repairs
+that precise emulated Windows compatibility path. The synchronous tracker
+polls the normal renderer input path and consumes an unarmed WM_LBUTTONUP
+addressed to its live owner on the calling thread. It updates normal button
+state while keeping the popup and Pascal frame alive. Guarded packets and
+other messages remain cached for their genuine public USER return; internal
+tracking issues no input-consumed receipt and selects no command.
+
+The new unit test fails on the retained BB module at the zero-poll assertion.
+Both newly built tail and compatibility modules pass eight actual public-NE
+scenarios: both release timings, the unchanged renderer press barrier,
+guarded release/down/key retention, unaddressed release and right release.
+Retained guarded packets receive their receipt only from the later real
+PeekMessage return. Both variants also pass the existing six lifetime cases;
+return-command,236 input-observer controls and renderer modal-input tests pass.
+An initial runner uses a nonexistent renderer test filename; its failure is
+retained and the correct entrypoint passes separately. The normal locked
+Node24 FULL build passes. Evidence is under
+`scratch/runs/P1-simcity-powered-after-menu-pump-20261231T2240/`.
+
+These are prerequisite repair results. The prior2132 original remains CLOSED
+FAIL, and no new ordinary city, powered growth, Save/reload, normal Exit,
+full censuses, finish or normal original joins are claimed at publication.
+A fresh ordinary original requires distinct ROOT host/file/original grants
+and current source/module binding. The same worker owns that remaining route.

@@ -11,7 +11,7 @@ const root=__dirname+'/..';
 const {bootRenderHarness}=require(root+'/test/render-helper');
 const {modalImage}=require(root+'/test/helpers/ne-modal-destroy-image');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-function image({flags=0,invalid=false}={}){
+function image({flags=0,invalid=false,peekMessage=0x111}={}){
  const b=Buffer.from(modalImage().b),c=[],relocs=[],refs=[],labels={};b.fill(0,0x200);
  const emit=(...v)=>c.push(...v),word=v=>emit(v&255,v>>>8&255);
  const push=v=>{emit(0x68);word(v);},mem=o=>{emit(0xff,0x36);word(o+0x200);};
@@ -36,7 +36,7 @@ function image({flags=0,invalid=false}={}){
  store(0x7c,0x1234);mem(0);api(152);save(6);
  // Retrieve the selected command through public PeekMessage, then dispatch.
  // The callback records whether TrackPopupMenu had already returned.
- emit(0x1e);push(0x300);mem(2);push(0x111);push(0x111);push(1);api(109);save(0xe);
+ emit(0x1e);push(0x300);mem(2);push(peekMessage);push(peekMessage);push(1);api(109);save(0xe);
  emit(0x85,0xc0,0x74,9,0x1e);push(0x300);api(114);
  store(0x7e,0x600d);emit(0xeb,0xfe);
  labels.wndproc=c.length;
