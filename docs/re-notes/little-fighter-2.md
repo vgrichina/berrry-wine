@@ -1,5 +1,21 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 cached fresh original](lf2-current-stage13-artifact-ordering-20261231.md#cached-fresh-original-stage1-5-completion-and-stage2-1)
+completed stock Stage1-1 through Stage1-5, displayed the four-allies `Win (Alive)`
+summary and continued into Stage2-1 prison combat. Original audio advanced with
+nonzero output, ordinary menu/movement input worked, and ordinary Escape produced
+guest exit0 and released memory. Both complete raw retirement audits passed; exactly
+one actual finish was awaited. Original18588 is nevertheless **FAIL**: its owner
+reapplied the five-minute startup freshness check after eighteen minutes, failing
+final closure despite normal inner joins. A two-file caller correction passes19
+offline checks only; it has no new runtime qualification. All417 unique files and
+20 critical profile files are retained; two truncated whole gzip streams remain
+strict-consumer failures. Exact1,246-pin/full46-PID/workspace/display/seven-lock
+physical cleanup passed. ROOT retains the host; worker lifecycle actions are0.
+All25 image reads followed actual operator normal joins and capture ACKs. The
+frozen tested package is83c4/22ec/e5; it does not qualify subsequently published
+93999 source. Prior closed failures remain unchanged and were never contacted.
+
 The [2026-12-31 sequential follow-up](lf2-current-stage13-artifact-ordering-20261231.md#fresh-sequential-follow-up-http409-gateway-failure)
 awaited each actual operator join and capture ACK before artifact access. Its one
 original23568 is **FAIL**: capture07's accessor received HTTP409

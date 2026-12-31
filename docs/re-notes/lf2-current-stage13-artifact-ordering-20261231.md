@@ -187,3 +187,131 @@ the host for its next assigned task; worker-created box and box-stop receipt
 are null, with no worker lifecycle action. This original is closed: no retry,
 worker reuse or native campaign. Stage1–5/onward, Escape, both complete censuses,
 exactly-one awaited actual finish and all normal joins remain open.
+
+## Cached fresh original: Stage1-5 completion and Stage2-1
+
+Run `P1-lf2-cached-stage15-gameplay-20261231T1900` used the qualified sequential1715
+operator and the authorized local package. The1715 HTTP409 scope and earlier
+collector/sampler experiments remained closed; no old endpoint was contacted.
+ROOT first granted finite local preparation, then separately assigned fresh host
+`bx_6gpuuh5y`, boot `c6eb405d-6ffb-4dc5-879e-922b4ba8f430`, namespace
+`/home/user/lf2-1900`, cached file-only staging and one original. Stage15686 joined
+normally and materialized829 files from813 cached rows plus15 small uploads
+(844,630 bytes). There was no new native/bootstrap campaign, extra media fetch,
+game-state edit, Wine reference run or worker lifecycle action.
+
+The source closure is `83c4cb04adb762d0d1252ebb226475fecea71346`, admitted with
+docs-only HEAD `22ec84a1c2200dd58bcde7749aa0e8b63aa61dc7`. The tail module is
+`e5c5cf85ee4771b19f7531af9993d62d74f057d0ebbfc21c7993dafd85f8b86b`, with the
+matching retained compat module. All167 compiler inputs,196 canonical files and
+524 stock assets were authenticated. The later Win16 popup repair93999 and its
+modules were never adopted by this original. This is a bounded historical
+qualification of the package current at admission, not a result for93999.
+
+Preparation derived83 helpers with15 identity/binding changes; nine critical
+input/retirement/finish bodies stayed byte-identical. An exact new disk-guard
+context has a10800001ms recorded interval and10800000ms ready duration. The
+initial local refusal is retained; the narrow context binding preserves both
+values, all guard predicates and fixed deadlines. Five entry,15 binding and five
+sequential-order controls passed offline. Observer qualification was unchanged.
+
+Original18588 (`cmd_gsr37k9qxlvn`) ran once. The initial sequential helper refused
+locally on its absent `next-input.json` before any send/API operation. The donor's
+ordinary initial direct boot path then submitted boot0 once; later commands used
+one sequential operator. Every image accessor followed both the actual operator
+process's normal join and the exact capture acknowledgement. All25 named images
+were personally viewed after each accessor joined normally. No accessor retry or
+runtime failure occurred during gameplay.
+
+The stock menu route selected Stage1, Easy, Henry/P3 and three random Team1 CPU
+allies: Firen, John and Louis. The route showed continuous RGB565 green forest at
+Stage1-1, cleared1-2, fought1-3 and advanced to1-4 with the game's own ally
+restoration. Stage1-4 cleared; capture19 showed1-5 combat. Capture22 showed the
+Stage1-5 completion summary with all four allies `Win (Alive)`. Henry/P3's totals
+were zero kills and zero attack damage, so the CPU allies earned the damage; no
+player-hit credit is inferred from attack-key submissions. The unmodified
+`data/control.txt` binds P3 arrows, Enter, Shift and Control. Ordinary Enter
+dismissed the summary into actual Stage2-1 prison combat, personally viewed in
+captures23 and24 with changed enemies/projectiles and health.
+
+Original combat audio was running and nonzero: after capture19, audio time was
+478.481995s, peak0.877816 and RMS0.547141; after capture24 it was629.910930s,
+peak0.081176 and RMS0.034473. Idle/summary captures with suspended silent audio
+remain recorded as such. Balanced ordinary menu/movement/Enter commands and
+their actual acknowledgements are retained; no memory/save-state editing or
+extra input injection was used.
+
+Passive observation was closed before the ordinary Escape press. Capture25 showed
+the LF2 window absent, desktop Ready and guest `ExitProcess` code0. Its exact
+state has process exited0, released memory, all physical keys up and pending0.
+Post-Escape retirement command95 returned pass and identity purity. Its raw
+input and full host censuses were saved by the unchanged browser handler.
+
+Exactly one finish96 was submitted through the maintained direct send/reply
+interface, separately from the sequential helper's ordinary-response schema.
+The actual reply at19:47:55.856Z says `actualClientFinishAwaited:true` and
+`actualClientFinish:true`; it explicitly does not prove normal closure. The
+subsequent terminal status reported original18588 exit1, signal null, at
+19:47:57.773Z, with `actual original/PTY/whole/finish normal joins required` in
+`remote-pty.cjs`. This closes the runtime **FAIL**. There is no subsequent
+endpoint/status/artifact contact or second original. Immutable custody then
+proved both full raw host censuses (16hosts/7aliases each) and both raw input
+censuses pass the unchanged strict validators. Final state records natural exit0,
+`memoryReleased`, `runtimeRetired`, no pinned owner and no forced retirement.
+
+The retained `actual-whole-before-assertions.json` proves native, browser, client,
+desktop and queue normal joins, no native leak and the one awaited actual finish.
+The exact defect is owner.cjs:28 calling `common.verify()` again after those
+joins. That function reapplies authority.cjs's five-minute fresh-handoff admission
+check after eighteen minutes. `owner-error.json` records that assertion; owner
+completion was never written. The transport then detected owner failure and
+cancelled its script/PTY PID18600 with SIGKILL. This earns neither owner/whole nor
+PTY normal closure, and physical cleanup cannot change the failed result.
+
+A run-local two-file candidate separates the existing Node/environment/pin-hash
+checks into `verifyPins()` and calls it only at the owner's final postflight,
+after the unchanged `whole(actual)` gate. Startup admission and authority.cjs,
+including its freshness predicate, actor/allocation/source/Node/TTY/guard checks
+and all deadlines, remain unchanged. Nineteen offline checks reproduce the
+actual elapsed-time refusal, accept pin-correct postflight and retain negative
+startup, pin, Node and environment controls. The first fixture accidentally used
+the later module and refused before reproducing the baseline; its failure is
+retained. The corrected fixture authenticates the frozen module and Git83
+inputs. This candidate is offline-only; the frozen83 runtime helpers were never
+hot-edited and no further original was run.
+
+The author verified all495 complete local HTTP RAW responses,4,946 retained
+row-files and2,473 gzip copies (44,009,399 bytes), with hashes/readback/fsync
+before semantic classification. The initial nullable-audio summary refusal and
+two local read-only command syntax errors performed no runtime operations and
+are explicitly recorded. ROOT's distinct file-only collector retained all417
+unique files,17,231,745 bytes, including25 named screenshots. The author verified
+all1,005 complete custody RAW responses and replayed the unchanged descriptor/
+chunk codec against every file after hash/readback/file and directory fsync.
+Two whole stdout/stderr gzip streams are truncated and remain strict-consumer
+FAIL; the other five gzip streams pass. Transport stdout/stderr are complete.
+
+Before workspace removal, ROOT retained20 critical profile logs/metadata,53,351
+bytes, and the full405-row workspace inventory (7,094,616 bytes of files). The
+author verified the complete RAW response, encoded/source hashes, local readback
+and file/directory fsync before review. Reader56603 joined normally, parent6134,
+with no signals or cleanup performed by that custody operation.
+
+ROOT's final physical proof at20:12:07.438Z passes all1,246 exact pins
+(829source+417unique), the complete46-PID union, empty namespace, absent workspace/
+profile/tmp/cache/crashes and display:1, and all seven free locks. This includes
+critical reader56603 and cleanup parent58156/child58302; actual physical reader
+58262 joined normally. The cleanup child independently had a20-second watchdog
+and matched the retained405-row workspace inventory before removal. The author
+retained and verified both full RAW responses, source/spec and exact core first.
+Platform6134 was retained. The initial local PID request incorrectly included
+two Ops guard IDs; it was corrected before any API operation, and both versions
+remain retained. ROOT retains running host `bx_6gpuuh5y` for its next assigned
+task, expiry22:11:47.326Z. Worker-created box and stop receipt are null; worker
+lifecycle actions are0.
+
+All grants, RAW/logs/inputs,25 named captures, exact source/module/helper recovery
+recipes, caller candidate/test patches and author checks remain in the ignored
+1900 run. No production emulator change was demonstrated necessary. This bounded
+publication records earned gameplay and the final caller failure together. The
+full normal-closure criterion remains open; this failed original stays closed.
