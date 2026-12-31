@@ -386,3 +386,25 @@ copies, namespace process absence, all seven locks and actual reader provenance.
 Worker-created box, worker stop receipt and worker lifecycle actions are
 null/null/0; ROOT owns the assigned host. No cleanup or normal-closure result is
 inferred from the local interruption.
+
+Final physical closure is verified. ROOT's two independent complete RAW
+inventories identify exactly three files,2,344,230 bytes: grant3,452 bytes,
+plan243,626 bytes and the first2,097,152 bytes of the admitted current module.
+Each retained byte/prefix matches the named local input and both remote hashes;
+no fabricated remote byte-transfer claim or unknown file is involved. The author
+verified/read back/fsynced all nine custody provenance files before semantics.
+Readers15680 and15947 joined normally under platform6149; both inventories have
+no active namespace process. ROOT removed only the inventoried directory using
+its exact device/inode and an independently20-second-bounded cleanup child.
+Cleanup parent16242/child16419 joined normally, with0 signals sent.
+
+The20:34:38.768Z physical RAW core exactly matches the retained proof:811 cache
+pins unchanged, all four prior recorded PIDs absent, all seven locks free and
+`/home/user/lf2-2020` absent. Current reader16398 joined normally; platform6149
+and cache `/home/user/lf2-1900` were preserved. The author verified all11 complete
+RAW/status/spec/proof/request files before this classification. The assigned
+host remains ROOT-owned and was running at that proof, expiry23:24:24.720Z;
+worker-created box/stop receipt are null and lifecycle actions0. Physical cleanup
+does not convert the interrupted stage or unrun gameplay into a pass. The worker
+published this bounded report, wrote the evidence result last, released and
+stopped without another API, stage or original attempt.

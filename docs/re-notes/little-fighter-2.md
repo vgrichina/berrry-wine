@@ -9,7 +9,9 @@ prepared and issued file-stage grant omitted `retainedHostPhysicalProofSHA256`,
 which the unchanged materializer requires. The author interrupted the partial
 transfer before materializer launch and closed the stage **FAIL/UNKNOWN**;
 no browser, native run, original, Escape, census or finish was earned. No retry
-or grant rewrite followed. The prior1900 original remains **CLOSED FAIL**.
+or grant rewrite followed. Exact three-file partial custody and final811-cache/
+four-PID/seven-lock physical cleanup pass; ROOT retains the fresh host. The
+prior1900 original remains **CLOSED FAIL**.
 
 The [2026-12-31 cached fresh original](lf2-current-stage13-artifact-ordering-20261231.md#cached-fresh-original-stage1-5-completion-and-stage2-1)
 completed stock Stage1-1 through Stage1-5, displayed the four-allies `Win (Alive)`
