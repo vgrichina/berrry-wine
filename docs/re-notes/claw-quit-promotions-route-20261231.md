@@ -487,3 +487,51 @@ an actual nonce. Preserve the full 30/10/5 clock and finite custody before this
 task's 21:50Z stop; begin ordinary Quit 14 minutes before runtime expiry. If that
 window is unavailable, create a separately authorized task rather than extending
 this scope. No old endpoint, grant or failed process may be reused.
+
+## Fresh 2100 current-gameplay bindings prepared; original unrun
+
+Run `P1-claw-corrected-current-gameplay-20261231T2100` carries the completed
+2030 caller correction forward under ROOT's new preparation-only record.
+The worker/launcher identities,2040 guard context, `/home/user/cf-2100`
+namespace and fixed23:00 task stop are new. No2030 authority is extended.
+At this finite handoff no fresh host or distinct stage/original grant was
+assigned. No API, upload, native/bootstrap, browser, emulator, guest or box
+lifecycle action ran. This is an authorization/host handoff prerequisite,
+with no fresh emulator behavior or defect established.
+
+All48 maintained files, comprising the47 corrected callers and preallocation
+helper, match the predecessor exactly under the listed identity/context/
+deadline substitutions. Node24.18.1 syntax checks pass for all48. The167
+compiler inputs,196 canonical files, original/shared media and current
+bb0377/25b90f modules remain exact;694 actual module/inventory/manifest
+agreements pass. The original source rebind was on1810589, whose changes
+since2030 were documentation only. The76-byte Chromium socket template
+remains within the unchanged107-byte limit. The269 predecessor controls were
+not rerun, and no new qualification campaign or production fix was made.
+
+The preallocation gate still requires every mandatory consumed field and a
+real32-lowercase-hex runtime nonce supplied by ROOT before upload/allocation.
+The new handoff pins complete stage/runtime schemas and operational entries,
+including80 exact capture names for ordinary New Game, reviewed movements,
+End Game/Quit and all six promotions. The local host binder is prepared but
+unexecuted: it requires an actual distinct ROOT binding, actual matching cache
+rows and seven current toolchain checks, and refuses a cold Node transfer.
+No cache proof, grant, READY or endpoint from a closed scope was imported.
+
+The next actual run still needs ROOT's fresh cached-Claw host/boot/expiry and
+cache/physical binding, a distinct complete file-only grant, actual metadata
+readback/current physical closure and explicit historical native/toolchain
+import, new READY and one distinct runtime grant. Preserve the full30-minute
+runtime,10-minute cleanup and5-minute whole reserve plus finite custody before
+23:00; begin ordinary Quit14 minutes before runtime expiry. Every actual
+landing, upper flag transition/persistence, rat consequence and promotion
+requires personal review. Require both complete RAW censuses before assertions,
+exactly one awaited actual finish and all normal whole joins.
+
+Current New Game, upper flag/rat, original sound/input, ordinary Quit, RAW
+audits, finish and joins are all unrun. Prior59128 and54791 stay closed FAIL;
+1740 remains historical retirement PASS with its fall, bare flag and unproved
+rat outcome. The assigned box ID/state/expiry and creation/stop receipts are
+null. Evidence, exact derivations, owned-source patch and recovery are retained
+in the2100 run directory. This bounded handoff carries no permission to launch
+after the worker releases ownership or to extend an old scope.

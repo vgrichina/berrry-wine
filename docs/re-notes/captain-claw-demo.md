@@ -551,3 +551,23 @@ finish and normal joins are unrun in this task. The finite correction and
 concrete handoff are retained in
 `scratch/runs/P1-claw-required-grant-fields-gameplay-20261231T2030/`.
 Box ID/state/expiry/create/stop receipt are null; no API or lifecycle call ran.
+
+## Corrected caller rebound for current gameplay (2026-12-31,2100)
+
+[The2100 handoff](claw-quit-promotions-route-20261231.md#fresh-2100-current-gameplay-bindings-prepared-original-unrun)
+preserves the completed2030 correction under the new worker,2040 guards,
+short namespace and fixed23:00 task stop. All48 maintained files, including
+the preallocation helper, derive exactly by identity/context/deadline changes;
+current source/media pins and694 module/inventory/manifest agreements pass.
+Only the needed rebind and syntax verification ran; the269 predecessor controls
+were not repeated. The actual32-hex ROOT nonce and all required consumed fields
+remain mandatory before upload/allocation. No production change was made.
+
+ROOT's preparation record assigned no host or phase grant. The concrete
+handoff includes exact stage/runtime schemas, a local host/cache binder and
+operational entries with80 capture names. Actual New Game, landing/upper flag,
+rat consequence, audio/input, ordinary Quit/promotions, both RAW censuses,
+awaited finish and whole joins remain unrun. Earlier59128/54791 failures and
+the1740 fall/flag-rat shortfall remain unchanged. Evidence/recovery is in
+`scratch/runs/P1-claw-corrected-current-gameplay-20261231T2100/`.
+Box ID/state/expiry/create/stop receipt are null; API and lifecycle calls are0.
