@@ -1,5 +1,20 @@
 # Captain Claw Demo
 
+## Fresh short-namespace original: six-promotion Quit and retirement pass (2026-12-31)
+
+The [fresh1740 original](claw-quit-promotions-route-20261231.md#fresh-1740-short-namespace-original-six-promotions-and-retirement-pass)
+proved the full Chromium socket template is76 bytes before staging, then
+launched current-source original46273. It earned the Officer pistol consequence,
+ladder ascent and upper-crate clearance, but the reviewed short crossing fell;
+upper-flag transition and rat remain unproved. Ordinary End Game/Yes/Quit/Yes
+and all six distinct promotions led to actual natural retirement, both full
+RAW host/alias/input audits, exactly one awaited client.finish and normal
+browser/native/desktop/whole joins. All151 unique files and38 named images
+were retained; final436-pin/208-PID/seven-lock physical closure passed.
+The later54791 command failed before fetch after normal closure and was never
+retried; it was not another actual finish. Prior17378 stays closed FAIL on
+its112-byte pathname. No production change or emulator defect is claimed.
+
 ## Fresh 1715 original: browser pathname prerequisite (2026-12-31)
 
 The [fresh original follow-up](claw-quit-promotions-route-20261231.md#fresh-1715-original-browser-workspace-pathname-rejected)

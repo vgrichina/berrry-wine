@@ -245,3 +245,95 @@ and its box stop receipt is null. The assigned expiry remains20:15:31.466Z.
 Evidence is retained in `scratch/runs/P1-claw-fresh-promotions-20261231T1715/`,
 especially `actual-original-custody-author-verification.json`,
 `actual-final-physical-author-verification.json` and `RECOVERY-final.md`.
+
+## Fresh 1740 short-namespace original: six promotions and retirement pass
+
+Run `P1-claw-short-root-gameplay-20261231T1740` used the new namespace
+`/home/user/cf-1740` on ROOT's existing `bx_kpd3jtfz`, boot
+`5bc8d6e6-e7ad-4378-a63c-b603046ad808`, with fixed expiry20:15:31.466Z.
+Before staging, the author computed the complete unchanged Chromium socket
+template, including both six-character temporary suffixes:76 bytes, within
+the unchanged107-byte limit. Previous original17378 remains closed FAIL on
+its112-byte pathname; it was neither retried nor reclassified.
+
+Actual file-only stage42269 and its metadata reader42933 exited0. All279 rows
+matched:276 data-cache copies and three cold controls. ROOT explicitly imported
+the genuine historical native23572 receipt under this new actor/host/namespace;
+native23572 remained historical and no bootstrap/native campaign was repeated.
+All45 qualified callers reversed exactly under the allowed identity bindings.
+The167 compiler inputs,196 canonical files,nine original/shared inputs and both
+modules matched. Actual browser compilation observed tail module
+`e5c5cf85ee4771b19f7531af9993d62d74f057d0ebbfc21c7993dafd85f8b86b`.
+The staged75644 and currenta73a commits differed only in documents.
+
+New READY and a distinct18:25:13.679Z grant admitted one original with its full
+30-minute runtime,10-minute cleanup and5-minute whole reserves, plus finite
+custody before the20:00 task stop under fixed1705 guards. Actual original46273
+started18:25:23.236Z; Chrome boot passed. Ordinary visible picker navigation
+launched La Roca with unchanged settings and no guest/save/clock patches.
+
+The route visibly earned the lower Officer pistol consequence: ammunition10
+to9, disappearance and dropped treasure. Claw climbed the hanging ladder to
+the upper platform at70HP. One released Control120ms pulse removed the upper
+crate; three reviewed Right180ms steps approached the edge. The first released
+Space+Right180ms pulse, followed by200ms neutral, ended in the lower recess at
+50HP. The route was abandoned on that observed fall; Claw subsequently died
+and naturally respawned before the pause image. The visible upper flag stayed
+bare, and no rat encounter or consequence was established. These observations
+do not establish an emulator physics defect or a successful crossing.
+
+Ordinary Quit began with Escape at18:35:23.842Z, ahead of the required
+18:41:13.679Z fourteen-minute threshold. End Game/Yes/main Quit/Yes led to six
+distinct reviewed promotions: order offer, gameplay, multiplayer, movies,
+reviewer comments and final discount offer. Each received a balanced Space80ms
+dismissal. Passive observation was closed before final Quit. After the sixth
+dismissal, actual state showed stopped=true, running=false, memoryReleased=true,
+exitCode1 and process exited1, runtimeRetired=true, retired retained weak link,
+no worker/thread/render owner, no forced retirement, pin or error, and no pending
+or pressed input. This establishes retirement beyond the six button presses.
+
+Both full actual RAW audit files were retained before semantic checks:
+`final-retirement-owner-audit.json` contains all16 host fields,seven aliases,
+eight held-key rows and12 released physical-key entries; all capabilities and
+windows are absent. `finish-retirement-input-audit.json` independently contains
+the complete input census, three aliases,eight held-key rows,12 released keys,
+zero pending events and identityPurity=true. The unchanged assertion contracts
+pass for both. Exactly one actual `client.finish` was called at18:38:27.289Z
+and awaited at18:38:27.325Z; the authenticated HTTP log records one finish.
+
+The queue, browser, desktop, native supervisor, owner and whole watchdog all
+joined normally. Whole original46273 exited0 without a signal at18:38:28.184Z;
+its owner46285 and watchdog46290 were actually waited with0/null. Both whole
+streams reached EOF with complete gzip and fsync. A later redundant finish
+shell command54791 exited1 before fetch because the normally closed owner PID
+was already absent. That failure is preserved and was never retried; it was
+not a second actual client.finish and does not erase the earlier normal joins.
+
+ROOT's immutable collection retained116 regular/selected files,3,368,976 bytes
+through263 full RAW responses. The author copied all bytes and lossless gzip,
+verified SHA/readback and file/directory fsync, then reviewed the contracts.
+All151 actual unique files total15,907,278 bytes, through280 full ROOT custody
+RAW responses. All38 actual named PNGs are bound to the remote inventory;37
+already had complete local RAW custody and one unique image required a separate immutable
+read after a local pre-API path refusal. No missing flag/rat image was invented.
+
+After all unique custody, ROOT's18:48:31 physical proof verified all436
+source/metadata/unique pins, all208 recorded host PIDs absent, the owned
+workspace and actual display:1 paths gone, the namespace empty and all seven
+runtime locks simultaneously free. The author retained the complete RAW first
+and verified its exact core against ROOT's six explicit annotations. ROOT
+released the task scope and retained the host for Cave next. No box was created
+or stopped by this worker; its stop receipt is null and the assigned expiry
+remains20:15:31.466Z. No later whole-host cleanliness is inferred.
+
+This was Windows98 emulator compatibility and ordinary guest-input work. There
+was no production change, new media/music, source-tree copy, Wine reference,
+guest/save patch or new native campaign. The current task proves ordinary
+six-promotion Quit, natural retirement, both full RAW audits, one awaited finish
+and normal joins; upper-flag transition, rat and onward progress remain unproved.
+Earlier33475 remains whole FAIL and1615 remains originalUNRUN.
+
+Evidence and recovery are retained in
+`scratch/runs/P1-claw-short-root-gameplay-20261231T1740/`, especially
+`actual-original-custody-author-verification.json`,
+`actual-final-physical-author-verification.json` and `RECOVERY-final.md`.
