@@ -1552,3 +1552,19 @@ A genuine new 2025..2145 original is NOT STARTED because the complete-root stora
 The [ordering follow-up](heroes3-refusal-order-20261231.md) moves unchanged refusal-fixture final-file checks after actual producer/queue/desktop joins. Maintained Node24 controls and a separately admitted native desktop fixture pass; deliberate retained memory still refuses. Historical native38776 remains failed with its complete evidence. No emulator source changed.
 
 One fresh original reached New Game, moved Valeska to a treasure chest and earned1500 gold (20000→21500), with advancing original audio and released input. Ordinary Quit to Desktop was selected, but the worker invoked the retirement audit while the guest still ran; the maintained readiness guard refused before forwarding the audit to the queue and transport stopped whole23312 with143/SIGTERM. Finish calls0; final audits are absent and normal retirement/whole closure are unproved. Four incomplete owner/watchdog gzip streams remain unchanged. Complete failure custody and ROOT physical/box disposition are recorded in the follow-up. Performance/fixedwork remain PARKED.
+
+## Cached fresh original, 1900 (2026-12-31)
+
+The [cached-original follow-up](heroes3-natural-retirement-20261231.md#cached-fresh-original-1900-2026-12-31)
+records one original from the frozen admission-time 83c4/22ec source and e5c5cf85
+module after a successful small byte-only stage on a fresh host/boot. Ordinary
+public-picker launch and the current module/Worker binding passed; retained
+intro frames and advancing nonzero original audio were observed with released
+input. The first title-image retrieval's status request aborted, closing the
+scope UNKNOWN. ROOT stopped actual 18325 with 143/SIGTERM, retained all 126
+unique files and 286 RAW responses, and verified 442 pins/all 57 task PIDs absent,
+the task workspace/display gone and all seven locks free. Four incomplete
+whole-owner/watchdog gzip streams and absent parent join receipts remain failures.
+Movement, reward, ordinary Quit, both full censuses and normal closure are
+unproved; actual finish calls are zero and P1 remains open. Separate subsequent
+Win16 source work is outside this frozen run's qualification.

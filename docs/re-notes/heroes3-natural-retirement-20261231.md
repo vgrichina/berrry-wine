@@ -203,3 +203,84 @@ fixed expiry **19:41:53.230Z** and stop receipt **null**. The worker created no
 box and performed no lifecycle action. ROOT released the failed-stage runtime
 ownership for bounded documentation publication, final evidence, ownership
 release and STOP; no retry or deadline extension is authorized.
+
+## Cached fresh original, 1900 (2026-12-31)
+
+Run `P1-heroes3-cached-public-gameplay-20261231T1900` reused the exact authorized
+same-host data cache on a fresh host and boot. Its one byte-only stage passed:
+270 cached operands, including the Node executable and all 30 local media files,
+and 35 small fresh operands (205,749 uncompressed bytes; two compressed chunks
+totaling 100,446 bytes). The 305 base files plus four stage metadata files were checked
+without a cold demo upload, SSH, bootstrap or new native campaign. ROOT explicitly
+imported only historical native receipt 74334. The closed 1825 failed stage and
+its partial archive remain preserved; this run supplies no retry credit for it.
+
+Source closure `83c4cb04adb762d0d1252ebb226475fecea71346` and the admission-time
+`22ec84a1c2200dd58bcde7749aa0e8b63aa61dc7` documentation-only head had matching
+167 compiler inputs, 196 canonical files and both admission-time modules. The canonical
+module was `e5c5cf85ee4771b19f7531af9993d62d74f057d0ebbfc21c7993dafd85f8b86b`.
+The maintained runtime, actor checks and natural-retirement sequence were not
+changed. Local checks passed 24 phase groups, nine retirement-ordering groups
+and ten byte-copy groups; those are not fresh gameplay qualification.
+
+One fresh original, actual process **18325** on **bx_ebrgjy53**, started at
+19:22:46.029Z. The author personally reviewed the visible public picker, selected
+Heroes III Demo through its ordinary search, and observed visible/focused target
+state immediately before ordinary Launch. The current module and Worker binding
+passed. Numeric original audio advanced from 9.9265 to 11.5635 seconds, with
+nonzero peak/RMS and advancing worklet progress. Input had no held physical keys,
+no pending entries and no held owners. This is numeric audio evidence, not a
+listening claim. After finite failure custody, the author viewed the retained
+05 screenshot and 800×600 canvas offline: they show different New World
+Computing intro frames. This does not establish a reached New Game menu.
+
+At **19:25:42.399Z**, the first title-image retrieval failed in its preliminary
+whole-process status request with `AbortError`. No HTTP status or body arrived;
+the zero-byte partial RAW and gzip remain retained. The transport marked the
+original scope **UNKNOWN and closed**. Its attempted owned-process DELETE was
+refused locally because that response-custody scope was already closed; this
+was not an acknowledged process stop. The author made no further API or stale
+guest/browser endpoint request. All 80 complete HTTP receipts passed byte/hash,
+gzip equality and readback verification; the incomplete request is separate.
+The local image-reader TTY actually exited 1.
+
+Hero movement, interaction/reward, ordinary Quit, both complete retirement and
+finish censuses, exactly one awaited actual finish and normal joins were **not
+established**. Actual finish calls were **zero**. P1 remains open. No emulator
+production code, guest state, audio settings, timing settings or performance
+measurement changed. Physical cleanup and box disposition are recorded below
+from ROOT's finite closure evidence, independently of this failed gameplay scope.
+
+ROOT later released a separate necessary SimCity Win16 popup fix on the Ops
+checkout. That work and any subsequent module/publication remain outside this
+closed Heroes scope; this run tests only the frozen admission-time package.
+
+ROOT's distinct finite immutable-file collection retained **126 unique regular
+files (1,787,067 bytes)** and **286 complete RAW responses**, including all seven
+selected PNGs, with matching before/after inventories, exact readback and file
+and directory fsync. The author verified the bytes before semantic checks.
+Four incomplete whole-owner/watchdog gzip streams remain byte-exact failed
+evidence; parent whole/owner/watchdog join receipts are absent. ROOT's one
+acknowledged stop ended actual 18325 with **143/SIGTERM at 19:27:15.565Z**.
+The native receipt records exit 1 following supervisor SIGTERM. Neither is
+normal guest retirement or normal whole closure.
+
+At **19:33:56.012Z**, the final actual physical proof verified **442 deduplicated
+file pins**, all **57 recorded remote Linux PIDs absent**, no namespace
+processes, the task workspace and actual display `:1` absent, all seven locks
+simultaneously free, and platform ancestor 6124 retained. The author verified
+its complete RAW response and source spec; finite proof reader 27866 returned
+normally with exit 0 and no signal. The first local PID scan mistakenly included
+emulated guest PID 1000 and local worker PID 1224752; its corrected, explicitly
+excluded union was used before this physical check. A local verifier's initial
+empty-stderr assumption was also preserved and corrected to check the actual
+finite-reader watchdog receipt. Neither correction changed runtime predicates.
+
+The assigned box **bx_ebrgjy53**, boot
+`b0777f7c-6076-4835-8ebc-666b20e5dcf8`, remains **ROOT-retained running**, with
+fixed expiry **22:00:51.143Z** and box stop receipt **null**. The worker created
+no box and performed no lifecycle action. ROOT released the task runtime after
+actual evidence retention and physical verification. The run's source recovery
+patch, tested-source identity, separate foreign Ops source boundary and all
+failure receipts remain under its ignored evidence directory. The author
+publishes this bounded outcome and stops; no new original scope is implied.
