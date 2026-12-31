@@ -125,3 +125,75 @@ qualification rather than engine-process CPU admission. Final CPU requires a
 separate quiet replay-only host with proper accounting integration; loaded Ops
 correctness cannot supply those numbers. Actual recording, replay equality,
 formal entry, powered busy growth, sound quality and final CPU remain unproved.
+
+## Fresh1725 ordinary load and actual startup inventory
+
+The separately authorized task `P1-simcity-powered-city-fresh-20261231T1725`
+used a fresh browser original, not the failed prior1645 snapshot. It retained
+the existing43 nonmusic originals/Music=No, unchanged production modules
+`e5c5cf85`/`c5443238`, staged head `75644e30d` and admission head `27143d2a5`
+(documentation-only delta). No source, strictVFS, snapshot, state, predicate,
+save or INI patch occurred. This is Win98 emulator compatibility and ordinary
+guest-input work; real-Windows sound reference7940 remains pending.
+
+Before ordinary picker launch, maintained VfsPersistence attach/persist/IndexedDB
+restore imported exactly one genuine earned `c:\city\river.cty`,27248 bytes,
+SHA256 `c1e0360cdea094d4ab38c12b87b1e00b2e323b92e623c0abf008adc5cc6adddb`.
+Twelve focused offline input/observer controls pass. Actual startup observation
+retains108 files/18 directories, with byte lengths and SHA256 for all108 resident
+files. `c:\windows\system\stdole2.tlb` is present,15088 bytes, SHA256
+`db456130e4b131aff27a6a3179464a28c9452f06eb6f2081d2aea38128d31895`;
+stdole32 is absent. Full pinned source/media inventory and actual HTTP/VFS logs
+are retained. This proves this startup environment, not compatibility with the
+old seed or a newly earned powered-city snapshot; neither restore nor recording
+ran in this task.
+
+File-only stage41293 exited0, verifying297 files (215 actual byte-verified cache
+copies,82 cold) and six metadata files. ROOT's seven-file metadata return and
+current304-pin physical check pass. A new READY and distinct45+10+5 original
+grant followed. Native1000 reuse was explicitly historical; the unchanged two
+authored normal/refusal controls then actually passed inside the new original.
+No separate native campaign ran. The existing disk-backed workspace's complete
+Chrome socket template is72 bytes, within the unchanged107-byte limit.
+
+Original46463 ran18:02:10.053Z–18:03:56.027Z on31 December2026 and exited1/null.
+Personally reviewed `02-title.png` shows Threads OFF and one restored saved
+file. Ordinary Load a City click585,376 completed. The next capture command47939
+exited1/null at18:03:55.949Z: `focused owner chain reaches current main`.
+Actual generated `03-load-dialog.png`,228731 bytes SHA256
+`638d7ada8e6fa4319381a0acab193de66a44c57dd83e507afdd6c4f3c5492811`,
+was subsequently retained and personally reviewed: the dialog lists `river.cty`
+in `c:\city`, but the city was not loaded. Target samples0034/0035 show focused
+edit65582 in dialog65580, owner65576, which is a title child of main65537 with
+owner0. The maintained check follows owners after finding the focused top level,
+so65580→65576→0 refuses. All rows belong to guest process1000, with no observation
+errors. This is a demonstrated caller precondition failure, not a demonstrated
+emulator defect. No Win16 edge-case chase, predicate fix or current-scope retry
+followed; the local image reader refused the closed scope before any API call.
+
+There is no earned city load, plant selection/placement, powered growth,
+Save/reload, ordinary Exit, full retirement/finish census or actual finish from
+this attempt. Earlier1000 functional PASS,1520 restore PASS/record FAIL and1645
+closed restore failure remain intact. Sparse unpowered RIVER earns no busy or
+performance credit.
+
+Ignored evidence is in `scratch/runs/P1-simcity-powered-city-fresh-20261231T1725/`
+and ROOT `scratch/runs/P1-simcity-powered-root-20261231T1725/`. All49 local full
+HTTP responses passed hash/readback/lossless gzip verification. ROOT's distinct
+immutable reader retained177 regular unique files/1523994 bytes through350 full
+RAW responses, then a selected three-PNG supplement; every byte preceded semantic
+classification, with source-before/after equality and file/directory fsync.
+The first file-reader failure and corrected selected-path projection are retained,
+without runtime renewal or invented missing artifacts. Whole owner46475 joined1,
+watchdog46480 joined0, both awaited/absent; both pipes reached EOF/gzip finish/fsync
+and native reports no leak. Failed-scope workspace removal is not normal closure.
+
+ROOT's final physical check at18:17:06 verifies all483 exact pins, all51 recorded
+remote PIDs absent, actual workspace and display`:1` gone, empty namespace and
+all seven locks simultaneously free; platform6171 is retained. The first ROOT
+`:0` projection failure remains preserved; the corrected check uses the actual
+owned display and leaves platform`:0` untouched. Ops actor/launcher/guard IDs are
+explicitly excluded. ROOT retains box `bx_3z7ftj6w`, boot
+`a0e887fa-6ab0-4351-bcac-48d84e9ad5e6`, expiry2026-12-31T19:41:53.230Z;
+worker-created box and worker stop receipt are null. No production fix or new
+FULL-build claim is made. The powered-city result remains open.

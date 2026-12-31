@@ -241,3 +241,18 @@ closed with restore PASS/record FAIL; the earlier functional1000 PASS is intact.
 ## 2026-12-31 earned snapshot and busy fixed-work prerequisites
 
 [The genuine earned RIVER snapshot passes exact restore verification at2252/K400](simcity-busy-fixedwork-20261231.md) on unchanged tail `e5c5cf85` and compatibility `c5443238`. Ordinary CLI input adds a residential zone and advances Jan→Jul1902, but the tested Coal/Nuclear popup routes leave the prior tool active; powered busy growth remains unproved. Recording fails exit1 because staged tooling omitted maintained `tools/wasm-replay/scan-worker.js`; four scanner threads join code1, the WARP is incomplete, and replay never launches. The perf-suite recipe remains preparation-only and measurement loading refuses it. All unique bytes precede semantic review; ROOT final683-pin/143-task-PID/display/seven-lock physical verification passes. Earlier alleged control-fingerprint and first-verifier-failure claims are explicitly corrected in the report. The earlier current-source construction/Save/both reloads/Quit/full-census/actual-finish PASS is preserved. No production fix, music, Wine reference or CPU measurement; sound reference7940 and busy speed/performance remain open.
+
+## 2026-12-31 fresh powered-city attempt: load-dialog caller failure
+
+[The fresh1725 browser original](simcity-scan-closure-recording-20261231.md#fresh1725-ordinary-load-and-actual-startup-inventory)
+imported the genuine earned RIVER through maintained prelaunch persistence and
+opened the ordinary Load a City dialog, visibly listing `river.cty`. The next
+capture failed the unchanged caller's owner-chain predicate: the dialog is owned by a
+title child whose parent, rather than owner, is main. Original46463 exited1/null;
+no city load, plant, powered growth, Save/reload, Exit, full census or finish was
+proved. The actual108-file startup inventory hashes every resident file and
+records stdole2 present/stdole32 absent. All177 regular unique files and three
+named PNGs are retained; final483-pin/51-remote-PID/display/workspace/seven-lock
+physical verification passes. No old snapshot retry, predicate/state/source fix,
+music, performance or new FULL-build claim; the earlier1000 functional PASS and
+pending real-Windows sound reference7940 remain unchanged.
