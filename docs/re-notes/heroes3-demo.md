@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Natural-retirement ordering and native qualification (2026-12-31)
+
+[Bounded ordering preparation and actual native qualification](heroes3-natural-retirement-20261231.md):
+nine affected ordering groups, 24 actor/phase groups and explicitly authored
+32 composed/six census groups pass. Actual native normal and retained-memory
+refusal cases preserve both full RAW16host7alias/input censuses, maintained
+finish behavior and later joins. All 107 unique files / 308 source pins and
+16 recorded remote PIDs verify with exact seven-lock release. The fresh original
+was never admitted before its full-window start limit: attempts0/finish0.
+The prior premature original audit and current local refusals remain preserved;
+no emulator defect or production-code fix was established. ROOT bounded the task
+and retained the clean host for SimCity; performance remains PARKED.
+
 ## After-Cave native prerequisite failure (2026-12-31)
 
 [Current stage and failed native boundary](heroes3-after-cave-window-20261231.md):
