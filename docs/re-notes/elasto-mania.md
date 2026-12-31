@@ -322,3 +322,52 @@ the requested whole Quit check is **incomplete**. Browser, audio, performance,
 earned completion and final guest retirement are not established. No API,
 remote host, box, lifecycle operation, download or media generation occurs.
 Box ID, state, expiry and stop receipt are all null.
+
+## 2026-12-31: reserved ordinary Quit, delivered Enter and guest Exit 0
+
+Run `scratch/runs/P1-elasto-quit-queue-resume-20261231T2314/` fixes the
+run-local operator procedure from the closed2250 failure. No shipped emulator
+source changed. The operator reserves gameplay review before60seconds, the
+Escape route before100seconds and final confirmation before120seconds.
+One confirmation action serially awaits queued Enter and immediately resumes
+through the existing bounded driver, removing the separate operator/tool gap.
+These are two existing protocol commands; an intervening failure still closes
+the scope without delivery credit. Controller180/native185/cleanup195 limits
+and the2218 resource guards remain unchanged.
+
+Five in-process cases execute the maintained driver and control-session
+framing/serialization with stream transport doubles: queued-only completion,
+the combined delivery sequence, serialization crossing the driver deadline,
+late gameplay review and late final confirmation. They pass without native
+fixtures or game runs. The proof parser also rejects the actual2250 SIGTERM
+log, missing delivery, nonzero guest exit and incomplete EOF. Its positive
+trace is only a parser test vector. A first test clock-double error was
+corrected and its output retained before the passing tests.
+
+ROOT separately admitted exactly one fresh local original. Actual normal
+module `238e520f9562de85eb90bb458a07ba13eaa29f43f4203c964059899f9d33426f`
+and the published0b876 engine authenticate against the existing author's
+locked FULL and focused receipts, all167 compiler/196 canonical inputs and
+the13 media files. Runtime HEAD23bcade changes only documentation. The
+maintained seed supplies ordinary emulated Windows guest input. No rebuild,
+snapshot, media download or earlier endpoint reuse occurred.
+
+The same author personally reviewed Warm Up1075/1160 before starting Quit:
+rider reversal, shifted tree/camera and timer `00:10:40`→`00:13:24` follow
+Space/Up delivery. Empty name→`box` also shows an ordinary input consequence.
+Four balanced Escapes reach failed-finish results, Select Level, Main Menu
+and Quit Yes. The author personally reviewed Yes before confirming.
+Final Enter's queued ACK at23:22:45.907UTC is followed by the resume request
+at23:22:45.910 and frozen-off ACK at23:22:45.913. The actual CLI log then
+records batch1330 Enter injection, dequeue32, focus routing and
+DispatchMessageA, followed by **`[Exit] code=0`**. No signal shutdown appears.
+Matching MSG fields are observations, not a claimed cross-stage event ID.
+
+The whole invocation completes in38,219ms, exit0/null signal; controller
+passes, both pipes reach real EOF, gzip/fsync complete, and the native owner
+joins0/null with `leaked:false`. All four recorded process identities are
+absent, the nonblocking slot is free and sampled disk stays above8.816GB.
+The prior2250 queued-only/deadline failure remains failed and closed. This
+fresh run establishes the named CLI gameplay/input and ordinary guest Quit
+route; it adds no level-completion, audio, browser, performance or whole-P1
+qualification claim. Box ID/state/expiry/stop receipt are all null.
