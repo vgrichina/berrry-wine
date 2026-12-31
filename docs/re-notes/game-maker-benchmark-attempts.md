@@ -700,3 +700,14 @@ EFMB still read 60. Native code (V8 and SpiderMonkey, x86-64 only, Boat; arm64
 was not captured): the handler grows 2% in V8 and 9% in Ion, with a few more
 calls and spills on its colder paths. The gain is guest work not run, not
 better code. Test: `test/test-delphi2009-fold.js`.
+
+**8bit Killer misses its slot by a little and then waits.** Its own limit is
+30 fps, yet it sampled 20-28 fps with 22% idle. In the Chrome profile a frame is
+about 37 ms busy, then about 12 ms idle, 50 ms in all (`scripts/gaps.js` in the
+run folder). That fits a wait for the next 60 Hz refresh (inferred, the wait
+itself was not traced): over 33.3 ms of work costs a whole extra refresh, so
+trimming roughly 10-15% should give a steady 30. The record helpers already run
+natively here. What is left is the collision scan: `0x4b04f0` (instance N of
+object M) is 21% of all blocks, called from the loops at `0x4d7674` and
+`0x4d73b6`, which test every instance of an object in turn; `0x4d7xxx` is
+another 27%. A native form of those two loops is the candidate.
