@@ -661,8 +661,8 @@ Chrome run at a time, load 1.5-13. Busy = busiest renderer thread, % of a core.
 | `hydorah_gm81` | 59 / 59 | 70% | stage 1, enemies | Z, arrows |
 | `verminian_trap_gms1` | 58 / 15 | 91% | plays to game over; the p10 dip was under load 12, not repeated | |
 | `abbaye_des_morts_gms1` | 41 / 40 | 99% | walks, jumps, loses hearts. **CPU bound** | Space, arrows |
-| `verminest_gm81` | 31 / 29 | 100% | wave 1. **CPU bound** | Z, arrows |
-| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. **CPU bound, under 30** | Space x3, click through the dialog, WASD/QE, mouse |
+| `verminest_gm81` | 31 / 29, now 44 / 40 | 100% | wave 1. **CPU bound**, own limit 60 (see below) | Z, arrows |
+| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. Under 30, own limit 30 (see below) | Space x3, click through the dialog, WASD/QE, mouse |
 
 8bit Killer reads 59 fps on its title and controls screens, so only an in-level
 sample counts. Enter toggles its screen mode; use Space to start.
@@ -678,3 +678,25 @@ builtin one. EFMB trapped on `InitializeFlatSB`, then `ImageList_SetImageCount`
 reproduce browser behaviour headless, move `comctl32.dll` out of `dlls/`.
 Still absent from the builtin and imported by GM8.1: `ImageList_Copy`,
 `_Replace`, `_Write` and the drag family; none was called in these runs.
+
+## Verminest and 8bit Killer profiled (2026-12-31, run 20261231-gm-loco-profile)
+
+**Verminest: the GM8.1 runner links different Delphi helpers.** Its RTL is
+Delphi 2009+ (UnicodeString), so none of the record and string helpers matched
+the signatures in `10-helpers-delphi-fold.wat`; only `Move` did. With the uop
+tier off, 67% of all blocks per frame were record initialise/finalise/copy over
+16-Value GML argument arrays, and 9% `_LStrClr`/`_LStrAsg`.
+`src/10-helpers-delphi2009-fold.wat` adds the seven bodies (ids 31-37) and runs
+them through the existing native forms with op bit 12. The same bytes are in
+EFMB and Hydorah, and should be in any GM8.1 game.
+
+| Fixed work, batches 5000-5600, null GPU, Boat | Old | New |
+|---|---|---|
+| user CPU, two runs each, load 5-8 | 9.73, 10.66 s | 5.51, 5.77 s |
+
+Blocks retired, draws, presents and two software-rendered frames are identical.
+Chrome on the M1 laptop, one run each: 25.2 -> 43.6 fps (load 5-7). Hydorah and
+EFMB still read 60. Native code (V8 and SpiderMonkey, x86-64 only, Boat; arm64
+was not captured): the handler grows 2% in V8 and 9% in Ion, with a few more
+calls and spills on its colder paths. The gain is guest work not run, not
+better code. Test: `test/test-delphi2009-fold.js`.
