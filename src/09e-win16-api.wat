@@ -16097,6 +16097,7 @@
   (func $win16_TrackPopupMenu
     (local $menu i32) (local $flags i32) (local $x i32) (local $y i32)
     (local $reserved i32) (local $hwnd i32) (local $rect i32)
+    (local $closed i32) (local $selected i32)
     (local.set $menu (call $win16_h32 (call $win16_arg16 (i32.const 7))))
     (local.set $flags (call $win16_arg16 (i32.const 6)))
     (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 5))))
@@ -16107,13 +16108,28 @@
       (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
     (if (i32.eqz (call $win16_arg16 (i32.const 1)))
       (then (local.set $rect (i32.const 0))))
-    (call $win16_call32_begin (i32.const 7))
-    (call $win16_call32_arg (i32.const 5) (local.get $hwnd))
-    (call $win16_call32_arg (i32.const 6) (local.get $rect))
-    (call $handle_TrackPopupMenu (local.get $menu) (local.get $flags)
-      (local.get $x) (local.get $y) (local.get $reserved) (i32.const 0))
-    (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
+    ;; TrackPopupMenu owns the caller until selection or dismissal. Reuse
+    ;; the shared tracking wait directly: the Win32 bridge cannot retain its
+    ;; temporary stdcall frame across a yield. The original Pascal frame
+    ;; remains intact, including flags, owner and far return, on every retry.
+    (local.set $closed (i32.eq (call $menu_track_state_get) (i32.const 2)))
+    (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
+    (if (i32.eqz (call $menu_track_call (local.get $menu)
+          (i32.or (local.get $flags) (i32.const 0x0100))
+          (local.get $x) (local.get $y) (local.get $hwnd)))
+      (then (return)))
+    (local.set $selected (i32.load offset=0 (global.get $reg_base)))
+    ;; A normal menu reports BOOL and queues its command after tracking has
+    ;; ended. RETURNCMD instead returns the selected id without notification.
+    (if (i32.eqz (i32.and (local.get $flags) (i32.const 0x0100)))
+      (then
+        (if (i32.and (i32.ne (local.get $selected) (i32.const 0))
+              (i32.eqz (i32.and (local.get $flags) (i32.const 0x0080))))
+          (then (call $menu_post (local.get $hwnd) (i32.const 0x0111)
+            (local.get $selected) (i32.const 0))))
+        (i32.store offset=0 (global.get $reg_base) (local.get $closed))))
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
     (call $win16_api_return (i32.const 16)))
 
   (func $win16_ReleaseCapture
