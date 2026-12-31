@@ -1,5 +1,14 @@
 # Heroes of Might and Magic III Demo
 
+## Current public caller and cold stage (2026-12-31)
+
+[Fresh current preparation and verified cold stage](heroes3-durable-current-public-20261231.md):
+affected phase24/binder14 pass with authenticated current proof reuse;
+308 staged pins and eight unique metadata files verify with complete RAW
+custody. Cave's release and native/original grants missed the strict11:20Z
+start limit, so gameplay/audio/input/Quit/censuses/finish/whole remain UNRUN.
+ROOT archived the prepared box; performance remains PARKED.
+
 ## Local caller preparation (2026-12-30)
 
 [Fresh post-cleanup caller controls](heroes3-after-owner-cleanup-preparation-20261230.md):
