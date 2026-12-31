@@ -1,5 +1,7 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempt](simcity-popup-lifetime-powered-attempt-20261231.md). Published `93999bf0c` passes both modules and focused controls. Genuine RIVER loads and advances, then the plant-menu capture fails closed on caller input operands; power selection/placement/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+
 Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
 All167 compiler inputs,196 browser files,43 nonmusic originals and current
 fa535fe1/d0ccc1c8 modules verified. Fresh ROOT guardian/phase bindings were

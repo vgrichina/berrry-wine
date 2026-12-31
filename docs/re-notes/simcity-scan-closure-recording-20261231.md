@@ -1,5 +1,7 @@
 # SimCity: scanner closure and proved boot-VFS prerequisite
 
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempt](simcity-popup-lifetime-powered-attempt-20261231.md). Published `93999bf0c` passes both modules and focused controls. Genuine RIVER loads and advances, then the plant-menu capture fails closed on caller input operands; power selection/placement/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+
 The missing recording dependency is identified and included in a new explicit
 closure. The actual maintained scanner worker and its helper are present in
 main. One distinctly authorized fresh Ops runtime failed before recording:

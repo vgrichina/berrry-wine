@@ -1,0 +1,145 @@
+# SimCity: Win16 popup lifetime and bounded powered-city attempt
+
+The Win16 `TrackPopupMenu` lifetime defect is fixed in `93999bf0c`.
+The current-module original loaded the genuine earned RIVER city and advanced
+its date, but the caller failed immediately after the plant-tool click.
+Power selection, plant placement, connected power and powered growth remain
+unproved. This attempt does not replace that goal with unpowered construction.
+Sound reference7940 and busy/perf remain open.
+
+This work implements Windows guest API and input compatibility for the
+emulated game. It does not capture real-user input. No Wine reference, guest
+state/save edits, game patch, music retrieval or music playback was used.
+
+## Demonstrated lifetime defect and published repair
+
+The original RMTOOLS helper calls USER.416 `TrackPopupMenu` with flags zero,
+then calls USER.152 `DestroyMenu` and clears its popup handle. The old Win16
+bridge returned immediately while the shared popup remained active. An authored
+NE fixture using public USER imports reproduced the early return and menu
+destruction before any selection on the old `e5c5cf85` module. This is a
+specific emulator API defect, rather than a conclusion drawn from the earlier
+unselected plant screenshots.
+
+The Win16 bridge now parks the original Pascal invocation until the shared
+menu tracker completes. It preserves the thunk code selector on re-entry,
+posts a selected command through the existing menu command queue after
+return, and implements cancellation, `TPM_RETURNCMD`, `TPM_NONOTIFY` and initial
+failure returns. The Win32 bridge is unchanged. Five mechanically shifted
+source-site anchors in `tools/union-gate.js` were updated without changing
+their variant assignments.
+
+`test/test-win16-track-popup-menu.js` is discovered in the unit tier. Its six
+public-IAT cases cover selection/cancellation, return-command selection and
+cancellation, no-notify selection, and a null-menu failure. Checks include
+repeated parked calls, ordinary Down/Enter input, subsequent `DestroyMenu`,
+queued command dispatch after return, Pascal stack balance, preserved
+registers and segment selectors. All six cases pass on both clean modules.
+Existing Win16 GetMenuString and Win32 return-command tests also pass, as does
+normal pinned Node24 `flock /tmp/wine-build.lock bash tools/build.sh`.
+
+The first candidate's missing thunk selector and the first full build's
+mechanical anchor failures were corrected before publication; their failed
+logs are retained. The published module hashes are:
+
+- Tail: `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+- Compat: `25b90f9b8c36df1b7c6b79308f5071f7882ec56da625d190516313151ca770fe`.
+
+The build receipt seals all167 compiler inputs and196 canonical browser files
+against published HEAD, both module bytes, compiler facts, actual full-build
+join, focused-test joins and source/new-test/binary diffs. The author committed
+only the three owned paths and immediately completed strict pull/push.
+
+## Current original and exact boundary
+
+The qualified fresh1815 caller and historical native/desktop contracts were
+reused. The only route extension is an ordinary balanced ArrowDown key; its
+six local controls pass. ROOT separately assigned the host/cache, file-only
+stage and one original. New namespace `/home/user/sc-1940` uses the published
+module; the old `/home/user/sc-1920` stage and every old authority remain
+immutable. The worker ran no bootstrap, new native campaign, worker launch or box lifecycle.
+The293 matching cache files plus four cold files verified as297 base files;
+ROOT and the author then verified304 staged pins, seven actual metadata files,
+normal desktop tool version queries and a clear host before the original.
+
+The one original is35525 on assigned `bx_ebrgjy53`, boot
+`b0777f7c-6076-4835-8ebc-666b20e5dcf8`. Its outer submission joined normally.
+The genuine27248-byte RIVER remains SHA256
+`c1e0360cdea094d4ab38c12b87b1e00b2e323b92e623c0abf008adc5cc6adddb`.
+Normal focused-dialog typing entered `C:\CITY\RIVER.CTY`; clicking Load opened
+the city with funds19390 in December1901. Subsequent personally reviewed
+screens show March1902 and November1902, with the original residential zone.
+The later immutable failed-capture image shows February1903.
+The overview remained open after the ordinary close-button attempts; the
+plant tool and lower city area were visible.
+
+The ordinary plant-tool click at guest55,322 acknowledged normally. The next
+capture command38054 exited1/null at19:58:41, reporting:
+`queue closed: AssertionError [ERR_ASSERTION]: complete valid input operands`.
+The worker closed the scope at19:58:42 and sent no more endpoint or status
+requests. A batched local capture-reader invocation refused its closed-scope
+marker before any API call. The failed capture is not a reviewed selection
+result. Immutable file custody and physical closure are recorded separately;
+no failed endpoint is retried.
+
+The retained before/after target samples identify the exact guard boundary:
+one queued `type: mouse`, `WM_LBUTTONUP`514 for HWND65602, guest55,322,
+`wParam=0`, `lParam=786444`, `mouseButtons=0`, with an opaque
+`pointerProcess` object. Physical keys/buttons and keyboard press owners were
+released, and the current live target identity matched. The observer accepts
+only key events in the pending queue and rejects the pointer object. These
+samples do not prove the queued pointer identity or normal draining; no queue
+entry was cleared, rewritten or bypassed. The failed run and its frozen
+caller remain unchanged.
+
+ROOT independently observed original35525 exit1/null at19:58:41.465. Native
+cleanup terminated for `RPC failure`, reported no leak, and joined the failed
+desktop. Browser driver and window manager returned1; Xvfb returned0. The
+whole child returned1 and its independent finite watchdog returned0; both
+were actually awaited. The failed-scope cleanup had already removed
+`/tmp/simcity1072-qq1AVE`; this does not establish a normal guest Exit or
+recover profile files that cleanup removed.
+
+The author verified253 immutable files,3,651,348 bytes and536 complete RAW
+responses before semantic review. All eight retained gzip streams validate.
+Seven selected screenshots match the earlier local readbacks. The failed
+`08-power-menu.png` exists in the source inventory at186090 bytes, SHA256
+`fae2f97f7ac620db6c9e523cde168d539b54333e07fd45188df85a69df7a7be3`;
+ROOT then retained its bytes through eight additional complete RAW responses.
+The author verified the supplement before personally viewing it: Coal/Nuclear
+popup open, Coal checked, Residential:$100 still selected, funds19390,
+February1903. This is a retained failed-capture observation, not an accepted
+live input binding or a plant selection.
+
+Save/reload, ordinary Exit, both retirement/finish censuses and the single
+awaited actual finish were not reached in this original. Prior1815 Save/reload
+and ordinary Exit remain historical results; they do not supply this missing
+current powered-city result.
+
+ROOT’s final current-host probe at20:12:07 verified the exact560 source and
+unique-file pins, all72 recorded Linux PIDs absent, the workspace and actual
+X display1 paths absent, no namespace processes, all seven locks free, and
+platform ancestor6124 retained. The author verified the complete RAW response,
+status, spec and proof with readback, gzip and fsync before accepting the
+result. This physical closure does not change the failed guest result.
+
+After unique custody and physical closure, ROOT stopped assigned box
+`bx_ebrgjy53` at20:13:19.773Z. Stop `stop_0fd46fce7733f392` completed; the
+independent confirmed state is `stopped`, with a verified completed snapshot.
+Its assigned expiry was22:00:51.143Z. This worker created no box and performed
+no lifecycle call; its own stop receipt is null. ROOT’s archive receipt is
+`scratch/runs/P1-cave-balanced-host-20261231T2015/archive-receipt.json`.
+
+## Retained evidence and recovery
+
+Evidence is ignored under
+`scratch/runs/P1-simcity-powered-growth-current-20261231T1920/`; ROOT custody is
+under `scratch/runs/P1-simcity-powered-root-20261231T1920/`.
+`build-summary.json`, `focused-candidate-checks.json`, `publication.json`,
+`caller-v2/runtime-scope-closed.json` and the complete HTTP RAW response
+receipts preserve the actual boundaries. Seven named screenshots through
+`07-overview-closed.png` were retained and personally reviewed before the
+failure. The eighth was retained separately and reviewed from immutable
+bytes after closure. No source-tree snapshot, media copy, frame series or capture bundle
+was retained. Recover source from Git, original media with the maintained
+nonmusic fetcher, and the earned input from its named retained input receipt.
