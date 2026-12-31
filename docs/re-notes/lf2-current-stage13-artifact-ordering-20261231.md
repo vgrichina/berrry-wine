@@ -315,3 +315,74 @@ recipes, caller candidate/test patches and author checks remain in the ignored
 1900 run. No production emulator change was demonstrated necessary. This bounded
 publication records earned gameplay and the final caller failure together. The
 full normal-closure criterion remains open; this failed original stays closed.
+
+## Fresh current-module postflight caller: staging prerequisite failure
+
+Run `P1-lf2-current-postflight-gameplay-20261231T2020` derived a fresh caller
+without reopening original18588 or changing its frozen83 helpers. Only the new
+`runtime/common.cjs` and `runtime/owner.cjs` apply the demonstrated postflight
+correction: the existing Node/environment/pin checks become `verifyPins()`, and
+the owner's final check calls it after the unchanged `whole(actual)` gate.
+Startup still calls `verify()` and the strict authority validator, including
+the five-minute freshness check, allocation, actor, source, Node, real TTY,
+resource guards and fixed deadlines. Nine input/retirement/finish bodies remain
+byte-identical. Other helper edits bind the new task, worker and namespace;
+the initial escaped namespace-regex refusal and its exact correction are retained.
+
+The new source binding authenticates167 compiler inputs,196 canonical files and
+524 stock files against published P0 `93999bf0c` and preparation head `5586afafd`.
+It consumes that P0's normal locked Node24 full-build receipt and focused results;
+no new build or native/bootstrap qualification campaign ran. The current modules
+are3,006,750 bytes/SHA-256
+`bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`
+and3,009,831 bytes/SHA-256
+`25b90f9b8c36df1b7c6b79308f5071f7882ec56da625d190516313151ca770fe`.
+The inventories, media, READY, contracts and manifests have13 verified module
+fields and2,764 verified pins; an old-e5 module receipt is rejected. Nineteen
+offline controls reproduce the elapsed-time baseline refusal, accept pin-correct
+postflight, and retain startup/pin/Node/environment/guard negative controls.
+Fifteen binding, five entry and five sequential-ordering controls also pass.
+These are offline checks, not a fresh gameplay or normal-closure qualification.
+
+ROOT assigned fresh host `bx_nh9cs6bm`, boot
+`2c5d0ffa-ab00-457c-a6fa-2e0af854b387`, namespace `/home/user/lf2-2020`,
+expiry23:24:24.720Z. The author retained/read back/fsynced the full actual host
+response and nine provenance files before verifying811 cached files and seven
+actual toolchain checks. The proposal reused Node and requested17 changed files,
+3,855,446 bytes. Historical native38088 remains historical only; no earlier
+authority, endpoint or guest state was imported. Both the exact cached-file
+stage request and the separately gated original handoff schema were prepared.
+
+ROOT's distinct file-only grant was issued20:28:17.830Z with stage deadline
+20:38:17.830Z, current source head `70e34cb8b` and no browser/original authority.
+The author discovered during transfer that the prepared grant schema and issued
+grant both omit `retainedHostPhysicalProofSHA256`. The unchanged
+`materialize.cjs` requires that field to match64 hexadecimal characters even
+for a fresh fork. The earlier stage-policy preflight did not check this
+materializer prerequisite. This is a caller/schema preparation mistake, not an
+emulator failure. No materializer assertion was actually executed.
+
+The author sent Ctrl-C to local stage session62358 and awaited its exit1. The
+exact signal time was not captured; the last complete retained response was
+written20:29:05.245Z and the stage was recorded closed by20:29:25Z. There is no
+detached materializer handle, completion proof, new browser/native/original,
+gameplay image, Escape, retirement census or actual finish. All42 retained
+synchronous HTTP calls returned normal `command.finished` with processId null;
+the in-flight call at interruption remains **UNKNOWN**. All462 retained files
+and210 gzip copies pass hash/readback/file and directory fsync verification.
+The stage is **FAIL/UNKNOWN**, with0 further worker API calls,0 retries and no
+replacement stage, grant rewrite or gameplay attempt. The narrow correction
+remains offline-tested; current-main Stage1-5/onward and normal whole closure
+remain unearned. Prior1900 and all earlier closed failures are preserved.
+
+The new run retains the exact Git/module bindings, empty relevant binary diff,
+all101 new caller/test/preparation source files as a355,814-byte recovery patch,
+all grants and requests, complete RAW responses and author byte checks. No
+production emulator file changed. A separate ROOT request identifies the811
+cache pins,829 proposed transfer pins,19 possible uploaded/partial-file paths
+and actual command IDs for finite independent custody and physical cleanup.
+It requires inventory and prefix/hash verification before removing partial
+copies, namespace process absence, all seven locks and actual reader provenance.
+Worker-created box, worker stop receipt and worker lifecycle actions are
+null/null/0; ROOT owns the assigned host. No cleanup or normal-closure result is
+inferred from the local interruption.

@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 fresh postflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-current-module-postflight-caller-staging-prerequisite-failure)
+applies the demonstrated two-file freshness correction and passes19 offline
+postflight controls,15 binding controls, five entry controls and five ordering
+controls. All13 module-bearing metadata fields and2,764 referenced pins match
+current P0 bytes (`bb037716` / `25b90f9b`). Fresh gameplay is **UNRUN**: the
+prepared and issued file-stage grant omitted `retainedHostPhysicalProofSHA256`,
+which the unchanged materializer requires. The author interrupted the partial
+transfer before materializer launch and closed the stage **FAIL/UNKNOWN**;
+no browser, native run, original, Escape, census or finish was earned. No retry
+or grant rewrite followed. The prior1900 original remains **CLOSED FAIL**.
+
 The [2026-12-31 cached fresh original](lf2-current-stage13-artifact-ordering-20261231.md#cached-fresh-original-stage1-5-completion-and-stage2-1)
 completed stock Stage1-1 through Stage1-5, displayed the four-allies `Win (Alive)`
 summary and continued into Stage2-1 prison combat. Original audio advanced with
