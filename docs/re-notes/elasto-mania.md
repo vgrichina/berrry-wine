@@ -1,5 +1,11 @@
 # Elasto Mania 1.0
 
+[2026-12-31 durable current public regression preparation](elasto-durable-current-public-20261231.md):
+49 byte-identical caller files plus seven identity changes; ten fresh affected
+entry cases pass and qualified proofs are reused. ROOT closes this lane with
+current original UNRUN: no eligible new host before its fixed start limit.
+No current gameplay, advancing audio, Quit, final ACK or closure credit.
+
 [2026-12-30 current-source public regression preparation](elasto-current-source-preparation-20261230.md):
 current IRC release authenticated; omitted static-probe dependency repaired;
 actual extracted package and current caller controls pass. Light preparation
