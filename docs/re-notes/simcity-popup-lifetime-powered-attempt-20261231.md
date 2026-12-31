@@ -130,6 +130,73 @@ Its assigned expiry was22:00:51.143Z. This worker created no box and performed
 no lifecycle call; its own stop receipt is null. ROOT’s archive receipt is
 `scratch/runs/P1-cave-balanced-host-20261231T2015/archive-receipt.json`.
 
+## Queued-MOUSE observer repair and finite local handoff
+
+The successor task
+`P1-simcity-queued-mouse-powered-gameplay-20261231T2020` repairs the
+demonstrated observer failure locally. Original35525/command38054 remains
+**CLOSED FAIL**. Its immutable target90/91 observations still contain an
+undrained WM_LBUTTONUP514 and an opaque pointer-process object. Neither its
+identity nor eventual delivery can be recovered from those serializations.
+No old endpoint was contacted, and no queue entry was cleared or rewritten.
+
+`tools/simcity-focus-target.cjs` and
+`tools/simcity-input-settlement.cjs` maintain the previously frozen caller's
+read-only focus and input checks. The narrow addition recognizes complete
+ordinary left-button MOUSE events alongside the existing KEY observations.
+It compares the actual `pointerProcess` object with the bound live guest
+process in the observing JavaScript realm. PID, HWND and matching scalar
+fields cannot substitute for that object identity. All stamped mouse operands
+are mandatory, including zero-valued coordinates, button mask and cursor-warp
+serial; current target liveness/generation are retained separately. Foreign,
+dead, missing, opaque, accessor-bearing, malformed and unsupported events
+refuse observation. No renderer or guest API behavior changes.
+
+The new bounded mouse-settlement observation runs before a fresh capture when
+mouse input is still queued. It permits a legitimate focused-child change
+after a click, while retaining live process incarnation, DOM/window checks,
+complete operands, released physical input and press fences. It authorizes
+no input: the queue must drain naturally within 1.5 seconds and 61 samples,
+then the ordinary capture/review identity and neutral-input checks still
+apply. Strict KEY settlement continues to require the personally reviewed
+target and recorded keyboard press fences, and refuses a MOUSE queue.
+
+The unit-tier `test/test-simcity-input-observation.js` passes181 positive and
+negative controls, including actual events produced by the maintained
+renderer, same-PID foreign objects, every required field's absence/accessor,
+invalid scalar operands, dead/malformed process ownership, mixed event kinds,
+held input, changed identities and stale reviews. A simulated guest pump can
+drain the authored queue; a permanently pending release times out/refuses and
+remains untouched. These are local compatibility controls, not evidence that
+the original game's queued release drained. The focused renderer dialog
+input test and the normal pinned Node24 locked full build also pass. Both
+WASM modules retain the hashes listed above.
+Five additional inert caller-composition controls prove that a natural drain
+precedes capture, while malformed, foreign, KEY and permanently pending input
+refuse before a screenshot request. They execute no browser or native process.
+
+The task prepares a new `/home/user/sc-2020` caller and concrete handoff under
+its own run directory. It uses the unchanged genuine earned RIVER input and
+ordinary reviewed UI for plant selection, placement, power connection and
+growth, followed by Save/reload, ordinary Exit, both complete RAW censuses,
+exactly one awaited actual finish and normal joins. Every repeated module
+field in the prepared inventories/manifests/build binding/local readiness is
+checked against actual current module bytes, with stale-module negative
+controls. Transitive helper and media pins are verified locally. Old grants,
+staged readiness, endpoints and runtime acceptance are not imported.
+
+This task received local-preparation authority only. It made zero API,
+staging, native, browser, emulator or lifecycle calls; no host was assigned
+or created (box ID/state/expiry/stop receipt are null). The handoff requires
+distinct ROOT host/cache, staging and original authorization, complete
+transport/nonce fields and the full fixed runtime/cleanup/custody envelope.
+There is no new powered-city, Save/reload, Exit, sound or performance result.
+The finite local fix and handoff finish without waiting for a host or starting
+another campaign.
+Its `ROOT-handoff-request.json`, `module-metadata-verification.json`,
+`capture-drain-composition.json`, build/focused receipts and final `result.json`
+retain the concrete local boundary and publication evidence.
+
 ## Retained evidence and recovery
 
 Evidence is ignored under
