@@ -1,5 +1,13 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 current-module prerequisite disposition](lf2-stage15-current-prerequisite-20261231.md)
+authenticated current P0 and completed stage transfer, but the one native fixture
+failed before desktop initialization: run-local queue configuration placed its
+environment outside `spawnOptions`. All unique evidence and physical cleanup
+passed; native qualification remains **FAIL**, and the original game was **UNRUN**.
+No Stage1-5, onward combat, audio/input, Escape, census or finish credit was earned.
+The closed caller is preserved with the minimal future correction documented.
+
 The [2026-12-25 light completion analysis](lf2-completion-light-20261225.md)
 connects actor advance, candidate interaction production/consumption and queued
 sound work to the normal return edge `424083 → 424dfc`. It specifies a bounded
