@@ -57,6 +57,11 @@
   ;; trailing Move is resumed at its CALL (and is then the Move fold's).
 
   (global $delphi_fold (mut i32) (i32.const 1))
+  ;; Delphi 2009+ (Game Maker 8.1's runner) links its own bodies of the same
+  ;; seven, ids 31-37 (10-helpers-delphi2009-fold). They run the native forms
+  ;; here with op bit 12 set ($d_v2): the same work with a few more branches,
+  ;; a 12-byte string header and other resume offsets.
+  ;;
   ;; Counters (delphi_fold_stat): calls finished natively, handed back to the
   ;; guest body, run natively up to a free, a CAS lost to another thread, and
   ;; range groups dropped for a code write; per helper id native/fallback.
@@ -146,6 +151,7 @@
             (i32.or (call $d_in4 (local.get $o) (local.get $c)) (call $d_in4 (local.get $o) (local.get $d)))))
   ;; Is body offset $o inside a rel32 operand left out of id's hash?
   (func $d_masked (param $id i32) (param $o i32) (result i32)
+    (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_masked (local.get $id) (local.get $o)))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (call $d_in4 (local.get $o) (i32.const 0x1D)))))
     (if (i32.eq (local.get $id) (i32.const 2))
       (then (return (i32.or (call $d_in4 (local.get $o) (i32.const 0x10))
@@ -249,6 +255,7 @@
   ;; 3 and 6 share their first dword (the same prologue), so do 5, 11, 12,
   ;; 22, 23 and 25.
   (func $d_len (param $id i32) (result i32)
+    (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_len (local.get $id)))))
     (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0xA2))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0x23))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0x43))))
@@ -276,6 +283,7 @@
     (if (i32.ge_u (local.get $id) (i32.const 19)) (then (return (i32.const 0x268))))
     (i32.const 0x40))
   (func $d_first (param $id i32) (result i32)
+    (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_first (local.get $id)))))
     (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0x89575653))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0xd285108b))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0x2474d285))))
@@ -307,6 +315,7 @@
     (if (i32.ge_u (local.get $id) (i32.const 22)) (then (return (i32.const 0x55575653))))
     (i32.const 0xc6895756))
   (func $d_fnv (param $id i32) (result i32)
+    (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_fnv (local.get $id)))))
     (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0xdc61e116))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0xcacb444e))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0xa1749f54))))
@@ -385,7 +394,7 @@
       (if (i32.eq (local.get $id) (i32.const 17)) (then (local.set $id (i32.const 19))))
       (if (i32.eq (local.get $id) (i32.const 22)) (then (local.set $id (i32.const 24))))
       (br_if $l (i32.le_u (local.get $id) (i32.const 24))))
-    (i32.const 0))
+    (call $d2_at (local.get $eip) (local.get $w)))
   ;; Is helper id switched on? 1-9 by $delphi_fold alone; the GM ids by
   ;; their $gm_fold bit too (bit 0 the var scan, bit 1 the instance reads).
   (func $gmf_wanted (param $id i32) (result i32)
@@ -736,6 +745,7 @@
     (local $id i32) (local $op i32) (local $mv i32)
     (local.set $id (call $dfold_at (local.get $eip)))
     (if (i32.eqz (local.get $id)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_op (local.get $eip) (local.get $id)))))
     (if (i32.eqz (call $dfold_reg_tree (local.get $eip) (local.get $id))) (then (return (i32.const 0))))
     (local.set $op (local.get $id))
     ;; _CopyRecord's leading Move: which form it is (bit 8 FILD, bit 9 REP),
@@ -1115,6 +1125,8 @@
   (global $di_lo (mut i32) (i32.const 0)) (global $di_hi (mut i32) (i32.const 0))
   (global $di_bad (mut i32) (i32.const 0))
   (global $di_work (mut i32) (i32.const 0))
+  ;; 1 while the bodies being stood in for are Delphi 2009+'s, else 0
+  (global $di_v2 (mut i32) (i32.const 0))
   (func $di_rd (param $a i32) (param $n i32)
     (if (i32.and (i32.lt_u (local.get $a) (global.get $di_hi))
                  (i32.gt_u (i32.add (local.get $a) (local.get $n)) (global.get $di_lo)))
@@ -1133,6 +1145,8 @@
     (if (i32.eq (local.get $k) (i32.const 0x0E)) (then (return (i32.const 5))))
     (if (i32.eq (local.get $k) (i32.const 0x0F)) (then (return (i32.const 6))))
     (if (i32.eq (local.get $k) (i32.const 0x11)) (then (return (i32.const 7))))
+    ;; Delphi 2009+: UnicodeString, last in the chain
+    (if (i32.and (i32.eq (local.get $k) (i32.const 0x12)) (global.get $di_v2)) (then (return (i32.const 8))))
     (i32.const 0))
   (func $di_ia_plan (param $p i32) (param $ti i32) (param $n i32) (param $depth i32) (result i32)
     (local $kind i32) (local $disp i32) (local $tl i32) (local $es i32) (local $cnt i32) (local $et i32)
@@ -1149,7 +1163,8 @@
     (local.set $tl (i32.add (local.get $ti) (call $gl8 (i32.add (local.get $ti) (i32.const 1)))))
     ;; flat kinds: one dword per element; C: four
     (if (i32.or (i32.or (i32.eq (local.get $kind) (i32.const 0x0A)) (i32.eq (local.get $kind) (i32.const 0x0B)))
-                (i32.or (i32.eq (local.get $kind) (i32.const 0x0F)) (i32.eq (local.get $kind) (i32.const 0x11))))
+                (i32.or (i32.eq (local.get $kind) (i32.const 0x0F))
+                        (i32.or (i32.eq (local.get $kind) (i32.const 0x11)) (i32.eq (local.get $kind) (i32.const 0x12)))))
       (then
         (if (i32.eqz (call $di_wr (local.get $p) (i32.shl (local.get $n) (i32.const 2)))) (then (return (i32.const -1))))
         (return (i32.add (i32.add (local.get $disp) (i32.const 2)) (local.get $n)))))
@@ -1202,6 +1217,8 @@
     (global.set $di_work (i32.add (global.get $di_work) (local.get $fc)))
     (if (i32.gt_u (global.get $di_work) (global.get $DINIT_MAX)) (then (return (i32.const -1))))
     (local.set $f (i32.add (local.get $f) (i32.const 0xA)))
+    ;; Delphi 2009+ tests the field count first (jz)
+    (local.set $tot (global.get $di_v2))
     (block $d (loop $l
       (br_if $d (i32.ge_u (local.get $j) (local.get $fc)))
       (call $di_rd (local.get $f) (i32.const 8))
@@ -1269,10 +1286,10 @@
       (global.set $di_work (i32.const 0))
       (global.set $di_bad (i32.const 0))
       (br_if $no (i32.ne (call $di_ia_plan (local.get $p) (local.get $ti) (i32.const 1) (i32.const 0))
-                         (i32.const 16)))
+                         (i32.add (i32.const 16) (global.get $di_v2))))
       (br_if $no (global.get $di_bad))
-      ;; Six outer branches, ten per element. RET charges itself.
-      (local.set $cost (i32.add (i32.const 6) (i32.mul (local.get $n) (i32.const 10))))
+      ;; Six outer branches, ten per element (2009+: eleven). RET charges itself.
+      (local.set $cost (i32.add (i32.const 6) (i32.mul (local.get $n) (i32.add (i32.const 10) (global.get $di_v2)))))
       (br_if $no (i32.eqz (call $d_can (local.get $cost))))
       (call $d_charge (local.get $cost))
       (loop $again
@@ -1632,7 +1649,7 @@
                   (local.set $c (call $gl8 (i32.add (local.get $edx) (i32.const 1))))   ;; name length
                   (local.set $size (call $gl32 (i32.add (i32.add (local.get $edx) (local.get $c)) (i32.const 2))))
                   ;; jz, then the kind chain's five Jccs to the record loop
-                  (local.set $acc (i32.const 6))
+                  (local.set $acc (i32.add (i32.const 6) (call $d_v2 (local.get $op))))
                   (local.set $p (local.get $eax))
                   (block $stop (loop $el
                     (br_if $stop (i32.ge_u (local.get $k) (local.get $n)))
@@ -1647,7 +1664,7 @@
                     ;; one's jz jz jg CALL _LStrClr, _LStrClr, RET, JMP, RET; the
                     ;; field loop's jg), its RET, the record loop's jg = 12 +
                     ;; _LStrClr's own; after the last, the JMP to the exit
-                    (local.set $v (i32.add (i32.const 12) (call $d_clr_pre (local.get $s) (local.get $rs))))
+                    (local.set $v (i32.add (i32.add (i32.const 12) (call $d_v2 (local.get $op))) (call $d_clr_pre (local.get $s) (local.get $rs))))
                     (br_if $stop (i32.eqz (call $d_can (i32.add (i32.add (local.get $acc) (local.get $v))
                       (i32.eq (local.get $k) (i32.sub (local.get $n) (i32.const 1)))))))
                     (br_if $stop (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
@@ -1690,7 +1707,7 @@
                   (i32.store (global.get $reg_base) (i32.sub (local.get $p) (local.get $size)))
                   (global.set $gmf_rec_part (i32.add (global.get $gmf_rec_part) (i32.const 1)))
                   (call $dfold_partial_tick)
-                  (local.set $entry (i32.add (local.get $entry) (i32.const 0xA7)))
+                  (local.set $entry (i32.add (local.get $entry) (select (i32.const 0xCC) (i32.const 0xA7) (call $d_v2 (local.get $op)))))
                   (return (local.get $entry))))
           (return (i32.const 2))))
       ;; 10 the Game Maker variable-list scan, at its loop head:
@@ -2468,7 +2485,7 @@
                 (call $set_flags_dec (i32.const 1) (i32.const 0))
                 (global.set $flag_sign_shift (i32.const 31))
                 (call $d_push (local.get $eax))
-                (i32.store (global.get $reg_base) (i32.sub (local.get $s) (i32.const 8)))
+                (i32.store (global.get $reg_base) (i32.sub (local.get $s) (i32.add (i32.const 8) (i32.shl (call $d_v2 (local.get $op)) (i32.const 2)))))
                 (i32.store offset=8 (global.get $reg_base) (local.get $s))
                 (call $dfold_partial_tick)
                 (br $dfold_out (i32.add (local.get $entry) (i32.const 0x1C)))))
@@ -2489,7 +2506,8 @@
             (local.set $rs (call $d_rc (local.get $edx)))
             (if (local.get $edx)
               (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
-                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $edx) (i32.const 8)))))))
+                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $edx) (i32.const 8)))))
+                    (br_if $fallback (call $d2_wide (local.get $op) (local.get $edx)))))
             ;; the old string's last reference: add s, swap, then the body's
             ;; release up to its CALL FreeMem (+0x3D): ECX = 0, LOCK DEC 1 -> 0,
             ;; EAX = old-8, EDX = old
@@ -2498,7 +2516,7 @@
                 ;; a service op ($uop_dfold) declines here, nothing written
                 (if $SVC (then (br $dfold_out (i32.const 1))))
                 ;; the add half, then jz jl jnz, then the CALL
-                (local.set $f (i32.add (select (i32.const 2) (i32.const 1) (i32.ne (local.get $edx) (i32.const 0))) (i32.const 3)))
+                (local.set $f (i32.add (select (i32.add (i32.const 2) (call $d_v2 (local.get $op))) (i32.const 1) (i32.ne (local.get $edx) (i32.const 0))) (i32.const 3)))
                 (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
                 (br_if $fallback (i32.eqz (call $d_cas (i32.sub (local.get $d) (i32.const 8)) (i32.const 1) (i32.const 0))))
                 (if (local.get $edx)
@@ -2513,15 +2531,15 @@
                 (i32.store offset=4 (global.get $reg_base) (i32.const 0))
                 (call $set_flags_dec (i32.const 1) (i32.const 0))
                 (global.set $flag_sign_shift (i32.const 31))
-                (i32.store (global.get $reg_base) (i32.sub (local.get $d) (i32.const 8)))
+                (i32.store (global.get $reg_base) (i32.sub (local.get $d) (i32.add (i32.const 8) (i32.shl (call $d_v2 (local.get $op)) (i32.const 2)))))
                 (i32.store offset=8 (global.get $reg_base) (local.get $d))
                 (call $dfold_partial_tick)
-                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x3D)))))
+                (br $dfold_out (i32.add (local.get $entry) (select (i32.const 0x53) (i32.const 0x3D) (call $d_v2 (local.get $op)))))))
             (local.set $rd (call $d_rc (local.get $d)))
             (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
               (i32.add (local.get $rd)
                 (i32.and (i32.eq (local.get $d) (local.get $edx)) (i32.ne (local.get $edx) (i32.const 0)))))))
-            (local.set $f (call $d_asg_pre (local.get $d) (local.get $edx) (local.get $rd)))
+            (local.set $f (i32.add (call $d_asg_pre (local.get $d) (local.get $edx) (local.get $rd)) (i32.and (call $d_v2 (local.get $op)) (i32.ne (local.get $edx) (i32.const 0)))))
             (br_if $fallback (i32.eqz (call $d_can (local.get $f))))
             (br_if $fallback (i32.eqz (call $d_asg_commit (local.get $eax) (local.get $d) (local.get $edx) (local.get $rd))))
             (call $d_charge (local.get $f))
@@ -2561,7 +2579,7 @@
                 (call $set_flags_sub (i32.const 1) (i32.const 1) (i32.const 0))
                 (global.set $flag_sign_shift (i32.const 31))
                 (call $dfold_partial_tick)
-                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x4A)))))
+                (br $dfold_out (i32.add (local.get $entry) (select (i32.const 0x52) (i32.const 0x4A) (call $d_v2 (local.get $op)))))))
             (local.set $rs (call $d_rc (local.get $s)))
             (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
             ;; jz jz jg CALL, _LStrClr and its RET, JMP
@@ -2588,8 +2606,9 @@
                 ;; a service op ($uop_dfold) declines here, nothing written
                 (if $SVC (then (br $dfold_out (i32.const 1))))
                 ;; no branch before the CALL: the resume's own transfer is refunded
-                (br_if $fallback (i32.eqz (call $d_can (i32.const 0))))
-                (call $d_charge (i32.const -1))
+                ;; (2009+: the field count's jz)
+                (br_if $fallback (i32.eqz (call $d_can (call $d_v2 (local.get $op)))))
+                (call $d_charge (i32.sub (call $d_v2 (local.get $op)) (i32.const 1)))
                 (call $d_push (i32.load offset=12 (global.get $reg_base)))
                 (call $d_push (i32.load offset=24 (global.get $reg_base)))
                 (call $d_push (i32.load offset=28 (global.get $reg_base)))
@@ -2603,11 +2622,11 @@
                 (call $set_flags_add (local.get $off) (local.get $eax) (local.get $f))
                 (global.set $flag_sign_shift (i32.const 31))
                 (call $dfold_partial_tick)
-                (br $dfold_out (i32.add (local.get $entry) (i32.const 0x20)))))
+                (br $dfold_out (i32.add (local.get $entry) (select (i32.const 0x24) (i32.const 0x20) (call $d_v2 (local.get $op)))))))
             (local.set $rs (call $d_rc (local.get $s)))
             (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $s) (local.get $rs))))
             ;; CALL, _FinalizeArray (6 + _LStrClr) and its RET, the loop's jg
-            (local.set $d (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.const 9)))
+            (local.set $d (i32.add (call $d_clr_pre (local.get $s) (local.get $rs)) (i32.add (i32.const 9) (call $d_v2 (local.get $op)))))
             (br_if $fallback (i32.eqz (call $d_can (local.get $d))))
             (br_if $fallback (i32.eqz (call $d_claim (local.get $s) (local.get $rs))))
             (call $d_charge (local.get $d))
@@ -2629,6 +2648,7 @@
               (i32.add (call $gl8 (i32.add (local.get $ecx) (i32.const 1))) (i32.const 2)))))
             (block $one
               (br_if $one $SVC)
+              (br_if $one (call $d_v2 (local.get $op)))
               (br_if $one (i32.eqz (i32.and (global.get $gm_fold) (i32.const 0x100))))
               (br_if $one (i32.ne (i32.load offset=28 (global.get $reg_base)) (i32.const 16)))
               (br_if $one (i32.ne (i32.and (local.get $op) (i32.const 0xbff)) (i32.const 0x905)))
@@ -2645,7 +2665,8 @@
             (local.set $rd (call $d_rc (local.get $d)))
             (if (local.get $s)
               (then (br_if $fallback (i32.lt_s (local.get $rs) (i32.const 0)))
-                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $s) (i32.const 8)))))))
+                    (br_if $fallback (i32.eqz (call $d_rc_ok (i32.sub (local.get $s) (i32.const 8)))))
+                    (br_if $fallback (call $d2_wide (local.get $op) (local.get $s)))))
             (br_if $fallback (i32.eqz (call $d_rel_ok (local.get $d)
               (i32.add (local.get $rd)
                 (i32.and (i32.eq (local.get $d) (local.get $s)) (i32.ne (local.get $s) (i32.const 0)))))))
@@ -2656,7 +2677,8 @@
             ;; the clock: jle, [CALL Move, Move, its RET], jz, CALL _LStrAsg,
             ;; _LStrAsg and its RET, JMP, the field loop's jnz, the tail's jle.
             ;; A tail resumes at its CALL Move (the resume's transfer charges one).
-            (local.set $esp (i32.add (call $d_asg_pre (local.get $d) (local.get $s) (local.get $rd)) (i32.const 7)))
+            (local.set $esp (i32.add (i32.add (call $d_asg_pre (local.get $d) (local.get $s) (local.get $rd)) (i32.const 7))
+              (i32.add (call $d_v2 (local.get $op)) (i32.and (call $d_v2 (local.get $op)) (i32.ne (local.get $s) (i32.const 0))))))
             (if (i32.gt_s (local.get $off) (i32.const 0))
               (then
                 ;; the decoder checked Move's code and registered it (bit 8
@@ -2682,6 +2704,10 @@
                   (i32.sub (local.get $size) (i32.add (local.get $off) (i32.const 4)))))
                 (if (i32.ge_s (local.get $c) (i32.const 0))
                   (then (local.set $c (i32.add (local.get $c) (i32.const 3)))))))
+            ;; (2009+: no resume at the tail's CALL, the guest runs the whole body)
+            (br_if $fallback (i32.and (call $d_v2 (local.get $op))
+              (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
+                       (i32.lt_s (local.get $c) (i32.const 0)))))
             ;; (a service op declines the tail its own Move would copy: +0x110)
             (if (i32.and $SVC
                          (i32.and (i32.gt_s (local.get $size) (i32.add (local.get $off) (i32.const 4)))
@@ -2751,8 +2777,10 @@
         ;; = p, edx = typeinfo, ecx = n): plain stores, as the bodies' MOVs
         (if (i32.or (i32.eq (local.get $id) (i32.const 6)) (i32.eq (local.get $id) (i32.const 7)))
           (then
+            (global.set $di_v2 (call $d_v2 (local.get $op)))
             (if (i32.and (i32.eq (local.get $id) (i32.const 7))
-                         (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x200)) (i32.const 0)))
+                         (i32.or (global.get $di_v2)
+                                 (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x200)) (i32.const 0))))
               (then (if (call $di_string_array (local.get $eax) (local.get $edx) (local.get $ecx))
                 (then (call $dfold_tick (local.get $id) (i32.const 0))
                       (br $dfold_out (i32.const 0))))))
