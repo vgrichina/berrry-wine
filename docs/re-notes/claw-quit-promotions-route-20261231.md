@@ -535,3 +535,47 @@ rat outcome. The assigned box ID/state/expiry and creation/stop receipts are
 null. Evidence, exact derivations, owned-source patch and recovery are retained
 in the2100 run directory. This bounded handoff carries no permission to launch
 after the worker releases ownership or to extend an old scope.
+
+## Fresh2145 corrected caller: stage passed, ordinary startup stalled
+
+Run `P1-claw-corrected-after-resource-stop-20261231T2145` used a fresh
+actor and `/home/user/cf-2145` under the2040 guards. It carried forward the
+completed2115 48-caller/24 actual-chain freshness correction, including only
+the two necessary body fixes. New identities, current source and all694 actual
+module/inventory/manifest agreements were verified; no269/native/bootstrap
+qualification campaign was repeated. ROOT's separate grants enforced a real
+32-lowercase-hex nonce and current bb0377/25b90f module agreement. The stopped
+predecessor1358041 and prior failed stages/grants supplied no authority.
+
+After ROOT proved retained-host terminal/cache/leases, the new byte stage22615
+passed280 rows, metadata custody and current289-pin physical proof. Explicit
+native23572 import remained historical. New READY and a distinct original
+grant admitted only original24684 on `bx_4huvurcp`. Ordinary visible picker
+selection and Launch succeeded, and the actual compiled-module check matched
+the current tail. All three original downloads completed. Startup remained at
+“Waiting for program to appear” for9:07 with no game window, no gameplay keys
+and no output audio proof. The final image is `route-08.png`; earlier names
+`05-intro`, `06-main-menu` and `07-new-game` are picker/selection/startup
+checkpoints and prove none of the gameplay implied by their names.
+
+The14-minute Quit threshold was22:09:17.151Z under unchanged runtime/cleanup/
+whole deadlines22:23:17.151/22:33:17.151/22:38:17.151Z. No ordinary menu existed.
+The author closed this attempt and cancelled its exact original at22:11:29.978Z;
+the actual response reports143/SIGTERM. No normal Quit, promotion dismissal,
+retirement, final16-host/7-alias or input RAW census, awaited finish or normal
+whole result was earned. Actual finish calls remain0. No second original or
+endpoint contact after cancellation occurred.
+
+ROOT's independently retained22:07:15 live journal snapshot was copied with
+complete RAW/gzip/SHA/readback/fsync before interpretation. It contains no
+browser exception explaining the startup stall; successful mss32 DllMain return
+is the last visible console progress. No concrete production defect or source
+fix is justified yet. This is Windows98 emulator compatibility work using
+authorized original files, without Wine, guest patches or new media.
+
+The current upper-landing/flag/rat/onward and Quit acceptance remain unproved;
+the1740 pass and its upper-crossing shortfall stay historical. Assigned expiry
+is2027-01-01T00:14:53.235Z, with ROOT retaining box lifecycle. Worker-created
+box and worker stop receipt are null. The full evidence and recovery remain
+in the ignored2145 run. Final closed-original custody and physical release are
+a separate requirement and will be stated from their actual receipts.
