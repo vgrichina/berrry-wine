@@ -173,6 +173,7 @@
 (include "09e2-win16-dialog.wat")
 (include "09f-win16-ddeml.wat")
 (include "10-helpers-delphi-fold.wat")
+(include "10-helpers-delphi2009-fold.wat")
 (include "10-helpers-gml-eval.wat")
 (include "10-helpers-qsort-fold-gen.wat")
 (include "10-helpers-qsort-fold.wat")
