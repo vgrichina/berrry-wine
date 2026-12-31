@@ -1,5 +1,7 @@
 # Caesar III demo
 
+Current-main preparation and offline whole-launch result: [2026-12-31 current contracts and bounded original UNRUN disposition](caesar3-current-public-20261231.md). All 114 registered media files and current P0/modules authenticate; 88 focused groups pass, including actual offline native/queue/client/watchdog composition. The fresh original city route was not admitted before the fixed stop, so this adds no current road/housing/water/population/audio/input or ordinary game Quit claim.
+
 Latest published-main ordinary regression: [2026-12-20 city, sound and Quit](caesar3-public-regression-20261220.md). Paid housing and population growth pass in CLI and default browser Workers; current performance qualification remains open.
 
 Current fresh browser first-city housing result: [2026-12-12 placement](caesar3-browser-first-housing-placement-20261212.md).
