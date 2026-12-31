@@ -1,5 +1,18 @@
 # Captain Claw Demo
 
+## Ordinary Quit chain and smaller crossing route: no new original (2026-12-31)
+
+[Quit-chain and route finding](claw-quit-promotions-route-20261231.md) verifies
+the previous two actual promotional dismissals and identifies the original
+PREVIEW1..6 loader/posted-close path. The improved candidate separates crate
+clearance, edge approach, released short jumps and landing reviews, reserving
+14 minutes for ordinary Quit and its promotions. These inputs remain untested;
+button count is not retirement. ROOT closed this scope without staging or an
+original because the full runtime, cleanup and postflight cannot fit after
+priority SimCity before the retained host expiry. Historical native proofs
+remain historical; original33475 stays whole FAIL/finish0/final RAW absent.
+No emulator defect or production-source change is established.
+
 ## Current-module rat/onward attempt: partial, closure failed (2026-12-31)
 
 [Fresh current-module route](claw-rat-onward-current-20261231.md) authenticates
