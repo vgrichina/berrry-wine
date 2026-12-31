@@ -129,3 +129,61 @@ Evidence, local tests, source bindings, exact caller derivations and recovery
 are retained in `scratch/runs/P1-claw-quit-promotions-route-20261231T1530/`.
 No box was created or stopped here; create/stop receipts are null. The existing
 host remains ROOT-managed for its other assigned work.
+
+## 1615 follow-up: byte stage only, original unrun
+
+Run `P1-claw-promotions-gameplay-20261231T1615` received ROOT's distinct
+file-only staging grant on existing `bx_vhckdzfz`, boot
+`445a2b65-6fe8-44a5-9653-f073b18c87ad`, in a new namespace. The host expiry
+was fixed at17:44:14.375Z and the task stop at18:00Z. The unchanged full
+30-minute runtime, 10-minute cleanup and 5-minute whole reserve alone required
+admission strictly before16:59:14.375Z, with additional finite custody margin.
+The higher-priority LF2 physical release and Claw's current physical proof,
+explicit historical native/desktop import, runtime READY and distinct original
+grant were not available by that boundary. ROOT subsequently closed admission;
+there was no late launch or shortened clock. This is a concrete coordinator
+handoff/window blocker, not evidence of an emulator defect.
+
+Actual stage73395 and metadata reader73427 both joined normally with exit0.
+All279 manifest rows matched:244 cache copies and35 cold files. The author
+retained168 full RAW responses and seven actual metadata files totaling222256B,
+including the actual59596B stage-byte proof. Hash/readback, lossless gzip and
+file/directory fsync checks preceded semantic review. These are byte-stage
+results; no native fixture, bootstrap, browser or guest ran in this scope.
+
+The45 maintained callers normalized exactly to the reviewed1530 callers under
+the new actor/run/namespace/task-stop bindings. All167 compiler inputs,
+196 canonical files, nine original/shared files and both module hashes remained
+bound. Staged commit1014f181ab709d442c151fe230b49afdde9bb3a3 and the preoriginal
+current commit49651384647906dec104343e3288be9feb2950ef differed only in two
+SimCity documents. Native137-file and ROOT17-PID evidence remained historical;
+no fresh import or runtime READY was claimed.
+
+After all unique stage bytes were retained, ROOT's17:01:59 physical check
+verified all286 source/metadata pins, both recorded task PIDs absent, no
+namespace processes, absent display paths and all seven locks free. The author
+retained the complete physical RAW before interpreting it and verified its
+exact core against ROOT's annotated receipt. ROOT's LF2 final physical closure
+also completed, after its additional unique logs were retained, but both came
+after Claw's admission boundary. ROOT retained the clean host as a data/source
+cache for a separately authorized future task. This worker created/stopped no
+box; its stop receipt is null. The assigned box remains ROOT-managed, with the
+same17:44:14.375Z expiry.
+
+Original attempts and actual client.finish calls are both0 because no client
+was launched. There are no final original RAW censuses or gameplay joins to
+accept. The proposed upper flag, rat and ordinary six-promotion Quit route
+remain untested; earlier original33475 stays whole FAIL with finish0 and
+missing final RAW censuses. Preparation1530 supplies no gameplay credit.
+
+The next original needs a new ROOT host/window, actual source/actor/host and
+physical binding, explicit historical native/desktop-proof import, new READY
+and a distinct original grant. Apply the reviewed route above, begin Quit
+fourteen minutes before the unchanged runtime deadline, and require actual
+natural retirement, both full RAW host16/alias7/input censuses retained before
+assertions, exactly one awaited actual client.finish and every normal join.
+The six promotion resources and button count do not establish retirement.
+
+Evidence is retained in `scratch/runs/P1-claw-promotions-gameplay-20261231T1615/`,
+especially `bound/stage-byte-first-review.json`, `bound/stage-author-review.json`,
+`actual-root-physical-author-verification.json` and `RECOVERY-final.md`.

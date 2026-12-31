@@ -1,5 +1,18 @@
 # Captain Claw Demo
 
+## 1615 byte stage verified; original admission window closed (2026-12-31)
+
+The [Quit-chain route follow-up](claw-quit-promotions-route-20261231.md#1615-follow-up-byte-stage-only-original-unrun)
+completed an actual file-only stage and lossless custody, then verified ROOT's
+current physical closure. Its assigned host expired at17:44:14.375Z; the full
+30+10+5-minute window required admission before16:59:14.375Z, with additional
+custody margin. The higher-priority LF2 physical release and Claw handoff were
+not ready by that boundary. ROOT closed admission without an original grant.
+The improved upper-flag/rat inputs and six-promotion Quit procedure remain
+untested. No current gameplay, natural retirement or emulator defect is proved;
+earlier original33475 remains whole FAIL/finish0/final RAW absent. A fresh task
+needs a new authorized host window and actual runtime handoff.
+
 ## Ordinary Quit chain and smaller crossing route: no new original (2026-12-31)
 
 [Quit-chain and route finding](claw-quit-promotions-route-20261231.md) verifies
