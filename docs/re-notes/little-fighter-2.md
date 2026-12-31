@@ -1,5 +1,10 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 fixture spawn options repair](lf2-fixture-spawn-options-20261231.md)
+adds the exact correction in a fresh run-local caller. Five actual maintained
+queue-to-desktop pre-acquisition boundary controls pass; native qualification
+and fresh stock RGB565 Stage1-5 gameplay still require distinct ROOT grants.
+
 The [2026-12-31 current-module prerequisite disposition](lf2-stage15-current-prerequisite-20261231.md)
 authenticated current P0 and completed stage transfer, but the one native fixture
 failed before desktop initialization: run-local queue configuration placed its
