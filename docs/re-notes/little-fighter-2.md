@@ -1,5 +1,59 @@
 # Little Fighter 2 v1.9
 
+## Earned current-module CLI menu snapshot inspection (2026-12-31)
+
+Run `scratch/runs/P1-lf2-earned-menu-remote-onward-20261231T2150` inspects the
+immutable `P1-lf2-cli-mode-to-arena-current-20261231T2132` outputs without
+resuming its memory-guard-stopped worker1377114. That predecessor's native
+receipt records actual1379145 exit1/null at21:33:36.177Z; its whole execution
+receipt and `[snapshot] saved` acknowledgement are absent. Its failed closure
+remains failed. No gameplay or normal Quit is inferred from its mode-menu frame.
+
+Its `menu.wasnap` nevertheless contains a complete, authenticated serialized
+save:15,749,545 bytes, SHA-256
+`3e5cf44b835c94fda3c3d38c77d4343468a9b551ae3e546a870f4ad14d4a1300`.
+The maintained Node24 production reader validates all26 chunks and the complete
+WEND trailer. META records batch4509, save time21:33:35.682Z and module
+`bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+The writer publishes the final path only after writing the complete temporary
+container and renaming it. This proves container serialization, not the missing
+session acknowledgement or a successful whole run. The author personally viewed
+the retained4508 frame: LF2v1.9's mode menu, VS highlighted, no arena actors.
+
+The module matches both retained and current build bytes and the successful
+locked-build receipt. All167 compiler inputs,196 canonical frontend files and
+519 media/manifest pin rows match current disk bytes; tracked input rows also
+match Git. The independent maintained `cli-schema.currentRegistry()` supplies
+the same22 host parts, versions and schema `16592c1d01da09f1`. All16 registration
+source files separately match predecessor Git, current Git and disk. An initial
+local coverage assertion correctly refused `lib/process-desktop.js`, which is
+outside the196-row frontend inventory; the explicit16-file binding addresses
+that gap without claiming the inventory already covered it.
+
+The saved loop has no scheduled input, current input event, input queue or
+cross-thread messages. The proposed maintained CLI load preserves
+`--app=little_fighter_2 --batch-size=100000 --clock=batch
+--screen=1024x768 --tick-ms-per-batch=200` and the exact module. Production
+fingerprint construction accepts the added stdin/frozen control transport and
+diagnostic/run-length options. `test/control-session.js` and the sequential
+VS/P3/P2/CPU route in `test/test-little-fighter-2-candidate.js` remain the route
+authority. Ordinary Escape must earn guest exit0, actual child exit0/null and
+both pipe EOFs; a host Quit or bounded stop does not satisfy those checks.
+
+A data-only maintained CLI snapshot-load plan and ordinary scheduled-input
+route are retained in the run, with853 proposed input pins. Static dependency
+coverage does not prove a remote cache or native-addon availability. No plan is
+a phase grant.
+
+These are read-only input-eligibility and caller-preparation results. At the
+22:10 UTC availability cutoff, Root had supplied no host or distinct phase
+grant. Actual snapshot restore, new arena/Stage play, audio/input consequences
+and normal Quit remain **UNRUN**. Box ID/state/expiry/create/stop receipt are
+all null. Guest input
+is Windows98 emulator compatibility only. No Ops guest/native/browser run, API,
+remote allocation, download, added music or performance/qualification campaign
+was performed by this inspection task.
+
 ## Current-module bounded CLI input check (2026-12-31 21:27 UTC)
 
 Run `scratch/runs/P1-lf2-current-light-cli-input-20261231T2128` made one fresh
