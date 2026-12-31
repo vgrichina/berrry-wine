@@ -388,3 +388,32 @@ the underlying host/menu defect, so this task applies no speculative source
 repair. The retained whole receipt actually awaits child15744/code1 and
 watchdog15750/code0, both without a signal, with EOF and finished gzip pipes.
 That is failed closure; it earns no normal-Exit or finish credit.
+
+## Fresh2240 prerequisite: synchronous opening-release service
+
+P2's published4922cba1 bounded cause proves zero host polls over41 actual
+public-NE popup retries; it supplies no repair or new build. Fresh2240 repairs
+that precise emulated Windows compatibility path. The synchronous tracker
+polls the normal renderer input path and consumes an unarmed WM_LBUTTONUP
+addressed to its live owner on the calling thread. It updates normal button
+state while keeping the popup and Pascal frame alive. Guarded packets and
+other messages remain cached for their genuine public USER return; internal
+tracking issues no input-consumed receipt and selects no command.
+
+The new unit test fails on the retained BB module at the zero-poll assertion.
+Both newly built tail and compatibility modules pass eight actual public-NE
+scenarios: both release timings, the unchanged renderer press barrier,
+guarded release/down/key retention, unaddressed release and right release.
+Retained guarded packets receive their receipt only from the later real
+PeekMessage return. Both variants also pass the existing six lifetime cases;
+return-command,236 input-observer controls and renderer modal-input tests pass.
+An initial runner uses a nonexistent renderer test filename; its failure is
+retained and the correct entrypoint passes separately. The normal locked
+Node24 FULL build passes. Evidence is under
+`scratch/runs/P1-simcity-powered-after-menu-pump-20261231T2240/`.
+
+These are prerequisite repair results. The prior2132 original remains CLOSED
+FAIL, and no new ordinary city, powered growth, Save/reload, normal Exit,
+full censuses, finish or normal original joins are claimed at publication.
+A fresh ordinary original requires distinct ROOT host/file/original grants
+and current source/module binding. The same worker owns that remaining route.
