@@ -40,6 +40,70 @@ function refused(mutate,kind='mouse') {
   mutate(f,event); const before=f.renderer.inputQueue.slice();
   a.throws(()=>S.safe(f.inspect(),kind)); a.deepEqual(f.renderer.inputQueue,before); checks++;
 }
+function modifierRelease(vk=16,side='left',sys=false) {
+  const f=fixture();class Renderer{}installInputHandlers(Renderer);
+  Object.setPrototypeOf(f.renderer,Renderer.prototype);
+  f.renderer._wakeMessageWait=()=>{};
+  const stem={16:'Shift',17:'Control',18:'Alt'}[vk];
+  const info=side==='numeric'?undefined:{code:stem+(side==='left'?'Left':'Right'),location:side==='left'?1:2};
+  f.renderer.pokeKeyDownState(vk,true,info);
+  f.renderer._keyboardPressOwners.set(f.renderer._keyboardPressKey(vk,info),f.renderer._keyboardQueueOwner());
+  if(sys)f.renderer._altTapped=true;
+  f.renderer.handleKeyUp(vk,info);
+  a.equal(f.renderer.inputQueue.length,1);
+  return f;
+}
+async function modifierControls() {
+  for(const vk of [16,17,18])for(const side of ['left','right','numeric']) {
+    const f=modifierRelease(vk,side),event=f.renderer.inputQueue[0],before=f.renderer.inputQueue.slice();
+    a.equal(event.modifierDown,false);a.deepEqual(event.modifierSides,{left:160+(vk-16)*2,leftDown:false,rightDown:false});
+    accepted(f,'key');a.deepEqual(f.renderer.inputQueue,before);
+  }
+  {const f=modifierRelease(18,'left',true);a.equal(f.renderer.inputQueue[0].msg,261);accepted(f,'key');}
+  for(const vk of [16,17,18]){const f=modifierRelease(vk);f.renderer.inputQueue=[];
+    const info={code:{16:'ShiftLeft',17:'ControlLeft',18:'AltLeft'}[vk],location:1};
+    f.renderer.pokeKeyDownState(vk,true,info);
+    f.renderer._keyboardPressOwners.set(info.code,f.renderer._keyboardQueueOwner());
+    f.renderer.inputQueue.push({type:'key',hwnd:0,...f.renderer._keyboardQueueOwner(),wParam:vk,...f.renderer._keyMessage(vk,false,1)});
+    f.renderer.handleKeyUp(vk,info);a.equal(f.renderer.inputQueue.length,2);
+    a.equal(f.renderer.inputQueue[0].modifierSides.leftDown,true);accepted(f,'key');}
+  const mutations=[
+    (f,e)=>{delete e.modifierDown;},
+    ...[undefined,null,0,1,'false',NaN].map(v=>(f,e)=>{e.modifierDown=v;}),
+    (f,e)=>{Object.defineProperty(e,'modifierDown',{get(){throw Error('must never execute');}});},
+    (f,e)=>{delete e.modifierSides;},
+    ...[null,undefined,0,[],{}].map(v=>(f,e)=>{e.modifierSides=v;}),
+    ...['left','leftDown','rightDown'].flatMap(k=>[
+      (f,e)=>{delete e.modifierSides[k];},
+      (f,e)=>{Object.defineProperty(e.modifierSides,k,{get(){throw Error('must never execute');}});}
+    ]),
+    (f,e)=>{e.modifierSides.left=162;},
+    ...[0,1,null,undefined,'false'].flatMap(v=>['leftDown','rightDown'].map(k=>(f,e)=>{e.modifierSides[k]=v;})),
+    (f,e)=>{e.modifierSides.extra=false;},
+    (f,e)=>{e.modifierSides[Symbol('opaque')]=false;},
+    (f,e)=>{e.msg=256;},(f,e)=>{e.msg=258;},(f,e)=>{e.wParam=13;},
+    (f,e)=>{e.keyboardProcess={exited:false,pid:1000};},
+    (f,e)=>{e.keyboardOwner={exports:f.instance.exports};},
+    (f,e)=>{f.process.exited=true;}
+  ];
+  for(const mutate of mutations){const f=modifierRelease(),event=f.renderer.inputQueue[0];mutate(f,event);const before=f.renderer.inputQueue.slice();a.throws(()=>S.safe(f.inspect(),'key'));a.deepEqual(f.renderer.inputQueue,before);checks++;}
+  // The aggregate release may still hold another physical side. Observation
+  // records that real packet, but settlement must continue to refuse held input.
+  {const f=modifierRelease();f.renderer.inputQueue=[];
+    f.renderer.pokeKeyDownState(16,true,{code:'ShiftLeft',location:1});
+    f.renderer.pokeKeyDownState(16,true,{code:'ShiftRight',location:2});
+    f.renderer._keyboardPressOwners.set('ShiftLeft',f.renderer._keyboardQueueOwner());
+    f.renderer.handleKeyUp(16,{code:'ShiftLeft',location:1});
+    a.equal(f.renderer.inputQueue[0].modifierDown,true);a.equal(f.inspect().inputFacts.valid,true);
+    a.throws(()=>S.safe(f.inspect(),'key'),/physical key held/);checks++;
+  }
+  {const f=modifierRelease(),request=F.binding('modifier-review','a'.repeat(64),f.inspect());let now=0;
+    a.deepEqual(await S.settle({request,review:request,observe:async()=>f.inspect(),now:()=>now,wait:async ms=>{now+=ms;f.renderer.inputQueue.shift();}}),{samples:2,settled:true});checks++;}
+  {const f=modifierRelease(),request=F.binding('modifier-review','a'.repeat(64),f.inspect());let now=0;
+    await a.rejects(S.settle({request,review:request,observe:async()=>f.inspect(),maxSamples:2,now:()=>now,wait:async ms=>{now+=ms;}}),/sample bound/);
+    a.equal(f.renderer.inputQueue.length,1);checks++;}
+}
+
 async function main() {
   // Produce real maintained renderer events, rather than testing only a
   // guessed schema. These are pure queue operations against the authored guest.
@@ -67,7 +131,7 @@ async function main() {
   for(const msg of [512,513,514]) {const f=fixture(),event=f.mouse();event.msg=msg;f.renderer.inputQueue.push(event);accepted(f,'mouse');}
   for(const msg of [256,257,258,260,261,262]) {const f=fixture(),event=f.key();event.msg=msg;f.renderer.inputQueue.push(event);accepted(f,'key');}
   {const f=fixture(),event=f.mouse();event.queuedAt=2.5;event.extraInfo=0;f.renderer.inputQueue.push(event);accepted(f,'mouse');}
-  {const f=fixture(),event=f.key();event.modifierSides={160:false,161:true};event.asyncPressPublished=true;f.renderer.inputQueue.push(event);accepted(f,'key');}
+  {const f=fixture(),event=f.key();event.wParam=16;event.msg=256;event.modifierSides={left:160,leftDown:false,rightDown:false};event.asyncPressPublished=true;f.renderer.inputQueue.push(event);accepted(f,'key');}
   for(const kind of ['mouse','key']) {
     const keys=Object.keys(kind==='mouse'?fixture().mouse():fixture().key());
     for(const k of keys.filter(k=>k!=='keyboardProcessId'))refused((f,e)=>{delete e[k];},kind);
@@ -130,6 +194,7 @@ async function main() {
     a.deepEqual(await S.settle({request,review:request,observe:async()=>t,wait:async()=>{}}),{samples:1,settled:true});
     await a.rejects(S.settle({request,review:{...request,sha256:'b'.repeat(64)},observe:async()=>t,wait:async()=>{}}));
     delete f.renderer._keyboardPressOwners;await a.rejects(S.settle({request,review:request,observe:async()=>f.inspect(),wait:async()=>{}}),/press fences/);checks+=3;}
+  await modifierControls();
   console.log('PASS '+checks+' SimCity complete KEY/MOUSE identity, refusal and bounded drain controls');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

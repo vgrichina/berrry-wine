@@ -112,7 +112,22 @@ function inspect(){
       if(!row.targetLive||!(/^[1-9][0-9]*$/).test(row.targetGeneration))row.valid=false;
      }else if(row.type==='key'){
       if(!int('hwnd',0,0xffffffff)||![0x100,0x101,0x102,0x104,0x105,0x106].includes(value('msg')))row.valid=false;
-      if(keys.some(k=>!['type','hwnd','msg','wParam','lParam','keyboardOwner','keyboardProcess','keyboardProcessId','modifierSides','asyncPressPublished'].includes(k)))row.valid=false;
+      if(keys.some(k=>!['type','hwnd','msg','wParam','lParam','keyboardOwner','keyboardProcess','keyboardProcessId','modifierDown','modifierSides','asyncPressPublished'].includes(k)))row.valid=false;
+      // handleKeyUp stamps the modifier's queued timeline state, even false.
+      // Observe the full production packet; settlement still requires all
+      // physical keys and press owners released and natural queue draining.
+      const modifier=[16,17,18].includes(value('wParam'))&&[0x100,0x101,0x104,0x105].includes(value('msg'));
+      const modifierRelease=modifier&&[0x101,0x105].includes(value('msg'));
+      if(modifierRelease&&(data(event,'modifierDown').kind!=='data'||typeof value('modifierDown')!=='boolean'))row.valid=false;
+      if(Object.hasOwn(event,'modifierDown')&&(!modifierRelease||typeof value('modifierDown')!=='boolean'))row.valid=false;
+      if(modifier||Object.hasOwn(event,'modifierSides')){
+       const sides=data(event,'modifierSides');
+       if(!modifier||sides.kind!=='data'||!sides.value||typeof sides.value!=='object')row.valid=false;
+       else{
+        const sideKeys=Reflect.ownKeys(sides.value),left=data(sides.value,'left'),ld=data(sides.value,'leftDown'),rd=data(sides.value,'rightDown');
+        if(sideKeys.length!==3||sideKeys.some(k=>!['left','leftDown','rightDown'].includes(k))||left.kind!=='data'||left.value!==160+(value('wParam')-16)*2||ld.kind!=='data'||typeof ld.value!=='boolean'||rd.kind!=='data'||typeof rd.value!=='boolean')row.valid=false;
+       }
+      }
       if(Object.hasOwn(event,'keyboardProcessId')&&(!int('keyboardProcessId',1,0xffffffff)||value('keyboardProcessId')!==w.processId))row.valid=false;
       if(Object.hasOwn(event,'asyncPressPublished')&&typeof value('asyncPressPublished')!=='boolean')row.valid=false;
      }else row.valid=false;

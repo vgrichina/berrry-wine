@@ -1,6 +1,11 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
-Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempt](simcity-popup-lifetime-powered-attempt-20261231.md). Published `93999bf0c` passes both modules and focused controls. Genuine RIVER loads and advances, then the plant-menu capture fails closed on caller input operands; power selection/placement/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup and complete-MOUSE repairs are published through `58fc33b9f`. Fresh original18116 reaches the ordinary Load dialog, then filename entry fails closed on a legitimate queued Shift release whose `modifierDown` operand the KEY observer omitted. This scope and prior35525 remain **CLOSED FAIL**. Powered construction/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+
+The subsequent narrow KEY observer repair validates complete modifier-release
+and side-state operands. Its236 controls, focused dialog input and normal
+locked full build pass with unchanged WASM bytes. No new original consumes
+that repair in this task.
 
 Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
 All167 compiler inputs,196 browser files,43 nonmusic originals and current

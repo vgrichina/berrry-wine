@@ -197,6 +197,100 @@ Its `ROOT-handoff-request.json`, `module-metadata-verification.json`,
 `capture-drain-composition.json`, build/focused receipts and final `result.json`
 retain the concrete local boundary and publication evidence.
 
+## Fresh current-main original after complete-MOUSE repair
+
+Task `P1-simcity-powered-after-mouse-fix-20261231T2040` consumes the sealed
+2020 handoff and published `58fc33b9f` repair. It rebinds actor, current guards,
+source/cache and namespace metadata for `/home/user/sc-2040`, preserving the
+299-file caller and 35 controls. All consumed mandatory fields are checked
+before upload/allocation: 31 file-stage fields and 25 original-entry fields,
+including the wrapper's metadata-transfer and entry-hash fields. Actual
+module-bearing manifests/inventories/readiness, all167 compiler inputs,
+196 canonical browser files and43 original nonmusic assets agree. Music stays
+No. Guest input serves Windows emulator compatibility only.
+
+Distinct ROOT file-only authority admits stage15181, which normally returns
+zero/null with299 exact files (290 cached, nine cold). The author verifies
+the complete stage bytes, seven metadata files and ROOT's306-pin current
+physical proof before deriving READY. Existing unchanged native/cleanup
+contracts are explicitly imported from historical1000; no new native/bootstrap
+qualification campaign or duplicate unchanged build is run. ROOT separately
+grants one first original at20:53:10 with the complete fixed envelope and
+latest start20:55:10.333Z.
+
+Original18116 starts20:53:38.716Z on the current `bb037716` module. The desktop,
+title and ordinary Load dialog are personally viewed and reviewed. The dialog
+lists the genuine earned `river.cty` in `C:\city`. Entering
+`C:\CITY\RIVER.CTY` fails at20:55:00.788Z in command19261:
+`queue closed: AssertionError [ERR_ASSERTION]: complete valid input operands`.
+The worker closes the scope at20:55:01.795Z. No endpoint, status, artifact or
+API call follows. Two already queued local click/capture invocations refuse
+the closed-scope marker before API; they send no guest input or capture request.
+All subsequent custody is a distinct independent ROOT file/process scope.
+
+The retained target0040 establishes the exact failure: one queued
+WM_KEYUP257/VK_SHIFT16, `modifierDown=false`, and complete
+`modifierSides={left:160,leftDown:false,rightDown:false}`. Actual observing-realm
+keyboard owner and process identity match the live original; all physical
+keys/buttons and keyboard press owners are released. The current KEY allowlist
+omits `modifierDown`, so it marks this complete legitimate release invalid.
+Offline execution of the production renderer's `handleKeyUp` independently
+reproduces the same refusal for Shift, Ctrl and Alt. The frozen failed caller
+and its queued release are never edited, cleared or replayed. These samples
+do not establish eventual guest consumption.
+
+ROOT independently observes original18116 exit1/null at20:55:00.876Z. Its whole
+child18128 is actually awaited with code1 and watchdog18138 with code0. The
+native cleanup records RPC failure and no leak; this is failed-scope cleanup,
+not normal guest Exit. The workspace `/tmp/simcity1072-9DVZAW` was already
+removed by that cleanup. Its lost profile contents are not reconstructed.
+The author verifies184 immutable files,1,988,276 bytes,379 complete RAW
+responses and16 gzip streams before final custody acceptance. Three named PNGs
+match the personally viewed local readbacks. An earlier local process-proof
+preview occurred before complete ROOT RAW verification; the ordering limitation
+is retained explicitly rather than claiming that preview was RAW-first.
+
+RIVER loading itself was not reached. Plant selection/placement, connection,
+powered growth, Save/reload, ordinary Exit, both complete RAW censuses,
+the single actual finish and normal whole closure are all unproved in this
+original. Prior35525 remains CLOSED FAIL and receives no retrospective credit.
+
+ROOT's current-host physical proof at21:05:27 verifies492 exact source and
+unique-file pins,57 known remote PIDs absent (including watchdog18138), all
+seven locks free, an empty namespace, the removed workspace and actual X1
+paths absent, and platform ancestor8015 retained. The author's first verifier
+refuses four wrongly collected PID domains: the local worker and two local
+guards from admission metadata, and retained platform parent8013. Their exact
+grant/ancestry identities explain the corrected domain check; no new probe or
+runtime predicate waiver is used. All57 recorded remote PIDs are covered.
+The377 immutable-custody calls normally finish0/null with command IDs but
+expose no reader PID. Their complete explicit PID union is therefore unproved;
+this bounded evidence gap is not labelled a full-union pass.
+
+### Narrow KEY modifier observation repair
+
+The maintained observer now admits the production `modifierDown` operand only
+on Shift/Ctrl/Alt KEY or SYSKEY releases, requires its boolean value even when
+false, and requires the complete three-field side snapshot on modifier key
+packets. Side bases must correspond to the actual virtual key; both side states
+must be booleans. Missing, extra, opaque, accessor-bearing and malformed side
+operands refuse observation. A nonmodifier or character packet cannot acquire
+the new release field. This records the queued modifier timeline; it does not
+infer it from today's physical keys or reconstruct an opaque owner.
+
+The unit-tier observation test passes236 controls. Actual production
+`handleKeyUp` packets cover left, right and numeric aggregate Shift/Ctrl/Alt
+releases, SYSKEYUP, buffered modifier down/up pairs, and another physically
+held side. Existing owner/process incarnation, reviewed target, press fences,
+released physical input and bounded natural-drain requirements remain in
+force. The test retains an undrained release on timeout, and the observer never
+edits a queue. The earlier synthetic `modifierSides={160:false,161:true}`
+fixture is corrected to the renderer's actual `left/leftDown/rightDown` schema.
+The focused renderer dialog-input test and normal pinned Node24 locked full
+build also pass; both WASM modules remain byte-identical. The frozen
+original18116 caller is not updated with this repair and receives no new
+gameplay or normal-closure result.
+
 ## Retained evidence and recovery
 
 Evidence is ignored under
@@ -210,3 +304,13 @@ failure. The eighth was retained separately and reviewed from immutable
 bytes after closure. No source-tree snapshot, media copy, frame series or capture bundle
 was retained. Recover source from Git, original media with the maintained
 nonmusic fetcher, and the earned input from its named retained input receipt.
+
+The fresh2040 task evidence is under
+`scratch/runs/P1-simcity-powered-after-mouse-fix-20261231T2040/`; independent
+ROOT custody is under `scratch/runs/P1-simcity-current-host-20261231T2040/`.
+The staged/current source comes from the exact published Git commits and
+recorded diffs. The caller derivation and operational helper receipts preserve
+the run-specific inputs without a source-tree snapshot or media bundle.
+`ROOT-file-stage-request.json`, `ROOT-first-original-handoff-request.json`,
+the actual grant preflights, immutable custody/physical author verifications
+and final `result.json` preserve the concrete authority and outcome boundaries.
