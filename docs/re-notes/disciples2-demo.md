@@ -1,5 +1,12 @@
 # Disciples II demo
 
+[December 31 fresh gameplay bounded disposition](disciples2-fresh-gameplay-20261231.md):
+current source and 128 payloads authenticated; actual 403-file stage and native
+wrapper normal/refusal qualification passed, including RAW censuses, one awaited
+finish per authored case and later joins. Original New Quest/map/battle/audio/
+input/Quit remained UNRUN after the fixed start cutoff. ROOT retained clean box
+bx_jmxkaur7 for a separate task; old scopes closed, no stop receipt.
+
 [December 31 current contract and bounded runtime disposition](disciples2-current-regression-20261231.md):
 current P0/source/modules and all 128 original payloads authenticated; new independent
 client/producer/final-handler controls passed. Fresh New Quest/map/battle/audio/input/
