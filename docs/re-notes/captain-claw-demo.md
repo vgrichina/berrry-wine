@@ -1,5 +1,18 @@
 # Captain Claw Demo
 
+## Current-module rat/onward attempt: partial, closure failed (2026-12-31)
+
+[Fresh current-module route](claw-rat-onward-current-20261231.md) authenticates
+the current P0 source/modules/original assets and visibly earns first-Officer
+pistol removal and the hanging-ladder upper approach. The crossing falls into
+the recess and Claw naturally dies/respawns; upper flag, rat encounter/defeat
+and new onward traversal remain unproved. Original audio activity and ordinary
+End Game/Yes/Quit/Yes plus two reviewed promotional dismissals are retained,
+but the fixed deadline terminates the run before natural retirement: finish0,
+both final original RAW censuses absent, normal closure FAIL. Complete file
+custody, its explicit collector-binding correction and141-PID physical cleanup
+are retained. No emulator-source change or new original follows.
+
 ## Completed play-update boundary and limiter (2026-12-25)
 
 [Original-byte completion qualification](claw-update-light-20261225.md) separates
