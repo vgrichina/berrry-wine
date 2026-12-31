@@ -533,3 +533,21 @@ mismatch without loosening guards. The reusable raw perf-suite entry and
 recovery are linked in the report. The longer 12,902-ms capture is retained
 but rejected by the unchanged 8–12-second suite policy. CPU/PMU and Boat are
 null; no app gate, optimization win or browser qualification is claimed.
+
+## Required grant fields and current module inventory (2026-12-31,2030)
+
+[Fresh local caller correction](claw-quit-promotions-route-20261231.md#fresh-2030-caller-mandatory-fields-and-current-inventory-repaired-locally)
+requires the actual 32-hex transport nonce and all mandatory consumed grant
+fields before upload or native allocation. Both inventory module rows now
+match current bb0377/25b90f artifacts, with 694 byte/metadata agreements and
+stale-module/media/READY negative controls. Node24.18.1 passes 258 entry/schema
+controls, 11 metadata preflights/refusals and 47 caller syntax checks. All runtime,
+actor, input, source and cleanup contracts remain strict; no production emulator
+change or native/bootstrap campaign was made. Original59128 remains closed FAIL.
+
+ROOT supplied preparation-only authority and no fresh host. Gameplay, current
+upper flag/rat, sound/input, ordinary Quit, both actual RAW audits, one awaited
+finish and normal joins are unrun in this task. The finite correction and
+concrete handoff are retained in
+`scratch/runs/P1-claw-required-grant-fields-gameplay-20261231T2030/`.
+Box ID/state/expiry/create/stop receipt are null; no API or lifecycle call ran.

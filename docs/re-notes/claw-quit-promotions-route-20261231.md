@@ -425,3 +425,65 @@ record. No source-tree/media snapshot, guest/actor/state edit, guard relaxation,
 Wine reference or public deployment was made. The1740 six-promotion retirement,
 two full audits, one awaited finish and normal joins remain historical PASS;
 its upper-flag/rat shortfall and later54791 pre-fetch failure remain unchanged.
+
+## Fresh 2030 caller: mandatory fields and current inventory repaired locally
+
+Run `P1-claw-required-grant-fields-gameplay-20261231T2030` repairs the two
+demonstrated caller prerequisites in a new namespace, `/home/user/cf-2030`.
+It received ROOT preparation-only authority, with no assigned host or API,
+stage, native, browser or original permission. Original59128 remains closed
+FAIL; its missing actual nonce and separate stale inventory are preserved.
+
+The new read-only preallocation gate requires every mandatory field consumed
+by the active file-stage and original callers. In particular, the actual
+`transportNonce` must be a string matching the RPC's unchanged 32-lowercase-hex
+contract. It has no default. The gate runs before launch/upload requests and
+before remote admission can allocate the native controller. It also checks
+ROOT/run/worker/context/host bindings, finite unchanged clocks and permissions,
+transport and custody bodies, manifest/READY/stage/cache hashes, original
+source pins and current HEAD. Missing host binding fails closed. Schema files
+explicitly confer no authority and cannot substitute for an actual ROOT grant.
+
+Both nested inventory module rows now match the actual current artifacts:
+tail `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`
+at 3,006,750 bytes and compatibility
+`25b90f9b8c36df1b7c6b79308f5071f7882ec56da625d190516313151ca770fe`
+at 3,009,831 bytes. The local gate verifies 694 actual manifest, inventory,
+module, canonical and media agreements. It also binds the runtime READY's
+module and bundle fields, rather than accepting a matching READY file hash
+with stale contents. The existing source authentication remains in place.
+
+The maintained 47 caller bodies have 42 exact identity-only derivations and
+five necessary gate additions, plus one new preallocation helper. Runtime,
+RPC, actor, input, resource, source-freeze, retirement, cleanup and finish
+contracts remain strict. The socket template is 76 bytes under the 107-byte
+limit. There was no bootstrap/native qualification campaign or production
+emulator change.
+
+Under pinned Node 24.18.1, 258 controls pass, including missing and malformed
+mandatory fields at the actual stage/original entry functions with zero
+request calls or run allocations. Eleven additional local metadata controls
+pass: complete inert preflights and stale READY module/bundle/actor/namespace,
+cache, byte-checker, entry, copy-plan and local-READY refusals. The old e5/c544
+inventory rows and altered original media/manifest rows are meaningful negative
+controls. All47 maintained callers pass syntax checks. The first metadata test
+correctly refused a concurrently published docs-only HEAD change from c17ce9744
+to 1cf44ccb5; the source was reanchored after reviewing that exact diff and the
+checks then passed. These are local caller checks, not fresh runtime readiness.
+
+No fresh host was assigned during this finite correction. Consequently there
+is no new boot, upper-flag/rat progress, sound/input review, ordinary Quit,
+actual final RAW audit, awaited finish or normal gameplay join. All are unrun;
+the 1740 retirement PASS and its upper-flag/rat shortfall remain historical.
+Box ID, state, expiry, creation and stop receipt are null for this task, with
+zero lifecycle calls. ROOT's separate host work is not claimed as this scope.
+
+The concrete handoff is `ROOT-handoff-request.json`, with stage/runtime mandatory
+field schemas, exact caller/source/module pins, tested gate, recovery patches
+and local results in the new run directory. A next original still requires a
+fresh ROOT host/cache/physical binding, actual file stage and metadata readback,
+explicit historical-proof import, new READY and a distinct actual grant with
+an actual nonce. Preserve the full 30/10/5 clock and finite custody before this
+task's 21:50Z stop; begin ordinary Quit 14 minutes before runtime expiry. If that
+window is unavailable, create a separately authorized task rather than extending
+this scope. No old endpoint, grant or failed process may be reused.
