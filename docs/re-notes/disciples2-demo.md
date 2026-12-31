@@ -1,5 +1,11 @@
 # Disciples II demo
 
+[December 31 current contract and bounded runtime disposition](disciples2-current-regression-20261231.md):
+current P0/source/modules and all 128 original payloads authenticated; new independent
+client/producer/final-handler controls passed. Fresh New Quest/map/battle/audio/input/
+Quit and original normal closure remain unrun: no complete route plus cleanup fit
+the fixed task window. No emulator regression or performance claim.
+
 [December 25 bounded completion predicate and normal-collector recipe](disciples2-completion-light-20261225.md):
 concrete manager return `0x4fcce2`, signed Flip/Blt results, and optional dirty
 Unlock results qualify a bounded paired predicate. Configuration/init edges narrow
