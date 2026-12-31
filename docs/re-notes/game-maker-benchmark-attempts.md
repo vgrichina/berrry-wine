@@ -622,3 +622,25 @@ Carnage, Jumper Three and Hyper Princess Pitch 12-60% lower, with the thread at
 94-99%, so all four looked CPU bound. Only Jumper Three still does.
 Do not judge a cap from a loaded machine. The key routes are in the run's
 `scripts/gm-fps.js`. Run it under `caffeinate`: idle sleep spoils a reading.
+
+### Where the CPU-bound two spend their time (2026-12-30, run 20261230-gm-cpu-profile)
+
+15 s Chrome CPU profiles in play, functions named from a `--names` build
+(`func-index` misnames them: the compiler does not number functions in source
+order). Before any change:
+
+| | Jumper Three | FLaiL |
+|---|---|---|
+| x86 engine (`$uop_fast` alone 19-22%) | 42% | 48% |
+| GPU stream drain, WebGL calls included | 20.5% | 13.4% |
+| D3D front end in wasm | 7.5% | 4.6% |
+
+GM issues one small indexed `DrawPrimitiveUP`-style quad per sprite or tile.
+Three per-draw costs were waste and are gone: the six-entry index list was
+uploaded on every draw, all 32 pixel constants were rechecked on every draw,
+and every final `LeaveCriticalSection` paid for the host-write wrapper. The
+drain fell to 16.3% and 10.9%. Median fps went 54.8 -> 57.6 and 46.2 -> 50.0,
+one run each at load 3-13, so read the shares and not the fps.
+
+Left: the vertex upload and the draw call itself. Merging consecutive quads
+that share all state would remove most of the remaining drain.
