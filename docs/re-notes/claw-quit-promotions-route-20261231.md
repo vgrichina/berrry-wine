@@ -337,3 +337,91 @@ Evidence and recovery are retained in
 `scratch/runs/P1-claw-short-root-gameplay-20261231T1740/`, especially
 `actual-original-custody-author-verification.json`,
 `actual-final-physical-author-verification.json` and `RECOVERY-final.md`.
+
+## Fresh 1900 current-package attempt: missing nonce before boot
+
+Run `P1-claw-cached-upper-flag-gameplay-20261231T1900` closed FAIL before
+boot or guest input. It does not extend the1740 gameplay or retirement result.
+The1740 upper crossing fell, its flag stayed bare and no rat encounter was
+proved; its later54791 closed-owner pre-fetch failure remains preserved.
+
+The author personally inspected retained1740 upper-platform images and prepared
+separate Right60ms approach pulses, a Space+Right120ms candidate from reviewed
+supported footing, and a neutral landing check before another jump. The route
+reserved14 minutes for ordinary Quit through all six actual promotions. This
+smaller crossing/landing sequence was not exercised in1900 and is not qualified.
+
+ROOT assigned existing `bx_6gpuuh5y`, boot
+`c6eb405d-6ffb-4dc5-879e-922b4ba8f430`, expiry22:11:47.326Z, after the
+preceding Cave/LF2 scopes. Initial e5 byte-stage preparation in `/home/user/cf-1900`
+was retained unchanged. A necessary P0 Win16 popup fix was subsequently published
+by its author as `93999bf0c7d95efc4b7b6bf67e85dfc4dc49b6b2`, with an actual
+normal locked FULL build and focused tests. Under separate ROOT authority,
+Claw rebound to `/home/user/cf-1940`:167 compiler inputs,196 canonical files,
+nine original/shared inputs and the actual tail/compatibility modules matched.
+The new hashes were `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`
+and `25b90f9b8c36df1b7c6b79308f5071f7882ec56da625d190516313151ca770fe`.
+No production code was changed by this Claw worker.
+
+Actual file-only checker33410 exited0/null at19:52:17.630Z. It copied277
+verified data rows and accepted two cold modules,279 rows total; reader45485
+retained nine actual metadata files. ROOT explicitly imported genuine native23572
+as historical only, and the author verified all24 ROOT custody files before
+semantic checks. The stage physical proof checked288 pins, recorded processes
+absent, namespace empty and all seven locks free. All45 qualified caller bodies
+reversed exactly under permitted identities; the socket template remained76
+bytes within the unchanged107-byte limit. No bootstrap or native campaign was
+repeated. These byte checks did not establish complete metadata coherence.
+
+After LF2's unique evidence, critical profile logs, cleanup and current physical
+release, ROOT issued a distinct20:12:57.096Z original grant with fixed runtime
+20:42:57.096Z, cleanup20:52:57.096Z and whole20:57:57.096Z. The qualified
+launcher exclusively wrote READY/handoff/outer-TTY metadata. Actual original59128
+started20:14:28.766Z and exited1/null at20:14:29.611Z; the first actual status
+already showed terminal FAIL. The outer launcher joined0. The runtime scope was
+closed immediately and no endpoint, status or artifact retry followed.
+
+All29 actual unique files,109,953 bytes, were retained through57 full RAW
+responses before classification. The author verified complete RAW/status hashes,
+lossless gzip, file/directory fsync and every codec reconstruction. Actual
+`rpc-start-failure.json` records `rpc.create` rejecting an undefined nonce.
+The immutable actual grant and admission receipt omit `transportNonce`, and
+`expected-transport.json` is `{}`. ROOT acknowledged the grant omission. The
+admission contract also failed to reject that missing required field before
+native allocation. This is the demonstrated first failure, not a game defect.
+
+The native supervisor automatically cancelled the controller for RPC startup
+failure, exited1 and reported `leaked=false`. The owner joined1 and watchdog0;
+both whole streams reached EOF with complete gzip and fsync. The queue reported
+parent cancellation rather than acknowledged Quit; normal whole joins are false.
+The failed owner removed `/home/user/cf-1940/w-ZKc5d0`. There was no boot,
+guest input, new PNG, promotion review, retirement census or actual finish.
+Exactly-one-finish and fresh flag/guard/rat/onward validation remain unproved.
+
+A separate offline inspection found two stale browser-inventory rows: its tail
+module still named e5c5cf/3,006,695 bytes and its compatibility-media row named
+c54432/3,009,776 bytes, while the bundle contained the new bb0377/25b90f modules.
+The author’s rebind missed those nested rows. They were not reached as the first
+runtime failure, and neither the consumed inventory nor caller was hot-edited.
+A future distinct worker must require a real32-hex nonce before allocation and
+bind every module-bearing inventory/media row to the actual current artifacts;
+all existing guards, input and finish contracts must remain strict. No repair or
+replacement original was run in this closed scope.
+
+Final physical proof verified the exact320-pin union and all12 recorded PIDs
+absent, five workspace paths gone, no namespace processes and all seven locks
+free. Its actual reader62903 returned normally; platform parent6134 remained.
+The workspace's default `display=:0` was not actual desktop ownership; X0 was
+untouched. After evidence retrieval and physical closure, ROOT archived
+`bx_6gpuuh5y` at20:24:16.851Z, completed receipt
+`stop_6f9cd95d502f83c1` (original expiry22:11:47.326Z). This worker made no
+box lifecycle calls and has null worker-created box and worker stop receipt.
+
+This was Windows98 emulator compatibility and ordinary guest-input preparation
+using authorized local assets. Evidence and recovery are in
+`scratch/runs/P1-claw-cached-upper-flag-gameplay-20261231T1900/`, especially
+`current-p0/actual-closed-original-author-verification.json` and the final recovery
+record. No source-tree/media snapshot, guest/actor/state edit, guard relaxation,
+Wine reference or public deployment was made. The1740 six-promotion retirement,
+two full audits, one awaited finish and normal joins remain historical PASS;
+its upper-flag/rat shortfall and later54791 pre-fetch failure remain unchanged.

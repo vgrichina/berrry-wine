@@ -1,5 +1,24 @@
 # Captain Claw Demo
 
+## Fresh 1900 current-package attempt: closed before boot (2026-12-31)
+
+The [current-package attempt](claw-quit-promotions-route-20261231.md#fresh-1900-current-package-attempt-missing-nonce-before-boot)
+staged the published93999 tail/compatibility modules and reused the qualified
+short-path callers. Original59128 exited1 before boot because the actual ROOT
+grant omitted `transportNonce`; admission did not catch the missing field before
+native allocation. All29 unique files and57 complete RAW responses were retained
+and independently verified before classification. There was no guest input,
+new image, promotion, retirement audit or actual finish. A separate local
+inspection found stale tail/compatibility rows in the derived browser inventory;
+these remain an additional preparation defect, not the demonstrated first cause.
+No failed endpoint was retried and no consumed metadata was edited.
+
+The prepared60ms approach/120ms jump and landing checks remain untested. Fresh
+upper-flag transition, blue guard/rat consequence and onward gameplay remain
+open. The1740 six-promotion retirement and normal joins remain historical PASS,
+with its fall/flag-rat shortfall and later54791 closed-scope pre-fetch failure
+preserved. No production code, guard or guest state changed in1900.
+
 ## Fresh short-namespace original: six-promotion Quit and retirement pass (2026-12-31)
 
 The [fresh1740 original](claw-quit-promotions-route-20261231.md#fresh-1740-short-namespace-original-six-promotions-and-retirement-pass)
