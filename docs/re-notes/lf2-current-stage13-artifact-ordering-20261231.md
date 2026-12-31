@@ -408,3 +408,91 @@ worker-created box/stop receipt are null and lifecycle actions0. Physical cleanu
 does not convert the interrupted stage or unrun gameplay into a pass. The worker
 published this bounded report, wrote the evidence result last, released and
 stopped without another API, stage or original attempt.
+
+## Fresh materializer grant preflight: no host assigned
+
+Run `P1-lf2-materializer-grant-preflight-20261231T2050` prepares a fresh caller
+for the demonstrated2020 staging mistake. The immutable2020 run remains
+**CLOSED FAIL/UNKNOWN**, with no materializer or original run; original18588
+remains **CLOSED FAIL**. Neither failed scope nor any old endpoint was reopened.
+All game input remains Windows guest compatibility, not real-user capture.
+
+The new `materializer-preflight.cjs` supplies the exact shared grant validator
+to the local file-stage entry and to the actual serialized remote materializer.
+All42 mandatory fields are required before the entry claims its local phase
+directory, creates an API adapter, allocates a remote namespace or uploads a
+byte. Missing, null, malformed and wrong bindings refuse. In particular,
+`retainedHostPhysicalProofSHA256` is mandatory even for a fresh fork and must
+equal the full pin of an actual retained ROOT physical proof. The caller reads
+and hashes that proof and the actual ROOT local host binding, checks the ROOT
+identity/task/worker/source/context/box/boot/cache/namespace/expiry association,
+and compares the binding's explicit proof pin and digest. A hexadecimal string
+alone is insufficient. ROOT may explicitly bind the same actual file as cache
+and physical proof; the worker never guesses or invents that equivalence.
+The complete828-row input inventory, every reused cache row and seven actual
+toolchain result rows must agree before allocation. Cold Node upload refuses.
+Preallocation failures emit a diagnostic without allocating a failure directory;
+post-admission failure reporting and the closed-scope/no-retry behavior remain.
+
+The original controller also requires its complete37-field handoff before local
+allocation. Its existing Node-version/hash and real-TTY gates now execute before
+its local directory creation; the Node environment is checked there too. Its
+maintained startup/source/authority/actor/guard/deadline, staged-proof, input,
+retirement, exactly-one-finish and normal-whole checks remain strict. The new
+runtime `common.cjs`/`owner.cjs` retain exactly the published postflight
+correction: startup uses full admission; final postflight uses Node/environment/
+pin verification only after the unchanged normal-whole gate. The nine critical
+input/retirement/finish bodies remain byte-identical to their closed donor.
+There are no queue/state edits, guest memory edits, guard bypasses or production
+emulator changes.
+
+The117 offline materializer controls execute the actual entry, shared serialized
+validator and actual serialized materializer bodies. Positive controls reach only
+the first-allocation sentinel; every missing mandatory field and wrong retained-
+proof/cache/host binding refuses with zero consumer allocations, uploads or API
+requests. Controls also cover complete/duplicate/unsafe inventories, cache rows,
+actual proof bytes, the full finite materialization window, actor/task/namespace,
+Node/environment/TTY and cold Node. The ROOT-shaped test fixtures are explicitly
+inert and supply no real host authority. Forty-six original controls exercise
+the real preflight and all37 omissions through the actual controller preparation
+entry with zero allocation/API. The19 postflight,15 binding, five current-entry
+and five sequential-ordering controls pass, totaling207 controls. The exact
+current-module check additionally verifies13 module-bearing fields and2,764 pins.
+Run-dependent tests live only in this ignored run, not in tracked test discovery.
+Initial local syntax/fixture/metadata-name refusals and their corrections remain
+retained; none contacted a host or ran a guest.
+
+Current bindings authenticate167 compiler inputs,196 canonical files and524
+stock assets against Git and retained build receipts. The published SimCity
+three-file tools/test change is explicitly accounted for with its later normal
+Node24 locked full-build and focused receipt; it is not mislabelled a docs-only
+delta. The modules remain3,006,750 bytes/SHA-256
+`bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`
+and3,009,831 bytes/SHA-256
+`25b90f9b8c36df1b7c6b79308f5071f7882ec56da625d190516313151ca770fe`.
+No full build, native/bootstrap campaign or cold Node upload was repeated for
+this run-local caller/doc correction. Git, the empty relevant binary diff,
+owned-new-caller patch and retained exact module/media paths form its recovery
+recipe; there is no source-tree snapshot or copied game-media bundle.
+
+The complete `ROOT-handoff-request.json`,42-field precache stage schema,
+37-field first-original schema and actual-binding consumer are retained. The
+proposed cache plan has809 reused rows and19 changed files/3,867,272 bytes;
+the whole plan has828 rows before the separately granted ROOT stage record.
+The actual current ROOT physical proof and host binding, fresh box/boot/expiry,
+materialization-plan digest and actual grant clocks remain deliberately
+unresolved until distinct ROOT authority. New2040 resource guards and the fixed
+22:45Z task stop apply only to this new task; latest original admission is21:30Z
+to preserve45 runtime +10 cleanup +5 whole +15 custody minutes. SimCity's
+first-runtime priority and all prior deadlines remain unchanged.
+
+No new host was assigned and no distinct stage/original authority arrived during
+the finite necessary correction. API, staging, native, bootstrap, browser,
+emulator, original attempts, reviewed gameplay images, retirement audits and
+actual finish are all0. Actual current-main stock Stage1-5/onward, audio/input,
+ordinary Escape, two complete raw audits, one awaited actual finish and normal
+whole joins remain **UNRUN**. Box ID/state/expiry/create/stop receipt are all null;
+worker lifecycle actions are0. This bounded publication does not turn offline
+controls or historical gameplay into current runtime acceptance. The author
+preserves evidence, writes the result last, releases and stops without idle
+waiting, extra evidence campaigns or stale endpoint contact.

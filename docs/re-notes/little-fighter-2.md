@@ -1,5 +1,18 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 fresh materializer preflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-materializer-grant-preflight-no-host-assigned)
+closes the demonstrated local schema gap: all42 mandatory file-stage fields,
+including the exact actual ROOT physical-proof binding, are checked before
+allocation or upload by the same validator used by the real materializer.
+There are117 entry/materializer controls and46 original-preflight controls;
+the19 postflight controls and existing binding/entry/ordering controls still pass.
+The current modules and all13 module metadata fields/2,764 pins are exact.
+A complete cached-stage/first-original handoff is retained. No fresh host or
+runtime authority was assigned: API, stage, native, browser, original and finish
+counts are0. Current-main Stage1-5/onward, audio/input, Escape, both raw audits
+and normal whole closure remain **UNRUN**. Prior18588 and the interrupted2020
+stage remain closed with their original failed outcomes.
+
 The [2026-12-31 fresh postflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-current-module-postflight-caller-staging-prerequisite-failure)
 applies the demonstrated two-file freshness correction and passes19 offline
 postflight controls,15 binding controls, five entry controls and five ordering
