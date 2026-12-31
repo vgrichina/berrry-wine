@@ -1,5 +1,18 @@
 # Captain Claw Demo
 
+## Fresh 1715 original: browser pathname prerequisite (2026-12-31)
+
+The [fresh original follow-up](claw-quit-promotions-route-20261231.md#fresh-1715-original-browser-workspace-pathname-rejected)
+verified a new279-row stage, current288-pin physical closure and explicitly
+historical native23572 import on a fresh host, then launched original17378.
+Its first boot command failed before Chrome or the guest launched: the assigned
+namespace makes Chromium's socket pathname112 bytes, exceeding the unchanged
+107-byte guard. The original exited1; no retry, gameplay, Quit, finish or final
+RAW census followed. All58 actual unique files and full RAW custody were retained;
+final343-pin/14-PID/seven-lock physical closure passed. A shorter namespace is
+a prospective binding repair only. No emulator change or gameplay credit;
+earlier33475 remains FAIL and1615 remains originalUNRUN.
+
 ## 1615 byte stage verified; original admission window closed (2026-12-31)
 
 The [Quit-chain route follow-up](claw-quit-promotions-route-20261231.md#1615-follow-up-byte-stage-only-original-unrun)

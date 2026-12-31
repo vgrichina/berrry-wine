@@ -187,3 +187,61 @@ The six promotion resources and button count do not establish retirement.
 Evidence is retained in `scratch/runs/P1-claw-promotions-gameplay-20261231T1615/`,
 especially `bound/stage-byte-first-review.json`, `bound/stage-author-review.json`,
 `actual-root-physical-author-verification.json` and `RECOVERY-final.md`.
+
+## Fresh 1715 original: browser workspace pathname rejected
+
+Run `P1-claw-fresh-promotions-20261231T1715` completed a new file-only stage
+on ROOT's fresh host `bx_kpd3jtfz`, boot
+`5bc8d6e6-e7ad-4378-a63c-b603046ad808`, with fixed expiry20:15:31.466Z.
+All279 rows matched:276 unchanged cache copies and three changed control files.
+Actual stage14134 exited0. ROOT retained nine actual metadata/import files,
+including the genuine20428-byte historical native23572 receipt, then verified
+all288 source/metadata pins, both recorded task PIDs absent, the namespace and
+display clear, and all seven locks free. The author retained complete RAW
+before semantic review and verified the exact physical core and imported bytes.
+Native23572 remained historical; no bootstrap or native campaign was repeated.
+
+A newly derived READY bound the current actor,1705 guards and source closure.
+The staged65bf source and current5605365 differed only in two SimCity documents;
+all167 compiler inputs,196 canonical files, nine original/shared files and both
+modules matched. ROOT granted one distinct30-minute original, with separate
+10-minute cleanup and5-minute whole reserves, plus finite custody before19:00Z.
+The ordinary Quit threshold was17:43:22.216Z for runtime17:57:22.216Z.
+
+Actual original17378 started17:28:05.059Z. Its first ordinary `boot` command,
+actual17830, failed at17:28:29.221Z on the maintained caller's assertion that
+the Chromium `SingletonSocket` pathname must fit107 bytes. The assigned
+namespace plus the owned `w-XXXXXX/tmp` workspace and Chromium socket suffix
+requires112 bytes. This check precedes the HTTP server and Chrome launch.
+The whole original exited1 without a signal at17:28:29.283Z. Its scope was
+closed and never retried; no guest endpoint was contacted afterward.
+
+This is a demonstrated caller namespace/workspace prerequisite, not evidence
+of an emulator defect. A shorter namespace such as `/home/user/cfp-1715` gives
+77 bytes under the unchanged guard; that arithmetic is offline only and no
+replacement original was run. No production code, guest state, save, clock,
+media or music was changed. This remained Win98 emulator compatibility and
+guest-input work, without Wine ground truth.
+
+Original attempts are1, actual finish calls0 and final original RAW censuses0.
+There is no gameplay, upper-flag transition, rat consequence, promotional-page,
+natural-retirement or normal whole-join acceptance. The improved small-step
+route and six-promotion Quit procedure remain untested. Earlier33475 stays
+whole FAIL, and1615 stays originalUNRUN.
+
+ROOT retained all58 actual unique files totaling214973 bytes through114 full
+RAW custody responses. The author verified the exact original grant/READY,
+every file hash, lossless gzip, readback and file/directory fsync before semantic
+review. Native cleanup reports no leaked processes; the owner joined1 and its
+watchdog0. Both whole output streams reached EOF with complete gzip/fsync.
+These cleanup receipts do not make the failed original a normal successful join.
+
+ROOT's17:34:53 physical proof and the author's exact-core review verified all343
+source/metadata/unique pins, all14 recorded task PIDs absent, the owned workspace
+and display paths gone, the namespace empty and all seven locks free. ROOT
+retained the clean running host for LF2; this worker created or stopped no box,
+and its box stop receipt is null. The assigned expiry remains20:15:31.466Z.
+
+Evidence is retained in `scratch/runs/P1-claw-fresh-promotions-20261231T1715/`,
+especially `actual-original-custody-author-verification.json`,
+`actual-final-physical-author-verification.json` and `RECOVERY-final.md`.
