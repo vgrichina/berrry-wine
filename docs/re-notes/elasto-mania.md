@@ -1,5 +1,12 @@
 # Elasto Mania 1.0
 
+[2026-12-31 fresh public regression preparation](elasto-fresh-public-20261231.md):
+49 byte-identical caller files plus seven identity changes; 22 affected
+entry, guard and host-binding cases pass with qualified proofs reused.
+ROOT accepts the bounded preparation disposition: current original UNRUN,
+no host or runtime phase admitted, no current gameplay/audio/Quit/ACK/closure
+credit. Perf and fixedwork remain parked.
+
 [2026-12-31 durable current public regression preparation](elasto-durable-current-public-20261231.md):
 49 byte-identical caller files plus seven identity changes; ten fresh affected
 entry cases pass and qualified proofs are reused. ROOT closes this lane with
