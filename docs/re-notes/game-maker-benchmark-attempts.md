@@ -644,3 +644,37 @@ one run each at load 3-13, so read the shares and not the fps.
 
 Left: the vertex upload and the draw call itself. Merging consecutive quads
 that share all state would remove most of the remaining drain.
+
+## Locomalito games in play, Chrome (2026-12-30, run 20261230-gm-loco-play)
+
+The table in "GM corpus growth" stopped at titles and intros. All of them reach
+gameplay and answer the controls. One 23 s sample each on an M1 laptop GPU, one
+Chrome run at a time, load 1.5-13. Busy = busiest renderer thread, % of a core.
+
+| App id | Median / p10 fps | Busy | Seen in play | Keys |
+|---|---|---|---|---|
+| `maldita_castilla_gms1` | 58 / 52 | 84% | walks, jumps, takes damage, loses lives | Z (about 11 screens), arrows, X |
+| `gaurodan_gms1` | 60 / 59 | 81% | egg rolls, score counts | Z, arrows, X |
+| `curse_of_issyos_gms1` | 59 / 59 | 82% | walks, turns, jumps | Z, arrows |
+| `viriax_gm8` | 59 / 57 | 99% | level 1, moves and jumps (clearest headless) | |
+| `efmb_gm81` | 59 / 59 | 72% | round starts, timer runs, lives drop; moves and teleports headless | Enter, arrows |
+| `hydorah_gm81` | 59 / 59 | 70% | stage 1, enemies | Z, arrows |
+| `verminian_trap_gms1` | 58 / 15 | 91% | plays to game over; the p10 dip was under load 12, not repeated | |
+| `abbaye_des_morts_gms1` | 41 / 40 | 99% | walks, jumps, loses hearts. **CPU bound** | Space, arrows |
+| `verminest_gm81` | 31 / 29 | 100% | wave 1. **CPU bound** | Z, arrows |
+| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. **CPU bound, under 30** | Space x3, click through the dialog, WASD/QE, mouse |
+
+8bit Killer reads 59 fps on its title and controls screens, so only an in-level
+sample counts. Enter toggles its screen mode; use Space to start.
+
+**GM8.1 needs COMCTL32 calls the browser build lacked.** The GM8.1 runner is
+Delphi 2009+ VCL and imports the flat scroll bar family statically, so the
+`GetProcAddress` refusal that sends older runners to USER32 never applies.
+Headless runs hid this: `test/run.js` loads the real `comctl32.dll` from the
+gitignored `test/binaries/dlls`, while the browser deliberately has only the
+builtin one. EFMB trapped on `InitializeFlatSB`, then `ImageList_SetImageCount`
+(VCL re-sets the count to itself as a workaround). Both are builtin now:
+`InitializeFlatSB` reports failure and `FlatSB_*` are their USER32 twins. To
+reproduce browser behaviour headless, move `comctl32.dll` out of `dlls/`.
+Still absent from the builtin and imported by GM8.1: `ImageList_Copy`,
+`_Replace`, `_Write` and the drag family; none was called in these runs.

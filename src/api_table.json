@@ -43441,5 +43441,96 @@
     "nargs": 7,
     "convention": "stdcall",
     "hash": 2364661438
+  },
+  {
+    "id": 5125,
+    "name": "InitializeFlatSB",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 3018261069
+  },
+  {
+    "id": 5126,
+    "name": "UninitializeFlatSB",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4068777218
+  },
+  {
+    "id": 5127,
+    "name": "FlatSB_SetScrollProp",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2196754208
+  },
+  {
+    "id": 5128,
+    "name": "FlatSB_GetScrollProp",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3949687412
+  },
+  {
+    "id": 5129,
+    "name": "FlatSB_EnableScrollBar",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2647421811
+  },
+  {
+    "id": 5130,
+    "name": "FlatSB_ShowScrollBar",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 2430286793
+  },
+  {
+    "id": 5131,
+    "name": "FlatSB_GetScrollRange",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3686145686
+  },
+  {
+    "id": 5132,
+    "name": "FlatSB_GetScrollInfo",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 3481855345
+  },
+  {
+    "id": 5133,
+    "name": "FlatSB_GetScrollPos",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 4081131229
+  },
+  {
+    "id": 5134,
+    "name": "FlatSB_SetScrollPos",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3320197985
+  },
+  {
+    "id": 5135,
+    "name": "FlatSB_SetScrollInfo",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 544317805
+  },
+  {
+    "id": 5136,
+    "name": "FlatSB_SetScrollRange",
+    "nargs": 5,
+    "convention": "stdcall",
+    "hash": 3892754826
+  },
+  {
+    "id": 5137,
+    "name": "ImageList_SetImageCount",
+    "nargs": 2,
+    "convention": "stdcall",
+    "hash": 998996829
   }
 ]

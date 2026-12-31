@@ -332,6 +332,37 @@ async function main() {
   e.test_call_DeleteObject(mask);
   e.test_call_DeleteObject(color);
 
+  // ImageList_SetImageCount: same count keeps the images, growth appends blank
+  // drawable cells, shrinking drops the tail and the overlays that named it.
+  const setCount = makeCaller('ImageList_SetImageCount');
+  const count = () => e.guest_read32(bitmapList + 12) >>> 0;
+  const cell = () => e.guest_read32(e.guest_read32(bitmapList + 24) >>> 0) >>> 0;
+  const kept = cell();
+  assert.strictEqual(setCount([bitmapList, 1]), 1);
+  assert.deepStrictEqual([count(), cell()], [1, kept], 'an unchanged count leaves the list alone');
+  assert.strictEqual(setCount([bitmapList, 6]), 1, 'the list grows');
+  assert.strictEqual(count(), 6);
+  { const paper = e.test_call_CreateBitmap(4, 4, 1, 32, 0) >>> 0;
+  const paperBits = e.test_gdi_bitmap_storage(paper) >>> 0;
+  const dc = e.test_call_CreateCompatibleDC(0) >>> 0; e.test_call_SelectObject(dc, paper);
+  const paint = (index) => {
+    for (let i = 0; i < 16; i++) dv.setUint32(paperBits + i * 4, 0x00123456, true);
+    const ok = draw([bitmapList, index, dc, 0, 0, 1]);
+    return [ok, dv.getUint32(paperBits + (1 * 4 + 1) * 4, true) & 0xffffff];
+  };
+  assert.deepStrictEqual(paint(0), [1, 0x00ff00], 'growth keeps the existing image');
+  assert.deepStrictEqual(paint(5), [1, 0], 'a new cell is blank and drawable');
+  assert.strictEqual(overlay([bitmapList, 5, 2]), 1);
+  assert.strictEqual(setCount([bitmapList, 1]), 1, 'the list shrinks');
+  assert.deepStrictEqual([count(), e.guest_read32(bitmapList + 36 + 4) >>> 0], [1, 0],
+    'shrinking clears an overlay whose image is gone');
+  assert.deepStrictEqual([paint(0), paint(1)[0]], [[1, 0x00ff00], 0]);
+  e.test_call_DeleteDC(dc); e.test_call_DeleteObject(paper); }
+  for (const args of [[0, 1], [0xfffffff0, 1], [bitmapList, 0xffffffff]]) {
+    assert.strictEqual(setCount(args), 0, 'a bad list or count fails');
+  }
+  assert.strictEqual(count(), 1);
+
   assert.strictEqual(remove([bitmapList, 0xffffffff]), 1,
     'ImageList_Remove(-1) removes every remaining image');
   assert.strictEqual(e.guest_read32(bitmapList + 12) >>> 0, 0);
