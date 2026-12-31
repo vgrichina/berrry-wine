@@ -235,3 +235,38 @@ memory release. The historical claim that no order page appears must not be
 generalized to this run. Source pins, failed closure
 checks and remaining performance gaps are in
 [the public regression report](elasto-public-regression-20261220.md).
+
+## 2026-12-31 current-module light CLI regression
+
+Run `scratch/runs/P1-elasto-current-light-cli-regression-20261231T2110/`
+passes a bounded rendering/input check of the existing original Shareware
+1.11a files (`elasto_mania_sw`), using maintained `test/run.js`, Node24.18.1
+and module `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+All167 compiler and196 canonical input hashes match the retained published
+P0 build receipt. Runtime HEAD is `fea9968ecabdca80f28de3ce13ba11448a6981ba`.
+No verified current-module hermetic Elasto snapshot was identified in the
+relevant maintained notes; the historical current-entry seed uses an older
+module. This run uses a small fresh boot and never rewrites snapshot identity.
+
+Personally reviewed640x480 frames show Shareware1.11a title, empty name
+prompt at350, actual `box` text at394 after balanced guest key/WM_CHAR
+input, and Main Menu at440. Warm Up at1075 shows the rider beside the
+starting tree and timer `00:10:40`; at1160 the rider faces the other way,
+the tree/camera position has changed and the timer reads `00:13:24`.
+Ordinary Space1085–1100 and Up1110–1140 inputs precede that later frame.
+The name pair proves a direct ordinary input consequence; the gameplay pair
+also shows visible progress, without claiming a neutral control comparison
+or level completion. All input is emulated Windows guest API compatibility.
+
+Separate ROOT CLI authority allowed exactly one run. Nonblocking emulator
+slot1 and `tools/native-supervise.cjs` bounded it to55seconds with60seconds
+for cleanup; actual whole invocation took5.188seconds. CLI stopped at the
+1170-batch bound, exit0/null signal. Supervisor reports `leaked:false`,
+completed output pipes and a released slot; disk sampling stayed above
+9.49GB, with the existing memory/disk guards preserved. Command, exact
+input, six selected frames, module, source/media pins, exits and cleanup
+evidence are retained in the run. No production change or rebuild occurred.
+
+This establishes only the named CLI rendering/input route. It supplies no
+browser, audio, normal Quit, speed/performance or whole-P1 qualification.
+Earlier public-browser results and all closed scopes remain unchanged.
