@@ -1,4 +1,50 @@
-# Claw 2145: startup boundary established; actual wait cause unresolved
+# Claw startup: fresh telemetry prepared; original remains unrun
+
+## Fresh 2258 preparation closed before original
+
+`P1-claw-current-startup-observed-20261231T2258` integrated the exact read-only
+candidate from `P2-claw-current-startup-boundary-20261231T2232` into a fresh
+ordinary caller. It reused the eight production-JavaScript controls and eight
+candidate checks; it did not repeat a native qualification campaign. The
+sampler reads continuation, pending host-import identities, frozen/paused
+state and actual document visibility, including `#frozen-toggle`. Local
+expression checks passed. There is **no fresh runtime telemetry or frame** from
+this task: no browser or original was launched, and no unfreeze was attempted.
+
+The first file stage, process16989, passed on the published0b876299 source
+with the238e/ebbc modules and167 compiler inputs. A later source change required
+a separate current-P0 packet and namespace; the consumed first packet stayed
+unchanged. The new stage25541 passed on frozen42c8fb4a with168 compiler inputs,
+196 canonical files and modules `d4a4daade2724ee132d445a72035eafa03a4452a3d394d89bfde3266e0874ac8`
+and `0a0fba1b4026a14b26f94be2a510e215628c0c10523c09da1fd20437684da089`.
+Its source authority was ROOT's `P0-after-delphi-upstream-20261231T2326`
+binding: normal FULL exited0; both older Delphi checks passed. Both new
+Delphi2009 checks explicitly skipped for missing Verminest.exe and remain
+unqualified; their aggregate `pass:false` was preserved.
+
+Both stages compared all280 file rows exactly. The new packet also passed694
+local consistency checks. Author review of retained ROOT postflight evidence
+verified nine metadata files,289 physical pins, known PIDs25541/26031 absent,
+all seven leases free and an empty `/home/user/cn-2258` process namespace.
+The historical native receipt was imported unchanged and gives no fresh
+native-run credit.
+
+After the new stage,77cbca9f0 changed two SimCity documents. All168 compiler
+inputs remained unchanged, but the caller's exact-HEAD launch gate required
+42c8fb4a. No knowingly invalid launch was attempted. ROOT closed preparation
+at23:44:29Z before the23:45 preparation stop, explicitly forbidding runtime,
+packet rewriting and guard relaxation. This is a concrete caller/source
+lifecycle boundary, **not an observed emulator startup defect**. The requested
+startup diagnosis, first playable frame, input and normal Quit are UNRUN.
+Original attempts, finish calls and cancellation calls are all zero.
+Predecessor1467698 was not resumed or reused. No production fix was justified.
+
+The two accepted stages, original close disposition, full retained responses,
+source bindings and author verification remain in the ignored2258 run; the
+new module phase is under `current-p0/`. ROOT owns assigned box `bx_43pmq8pk`
+(expiry2027-01-01T02:02:42.421Z); this worker made no lifecycle calls.
+
+## Earlier 2145 original: actual wait cause unresolved
 
 The retained original does **not** establish that the main guest never began
 execution, or that a shadow instance was absent. Its final image shows the

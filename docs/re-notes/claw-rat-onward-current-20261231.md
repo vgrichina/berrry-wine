@@ -1,4 +1,41 @@
-# Captain Claw: fresh 2145 startup stalled before gameplay
+# Captain Claw: latest fresh preparation did not launch an original
+
+## 2258 attempt: gameplay and Quit UNRUN
+
+`P1-claw-current-startup-observed-20261231T2258` prepared a new ordinary
+original-demo caller with the P2 read-only continuation, pending-host-import,
+frozen-state and visibility sampler. This is Windows98 emulator compatibility
+work with ordinary guest input. No browser, original or guest input ran in this
+task. There is no fresh startup observation, playable frame, movement input,
+normal Quit or cancellation to review; all remain unproved. No old endpoint or
+predecessor1467698 process was resumed.
+
+The first file stage16989 passed on0b876299/238e+ebbc. Following the upstream
+Delphi change, a distinct packet in `current-p0/` passed stage25541 on frozen
+42c8fb4a, currentd4a4daade/0a0fba1 modules,168 compiler inputs and196 canonical
+files. Both stages verified280 exact file rows; new-packet local agreement
+checked694 entries. Normal FULL was0, older Delphi checks both passed, and
+both new Delphi2009 checks explicitly SKIPPED, not PASS. No native fixture or
+qualification campaign was repeated.
+
+ROOT's retained new-stage postflight and the author's local comparisons prove
+nine metadata files,289 physical pins, known PIDs25541/26031 absent, all seven
+leases free and an empty new namespace. The later77cbca9f0 publication changed
+only two SimCity documents, with all168 compiler inputs unchanged. It still
+made the strict launch HEAD differ from the accepted42c8 packet. ROOT closed
+preparation at23:44:29Z without issuing an original grant. Accepted packets and
+guards were preserved. This bounded preparation failure does not establish a
+game or emulator defect; the startup, first-frame/input and ordinary-Quit goal
+remains open.
+
+ROOT owns assigned box `bx_43pmq8pk`, expiry2027-01-01T02:02:42.421Z; worker
+lifecycle calls and worker stop receipt are zero/null. Local evidence is in the
+ignored2258 run, including the read-only telemetry integration, accepted stage
+responses, source boundary and ROOT preparation-close disposition. The8+8 P2
+checks were reused, not relabeled as fresh runtime results. Production code
+was unchanged.
+
+## Earlier 2145 original: startup stalled before gameplay
 
 Run `P1-claw-corrected-after-resource-stop-20261231T2145` completed a new
 byte stage and launched one original on the current bb0377 module. The ordinary
