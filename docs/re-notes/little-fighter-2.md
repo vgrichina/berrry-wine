@@ -2,8 +2,14 @@
 
 The [2026-12-31 fixture spawn options repair](lf2-fixture-spawn-options-20261231.md)
 adds the exact correction in a fresh run-local caller. Five actual maintained
-queue-to-desktop pre-acquisition boundary controls pass; native qualification
-and fresh stock RGB565 Stage1-5 gameplay still require distinct ROOT grants.
+queue-to-desktop boundary controls and thirteen affected binding controls pass.
+One actual native run now qualifies normal display/finish/joins, expected refusal
+and forced-deadline cleanup; all70 unique files and full16-PID physical closure
+pass. The first grant's precontact refusal and offline consumer failure remain
+preserved. Fresh stock RGB565 Stage1-5 gameplay is **UNRUN**, original finish0:
+its full45+10+5-minute window closed before the unchanged16:00Z task stop.
+ROOT bounded this task to publication/release; a fresh worker and explicit
+original authority with full time/custody margin are still needed for gameplay.
 
 The [2026-12-31 current-module prerequisite disposition](lf2-stage15-current-prerequisite-20261231.md)
 authenticated current P0 and completed stage transfer, but the one native fixture
