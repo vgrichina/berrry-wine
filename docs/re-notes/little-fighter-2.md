@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+The [2026-12-31 current-source original](lf2-current-stage13-artifact-ordering-20261231.md)
+reached stock RGB565 Stage1-1 → 1-2 → 1-3 with advancing original audio and
+ordinary guest input. The one original is **FAIL**: the operator read a capture
+before its pending producer completed, closing the controller on ENOENT. ROOT
+cancelled it with 143/SIGTERM; Escape/Quit, complete retirement censuses and
+actual finish were not reached (finish 0). All 366 unique outputs/22 captures plus
+13 supplemental profile logs are retained; four truncated gzip streams remain
+failed. Fresh 1195-pin/full 40-PID/workspace/display/exact 7 physical cleanup passed.
+Native 38088 is historical only. A fresh full-window ROOT handoff and sequential
+operator join/capture ACK before artifact reads remain the concrete prerequisite.
+
 The [2026-12-31 fixture spawn options repair](lf2-fixture-spawn-options-20261231.md)
 adds the exact correction in a fresh run-local caller. Five actual maintained
 queue-to-desktop boundary controls and thirteen affected binding controls pass.
