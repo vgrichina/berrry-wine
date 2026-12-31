@@ -417,3 +417,76 @@ FAIL, and no new ordinary city, powered growth, Save/reload, normal Exit,
 full censuses, finish or normal original joins are claimed at publication.
 A fresh ordinary original requires distinct ROOT host/file/original grants
 and current source/module binding. The same worker owns that remaining route.
+
+## Fresh2240 ordinary original: release repaired, power selection still open
+
+The separately granted original18451 runs on box `bx_xbh46qt3`, boot
+`21f787a8-4358-4742-b0e5-e72595d47957`, from23:14:47.106 to23:30:34.821 UTC.
+It uses the published0b876299c source and tail238e520f module, authenticated
+at admission against167 compiler inputs and196 canonical files. Main later
+imports unrelated Delphi source; this frozen browser run does not qualify
+that later source. No hot module replacement or second original occurs.
+
+The same author personally reviews25 selected named captures. Ordinary Load
+City with typed `C:\CITY\RIVER.CTY` reaches RIVER in December1901 with$19,390.
+The formerly failing plant-icon click now opens the Coal/Nuclear popup and
+the following capture settles with no queued input. This is actual progress
+beyond the2132 undrained opening release. Coal and then Nuclear clicks each
+dismiss the popup, but the prior Residential:$100 tool remains active. A
+first land click has no charge; the later click places another residential
+zone and reduces funds to$19,290. Neither menu dismissal establishes a plant
+selection. There is no plant, power-line or powered-growth credit, so the
+assigned powered-city objective remains failed. The remaining selection
+cause is not established by this run; the Win16 thunk already preserves
+original flags and has a WM_COMMAND notification path, so forced RETURNCMD
+alone is insufficient to identify a new defect.
+
+Ordinary Save City As types the earned RIVER path, confirms overwrite, and
+shows “RIVER saved.” Its27,248 saved bytes hash
+`9d9d7b2db6bbe41da5e6c3b49774bf0e83feb7666631405b33244525b7d60e96`,
+different from initialc1e0360c. Ordinary Load City types the same absolute
+path again; RIVER returns in December1907 with$19,290, and the next repaint
+shows both residential zones. The saved and reloaded VFS bytes are identical.
+The unique earned city is retained with a recovery recipe in this run.
+
+The sound-click observation has an actual audio context but reports
+NO_MASTER_ANALYSER_OBSERVED_CAUSE_UNKNOWN, with no output proof. It makes no
+PCM recording or audio-graph change. Music remains No, only43 nonmusic
+assets are staged, and the real-Windows sound reference7940 remains open.
+
+After the observation poll stops and drains, ordinary File > Exit > Yes
+reaches ExitProcess0 and the empty desktop. The first complete raw census
+passes at23:30:31.817: input queue empty, physical keys released, all input
+aliases and held owners at zero bytes, guest stopped with exit0, no live
+worker/thread/render manager, memory released, and no forced retirement or
+retained diagnostic link. Exactly one actual finish command is awaited;
+original18451 then terminates0/null. All79 ordinary command processes also
+terminate0/null. The second complete raw census passes at23:30:33.596.
+After all retained bytes are verified, the same author reruns the maintained
+checks over both complete raw input/host censuses. Browser.close is ACKed,
+the browser drains normally0/null, native18546 exits0/null without leaks or
+signals, and Xvfb, the window manager and browser each join0/null. Whole
+child18463 and independent watchdog18469 both actually join0/null; stdout
+and stderr reach EOF with finished, fsynced gzip pipes. The owner receipt
+proves that actual finish was awaited exactly once.
+
+ROOT retains467 unique files totaling9,748,493 bytes before semantic review,
+with1,054 complete raw responses and16 valid gzip streams. All25 selected
+PNGs match the author's existing captures. Final physical verification
+checks775 source/evidence pins,135 known PIDs absent, all seven locks free,
+the empty task namespace, the actual workspace removed and actual display
+X1 gone. Platform ancestor6007 and its X0 remain untouched. Numeric PIDs are
+not exposed for every finished short file reader; the result explicitly
+does not claim a complete numeric reader-PID union. Their retained complete
+command receipts finish normally. Cached native fixtures are historical
+imports only; no new native qualification campaign runs.
+
+After custody and physical closure, ROOT stops box `bx_xbh46qt3` at
+23:39:42.084 UTC with completed, unforced receipt
+`stop_76e95e94e6eb63a5`; the current state is stopped. Its assigned expiry was
+2027-01-01T01:52:45.825Z. Exact Git patches, both module variants and binary
+diffs, owned run-input patches, selected named captures and the unique saved
+city have recovery records in the ignored run. The separate local board
+watcher ends143 with unknown cause and no remaining owned watcher; it is
+not represented as a normal game join. The powered-city objective remains
+failed, and this task stops without another original or speculative fix.
