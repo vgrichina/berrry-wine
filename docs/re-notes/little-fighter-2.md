@@ -1,5 +1,43 @@
 # Little Fighter 2 v1.9
 
+## Current-module bounded CLI input check (2026-12-31 21:27 UTC)
+
+Run `scratch/runs/P1-lf2-current-light-cli-input-20261231T2128` made one fresh
+original-stock CLI run on source `e5b8d391f4cd8d020373cf8ae0b9d2c67996003b`,
+module SHA-256 `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+The existing successful build proof's 167 compiler inputs and 196 canonical
+files matched current bytes; all 519 media/manifest pin rows were recorded,
+including the original executable and complete stock index hashes below.
+ROOT's separate CLI authority matched the actual worker/launcher identities.
+No snapshot was used: exact current-source/module qualified CLI snapshot
+custody was not established from the maintained notes.
+
+The exact command/input are retained in `command.json` and `input.txt`:
+registered `little_fighter_2`, `--no-build`, explicit retained current module,
+1024×768 with registered 16-bit desktop, 100000-block batches, deterministic
+`--clock=batch --tick-ms-per-batch=200`, `--max-seconds=50`, and input tracing.
+The caller used nonblocking slot 1 and `tools/native-supervise.cjs` with
+55-second runtime/60-second cleanup limits; this app does not use bigMemory.
+
+The author personally viewed all three actual captures: title at batch 2;
+loading `data\\louisEX.dat` with a decorative fighter at batch 500 after ordinary
+mouse move/down/up at batches 2/3/4; and the complete mode menu with VS selected
+at batch 4509. This establishes rendered stock loading/menu progress and a
+visible ordinary mouse-input consequence. Enter was actually dequeued and
+dispatched at 4510/4513, 4518/4521 and 4526 (last DOWN only before the stop).
+There is no later frame proving those keys' visible consequence. Arena actors,
+movement, combat, Stage progression and audio remain **UNPROVED by this run**.
+The loading decoration is not gameplay evidence.
+
+The CLI stopped at its 50-second limit at batch 4527. The actual joined whole
+launcher took 51046 ms and exited 0/null; this is **bounded STOP, not normal
+Escape/Quit**. The supervisor recorded no termination, observer/disk failure or
+tracked leak; pipe EOF and durable logs were joined. Both tracked supervisor
+and guest identities were independently checked absent and slot 1 free.
+No second emulator run, production edit, new build, browser, remote host,
+download, music or performance campaign occurred. Box ID/state/expiry/create/
+stop receipt are all null. Prior failed browser scopes below remain unchanged.
+
 The [2026-12-31 fresh materializer preflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-materializer-grant-preflight-no-host-assigned)
 closes the demonstrated local schema gap: all42 mandatory file-stage fields,
 including the exact actual ROOT physical-proof binding, are checked before
