@@ -1,11 +1,8 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
-Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup and complete-MOUSE repairs are published through `58fc33b9f`. Fresh original18116 reaches the ordinary Load dialog, then filename entry fails closed on a legitimate queued Shift release whose `modifierDown` operand the KEY observer omitted. This scope and prior35525 remain **CLOSED FAIL**. Powered construction/growth, current Save/reload/Exit and normal finish remain unproved. Sound7940 and busy/perf remain open.
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup, complete-MOUSE and complete KEY modifier/side-state observation repairs are published through `3a130fd4`. Fresh current-source original15732 passes ordinary uppercase filename entry, loads RIVER in December1901 with funds19,390, and visibly advances to May1902. After an ordinary power-tool click, the next capture fails closed on `mouse settlement deadline`. Original15732, prior18116 and prior35525 remain **CLOSED FAIL**; power selection/placement, powered growth, Save/reload, normal Exit/two full RAW censuses/one actual awaited finish remain unproved. Sound7940 and busy/perf remain open.
 
-The subsequent narrow KEY observer repair validates complete modifier-release
-and side-state operands. Its236 controls, focused dialog input and normal
-locked full build pass with unchanged WASM bytes. No new original consumes
-that repair in this task.
+The current caller passes the existing236 observation controls and61 mandatory-field controls. Actual filename entry now consumes the maintained modifier release and complete side-state operands without editing the queue or changing target identity. This is actual progress beyond prior18116, not powered-city completion. No new native/bootstrap qualification campaign or production/source mutation was made in this task.
 
 Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
 All167 compiler inputs,196 browser files,43 nonmusic originals and current
