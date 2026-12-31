@@ -145,3 +145,61 @@ worker does not archive or stop it. ROOT's bounded disposition releases these
 two report documents for strict publication, then evidence sealing,
 `result.json` last, ownership release and STOP. Fresh original gameplay remains
 UNRUN; the prior failed original and all current refusals remain unchanged.
+
+## Current-main public regression: staging failed (2026-12-31, 18:25 task)
+
+Run `P1-heroes3-public-current-gameplay-20261231T1825` closed at the file-only
+staging boundary. **Fresh original attempts: 0; actual original finishes: 0.**
+Ordinary launch, visible hero movement and interaction/reward, advancing original
+audio/input, ordinary Quit, both complete retirement/finish observations and
+normal original joins are all **UNRUN**. This is a staging failure, with no
+demonstrated emulator defect. Performance work remains PARKED.
+
+The author authenticated main `a73a991fd1a392cd3d400dca859be12add98cef2`, the
+retained successful P0 build/focused evidence, 167 compiler inputs, 196 canonical
+files, both module operands and all 30 authorized media operands. The latest
+maintained caller supplied 61 files: 34 exact copies and 27 identity, namespace
+or deadline substitutions with normalized bodies unchanged. Local checks passed
+24 phase groups, nine natural-retirement ordering groups and ten file-copy
+control groups. The latter use an explicit authority stub and provide no fresh
+runtime qualification. Native process 74334 remains historical evidence only.
+No production code, game state, original audio or source assets were changed;
+no new build, native/bootstrap campaign or guest run occurred.
+
+The distinct stage handoff used 215 exact same-host cache pins and 90 cold
+operands totaling 103,793,006 bytes. Within its fixed ten-minute stage window,
+the maintained transport received **1,153 complete actual HTTP responses**.
+All 9,224 retained response rows and 4,612 gzip files passed hash, decoded-byte,
+readback and fsync verification before semantic review. Every submitted short
+command finished normally with exit 0, no signal and no truncation. The outer
+TTY exited 1 when the next twenty-second command was refused locally:
+`sync timeout exceeds fixed runtime`. No extraction, remote byte checker or
+remote READY was reached. The local preparation READY is not runtime admission.
+No remote Linux PID was returned by those synchronous commands.
+
+ROOT's actual 18:47:41.505Z audit found only
+`.transport/runtime.tar.gz`, **75,431,936 bytes**, SHA-256
+`437c92c12701f7ee34c54906b36472764b9ca8303b44bdc8d55c20af4a79a825`.
+The namespace had no active processes and all ten distinct caller locks were
+simultaneously free, including the exact seven runtime locks. The author
+verified the retained full RAW response and proof before consuming this result.
+ROOT retained that recoverable partial transport archive on its own host;
+no redundant media archive was downloaded. A later-discovered cache matches
+269 current non-authority files, including all 30 media operands. That is a
+prerequisite for a separately assigned future task, not permission to retry
+this closed scope or reuse its authority.
+
+Evidence is in ignored
+`scratch/runs/P1-heroes3-public-current-gameplay-20261231T1825/`:
+`stage-response-custody-verification.json`,
+`stage-failure-author-verification.json`,
+`root-disposition-author-verification.json`, `RECOVERY.md`, exact source pins,
+empty relevant binary diffs and an explicit patch for all 73 new owned source
+files. No gameplay capture or fresh original finish is claimed.
+
+Assigned box **bx_3z7ftj6w**, boot
+`a0e887fa-6ab0-4351-bcac-48d84e9ad5e6`, remains **ROOT-retained running**, with
+fixed expiry **19:41:53.230Z** and stop receipt **null**. The worker created no
+box and performed no lifecycle action. ROOT released the failed-stage runtime
+ownership for bounded documentation publication, final evidence, ownership
+release and STOP; no retry or deadline extension is authorized.
