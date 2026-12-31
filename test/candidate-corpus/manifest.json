@@ -3,6 +3,132 @@
   "assetRoot": "test/binaries/candidates",
   "candidates": [
     {
+      "id": "ultima-7-black-gate-original",
+      "name": "Ultima VII: The Black Gate",
+      "kind": "game",
+      "version": "1992 original game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Ultima IV and later Ultima titles are different games.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Ultima VII: The Black Gate",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "ultima-underworld-stygian-abyss-original",
+      "name": "Ultima Underworld: The Stygian Abyss",
+      "kind": "game",
+      "version": "1992 original game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Ultima Underworld II and modern remakes are different games.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Ultima Underworld: The Stygian Abyss",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "diablo-1996-original",
+      "name": "Diablo",
+      "kind": "game",
+      "version": "1996 original full game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Diablo demo/shareware and Diablo II are distinct editions/games.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Diablo",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "eye-of-the-beholder-original",
+      "name": "Eye of the Beholder",
+      "kind": "game",
+      "version": "1991 first game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Sequels and later platform ports do not establish this original PC edition.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Eye of the Beholder",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "lands-of-lore-throne-of-chaos-original",
+      "name": "Lands of Lore: The Throne of Chaos",
+      "kind": "game",
+      "version": "1993 first game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Later Lands of Lore games are not this title.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Lands of Lore: The Throne of Chaos",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "baldurs-gate-1998-original",
+      "name": "Baldur’s Gate",
+      "kind": "game",
+      "version": "1998 original full game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. The non-interactive preview, playable demos/Chapters I & II, Baldur’s Gate II and Enhanced Edition are distinct.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Baldur’s Gate",
+        "status": "pending-original-media"
+      }
+    },
+    {
+      "id": "planescape-torment-1999-original",
+      "name": "Planescape: Torment",
+      "kind": "game",
+      "version": "1999 original game; revision, language and medium unverified",
+      "platform": "Original PC edition; executable/platform variant unverified",
+      "executables": [],
+      "packages": [],
+      "sourcePage": "docs/re-notes/corpus-rpg-image-20261231.md",
+      "license": "Proprietary commercial game; manual local compatibility fixture only. This record supplies no acquisition or redistribution permission.",
+      "localOnly": true,
+      "manual": "OWNER1090 attached-image intake: exact title listed; authorized original-edition media, full inventory and entry command unverified. No executable guessed or media acquired. Enhanced Edition and other Torment games do not establish this original edition.",
+      "corpusIntake": {
+        "collection": "owner1090-rpg-image",
+        "title": "Planescape: Torment",
+        "status": "pending-original-media"
+      }
+    },
+    {
       "id": "quake-1996-original",
       "name": "Quake",
       "kind": "game",
@@ -3364,6 +3490,7 @@
     },
     {
       "id": "gog-free-elder-scrolls-daggerfall",
+      "corpusIntake": { "collection": "owner1090-rpg-image", "title": "The Elder Scrolls II: Daggerfall", "status": "existing-original-game-record" },
       "name": "The Elder Scrolls II: Daggerfall GOG installer",
       "kind": "installer",
       "version": "1.07 (GOG build 28043)",

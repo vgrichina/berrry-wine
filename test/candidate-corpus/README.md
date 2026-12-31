@@ -1,5 +1,14 @@
 # CLI candidate corpus
 
+## Owner RPG image intake (OWNER1090)
+
+The [eight-title RPG image intake](../../docs/re-notes/corpus-rpg-image-20261231.md)
+adds seven manual records and maps Daggerfall to its existing GOG full-game
+record. Pending records have no executable, fetch package or launch route.
+Corpus inclusion, actual file availability and tested gameplay remain separate.
+The existing Daggerfall installer recipe is retained as metadata and was not
+executed by this intake.
+
 ## Exact 1996 image intake (OWNER1089)
 
 The [twelve-title intake](../../docs/re-notes/corpus-1996-image.md) reuses the
