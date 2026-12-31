@@ -256,3 +256,7 @@ named PNGs are retained; final483-pin/51-remote-PID/display/workspace/seven-lock
 physical verification passes. No old snapshot retry, predicate/state/source fix,
 music, performance or new FULL-build claim; the earlier1000 functional PASS and
 pending real-Windows sound reference7940 remain unchanged.
+
+## 2026-12-31 focused-dialog successor: load, construction and reload
+
+[Fresh1815 repairs the demonstrated run-local parent/owner traversal and passes ordinary earned-city load, road construction, Save/reload and normal Exit](simcity-scan-closure-recording-20261231.md#fresh1815-focused-dialog-repair-and-ordinary-savereload). Twenty-three focused cases pass; no production defect or source change is established. The earned27,248-byte RIVER city remains byte-identical after reload. Both complete raw censuses, exactly one awaited actual finish and all normal joins pass. All350 unique files and12 selected actual PNGs are retained; ROOT checks664 pins/all117 host PIDs absent/owned display and workspace gone/empty namespace/seven locks free. Earlier1725 remains closed failed. Power selection, plant placement, powered growth, sound reference7940 and busy speed/performance remain open; only43 nonmusic assets, Music=No.

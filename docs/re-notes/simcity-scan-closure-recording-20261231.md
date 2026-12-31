@@ -197,3 +197,13 @@ explicitly excluded. ROOT retains box `bx_3z7ftj6w`, boot
 `a0e887fa-6ab0-4351-bcac-48d84e9ad5e6`, expiry2026-12-31T19:41:53.230Z;
 worker-created box and worker stop receipt are null. No production fix or new
 FULL-build claim is made. The powered-city result remains open.
+
+## Fresh1815 focused-dialog repair and ordinary save/reload
+
+The successor run `P1-simcity-focused-load-caller-20261231T1815` changes two run-local focus expressions to follow the complete parent and owner chain. The preceding1725 failure remains closed: dialog65580 was owned by title child65576, whose parent is main65537. Twenty-three focused offline cases pass, and the fresh original passes that actual dialog. This establishes a caller repair; no emulator defect, production edit or new full-build result is claimed.
+
+Fresh original60652 exits0/null at18:38:32.186Z after ordinary earned RIVER load, road construction, advancing simulation, Save City, reload and normal Exit. The complete startup VFS contains109 files and18 directories. The original27,248-byte city remains unchanged; the newly earned `c:\river.cty` is27,248 bytes, SHA256 `a4305b9a6059e6aee560648d145ba9a4f20c1a3f5cf497be6b50e5a5b968c1a0`, identical after reload. Both complete raw censuses and exactly one awaited actual finish pass. Browser, native, desktop and whole joins are normal; owner60664 and watchdog60669 are actually awaited with exit0, followed by pipe EOF, gzip completion and fsync.
+
+ROOT retained all350 unique files/4,615,752 bytes through704 full raw responses, plus12 selected actual PNGs, before semantic review. Final physical verification at18:52:21 checks664 pins, all117 recorded host PIDs absent, owned workspace and actual display`:1` gone, empty namespace and all seven locks simultaneously free; platform6171 is retained. The source host was subsequently normally archived by ROOT with its data cache preserved. Evidence remains ignored under the worker run and `P1-simcity-focused-load-root-20261231T1815`; no artifact is committed.
+
+Power selection, plant placement and visibly powered growth were not reached. Sparse unpowered construction earns no busy-performance credit. Only43 pinned nonmusic assets were used with Music=No; audible output/reference7940, speed, perf and whole P1 remain open. The current P0 tail`e5c5cf85`/compatibility`c5443238` and167 compiler inputs are unchanged across the intervening documentation commits. Earlier failed scopes remain failed; there was no old endpoint retry, guest/save state edit or Wine reference.
