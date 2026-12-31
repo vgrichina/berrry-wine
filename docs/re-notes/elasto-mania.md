@@ -270,3 +270,55 @@ evidence are retained in the run. No production change or rebuild occurred.
 This establishes only the named CLI rendering/input route. It supplies no
 browser, audio, normal Quit, speed/performance or whole-P1 qualification.
 Earlier public-browser results and all closed scopes remain unchanged.
+
+## 2026-12-31 published menu-repair build: ordinary CLI input and bounded Quit attempt
+
+Run `scratch/runs/P1-elasto-current-build-ordinary-cli-20261231T2250/`
+uses actual published `0b876299c5973fa6ac6899772f77bbebc9366c81` and normal
+module `238e520f9562de85eb90bb458a07ba13eaa29f43f4203c964059899f9d33426f`.
+The SimCity repair author's normal locked Node24 FULL and affected checks
+pass, with actual zero exits and publication confirmed. All167 compiler
+and196 canonical physical hashes match Git and that author's source binding;
+only `src/09c5-menu.wat` changed from the previous Elasto CLI build. Both
+shipped modules and compiler facts match the FULL receipt. Candidate6889
+and historicalBB are not presented as this new build. Relevant production
+working-tree diff is empty. This worker changes only this note.
+
+The maintained Shareware1.11a route and13 existing media pins authenticate.
+ROOT's distinct local native grant admits exactly one original. Personally
+reviewed current640x480 frames show title, empty name, typed `box`, Main Menu
+and Warm Up. Space1085–1100 and Up1110–1140 are actually dequeued/dispatched;
+the1075/1160 pair shows rider reversal, shifted tree/camera and timer
+`00:10:40`→`00:13:24`. These exercise emulated Windows guest-input
+compatibility. No level completion or controlled physics comparison is claimed.
+
+Four balanced ordinary Escape presses at1170,1210,1250,1290 are dispatched.
+Personally reviewed screens show “You Failed to Finish”, Select Level,
+Main Menu and “Do you want to quit?” with Yes selected at1330. **Normal Quit
+remains unproved.** Enter was only queued while frozen at23:01:51.359UTC.
+The180-second controller deadline fired at23:01:52.893 before another guest
+batch, sending SIGTERM. The subsequent outer tool attempt to resume was not
+admitted: neither the command journal nor CLI log contains frozen-off or
+delivery of that final Enter. There is no guest `[Exit]` record. The CLI's
+process code0 follows its logged orderly SIGTERM handler, so it is not
+evidence of guest Quit. Controller, native supervisor and whole invocation
+exit1/null; this failed scope is closed and was not repeated.
+
+The author spent the finite lifetime reviewing frames and issuing separate
+commands; no emulator defect or production fix follows from this shortfall.
+Whole invocation was180.512seconds including frozen review, not a performance
+measurement. Maintained `runControlled` inside `tools/native-supervise.cjs`
+retains both actual EOFs, gzip completion and fsync. Native receipt reports
+no tracked leaks; all four recorded local processes are subsequently absent
+and the nonblocking emulator slot is free. Disk sampled minimum7.932GB
+exceeds the unchanged6GB floor. Fresh2218 guards and finite185/195-second
+native runtime/cleanup bounds remain unchanged. Ten selected named frames,
+exact22 command exchanges, tested module, source/media proof and honest
+terminal receipts remain ignored in the run; `result.json` is written last.
+
+The prior2110 run remains a5.188-second max-batches stop, not normal Quit.
+This new run proves the named current-build rendering/input/menu path only;
+the requested whole Quit check is **incomplete**. Browser, audio, performance,
+earned completion and final guest retirement are not established. No API,
+remote host, box, lifecycle operation, download or media generation occurs.
+Box ID, state, expiry and stop receipt are all null.
