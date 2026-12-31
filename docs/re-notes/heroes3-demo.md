@@ -1,5 +1,16 @@
 # Heroes of Might and Magic III Demo
 
+## After-Cave native prerequisite failure (2026-12-31)
+
+[Current stage and failed native boundary](heroes3-after-cave-window-20261231.md):
+current P0/source/original assets authenticate; affected phase24/binder14 pass
+with exact current proof reuse. Cold staging and readback pass, but the native
+fixture exits1 at an evidence-existence check. All three possible files exist
+in final custody; the exact missing runtime path remains unproved. The scope
+is closed without replay. Original gameplay/audio/input/Quit/censuses/finish
+remain UNRUN (attempts0/finish0). All unique evidence is retained and ROOT
+verified physical release and normal archive. Performance remains PARKED.
+
 ## Current public caller and cold stage (2026-12-31)
 
 [Fresh current preparation and verified cold stage](heroes3-durable-current-public-20261231.md):
