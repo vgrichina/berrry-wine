@@ -54,6 +54,7 @@ identity, original media, local registration and limited input/audio evidence:
 
 | App | File |
 |---|---|
+| P0 daily build for Cave/SimCity (31-Dec FULL cancelled by disk guard; no new PASS) | [p0-daily-20261231.md](p0-daily-20261231.md) |
 | Cave Story (earned save loaded and healthy First Cave reached; Ops disk guard stopped driver) | [cave-earned-load-firstcave-disk-stop-20261230.md](cave-earned-load-firstcave-disk-stop-20261230.md) |
 | Cave Story (new save exported and First Cave reached; guarded approach closed) | [cave-real-input-save-gameplay-20261230.md](cave-real-input-save-gameplay-20261230.md) |
 | Cave Story (earned-save Load caller qualified offline; disk guard stopped before allocation) | [cave-earned-load-caller-20261230.md](cave-earned-load-caller-20261230.md) |
