@@ -102,6 +102,12 @@ there was no runtime. Actual original attempts, guest boots and finish calls
 are all zero. There are no gameplay screenshots. Evidence, exact Git/diff,
 helper patches, input recovery and unused grants remain in the owned run.
 
+The required publication pull subsequently merged an independent DX-Ball
+score-persistence registration into main (`35ba72c28`). Its two-line
+`lib/apps.js` difference from the tested head is retained separately. The
+stage and local checks above remain tied to their actual earlier source;
+this documentation publication adds no Cave qualification of the newer head.
+
 Host `bx_y9hvvwg3` was running and retained by Root for a distinct task after
 this scope's release; it was not stopped or archived by this author. Author
 created-box ID, author stop receipt and Root stop receipt are null. No
