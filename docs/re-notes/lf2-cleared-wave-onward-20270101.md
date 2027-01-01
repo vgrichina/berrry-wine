@@ -126,3 +126,9 @@ ROOT's later conditional prospective cleanup policy arrived after this task's
 bounded closure. ROOT explicitly confirmed that it does not apply to this
 already-closed scope. The file is retained unused; no validator, deadline,
 stage or original was changed or reopened under that conditional policy.
+
+Automatic approval review rejected removal of the task-owned temporary board
+snapshot `/tmp/P1-lf2-onward1035-board-before-publish.txt` because `rm -f` style
+commands are not permitted. The action was not retried or reached by another
+route; the small file remains as an explicit cleanup limitation. The owned board
+watcher was stopped separately before final sealing. No host cleanup was needed.
