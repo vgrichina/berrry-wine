@@ -86,7 +86,62 @@ pass syntax checks and the source-window/manifest agreement checks pass.
 and schemas. No historical native qualification is rerun. No tracked
 emulator/tool/test code changes are included in this preparation; the new
 caller and run-dependent controls live in the owned ignored evidence run.
-Commercial growth, calendar/input/effects, browser disk Save/readback/reload,
-ordinary dirty Exit, complete RAW16/host7alias/input retirement census,
-actual awaited finish and normal joins remain **UNRUN** pending distinct
-actual host and phase grants.
+At preparation, commercial growth, calendar/input/effects, browser disk
+Save/readback/reload, ordinary dirty Exit, complete RAW16/host7alias/input
+retirement census, actual awaited finish and normal joins were UNRUN.
+
+## Fresh stage and bounded publication pass; first boot refuses
+
+ROOT supplies fresh box `bx_p8pshx84`, boot
+`c30b5877-6d99-4e9d-8277-daa43c8c63db`, then distinct file-stage grants.
+The single local binder materializes its host metadata and stops while
+constructing the final request because two historical control-receipt aliases
+are missing. Byte-identical, fsynced aliases preserve those prior controls;
+a small local helper validates the completed bindings and evaluates only the
+original final request expression. The binder is not repeated and its pinned
+code is unchanged. The helper's initial missing VM variable is corrected
+before it creates the request. These are local preparation failures, with no
+API or runtime operation during that correction.
+
+File-stage process `13898` / `cmd_uwtodhcfbagf` exits 0/null at
+05:16:15.202Z. All 343 pins pass: 336 matching cache rows and seven cold
+files. Both actual local stage and same-handle poll invocations complete
+normally. ROOT's separate RAW metadata/import and physical custody verifies
+352 pins, recorded processes absent and all seven locks free. The author
+verifies that custody and the seven actual toolchain checks. Native reference
+23572 stays explicitly historical; no new native qualification runs.
+
+ROOT then supplies the distinct original grant, all four operation grants
+and a live independent finite watcher. The actual upfront verifier passes
+101 pins. Runtime/cleanup/whole deadlines are fixed at 05:39:11.412Z,
+05:49:11.412Z and 05:54:11.412Z. One original admission is consumed.
+
+The **actual production metadata publication passes**: READY6901,
+HANDOFF42264 and TTY375 bytes, all exact full SHA/readback/fsync and exclusive
+exposure. All six final requests are measured before the first API; maximum
+shell size is **48602 bytes**, maximum serialized request **48828 bytes**.
+No authority or readable-artifact content is removed. The local launch
+actually completes zero and submits owner `15604` / `cmd_kt31dfrrbpuq` once.
+This establishes the bounded-transfer correction beyond the old E2BIG failure.
+
+The first ordinary boot command, `15676` / `cmd_4ilavxva2hwk`, exits 1/null
+at 05:20:43.712Z. Its complete, untruncated response says the queue is closed
+after `AssertionError: 9 !== 43`. The retained local manifest has top-level
+`media: 9`, although its file rows contain all 43 original SimCity assets.
+The actual boot body requires `media === 43` before creating the HTTP server
+or Chromium. The local agreement checks verified file hashes and descriptor
+but omitted this consumed summary count. This is an inherited caller metadata
+prerequisite missed by admission, not a game compatibility failure or a
+bounded-publisher failure.
+
+`runtime-scope-closed.json` permanently closes the scope. There is no boot
+retry, frozen-caller patch, shortened authority, or author API/endpoint
+contact after failure. The original owner was submitted. Local source order
+places the observed rejection before Chromium/guest creation; their actual
+allocation state remains UNKNOWN pending ROOT's complete RAW custody.
+Ordinary Load, commercial development,
+calendar progress, new input/effects, browser Save/readback/reload, dirty
+Exit, complete retirement census, actual finish and normal runtime joins are
+all **UNRUN**. The passing 0320 CLI history remains separate. Any successor
+needs fresh authority and a manifest-summary check against the actual boot
+body before admission; this closed scope cannot supply that run.
