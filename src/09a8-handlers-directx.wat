@@ -4733,6 +4733,27 @@
             (i32.const 0))))))
     (i32.ge_s (i32.sub (local.get $now) (global.get $vblank_deadline_ms)) (i32.const 0)))
 
+  ;; A per-frame caller that is already late: a whole refresh has gone by since
+  ;; its last WaitForVerticalBlank returned. Waiting again would round the
+  ;; frame up to the next refresh, so 37 ms of work shows at 20 fps and 54 ms
+  ;; at 15 (8bit Killer, whose own rate is 30). Return at once instead, as
+  ;; adaptive vsync does. Nothing tears: the page uploads on its own display
+  ;; frame. A skipped wait has already used up at least one refresh, so a run of
+  ;; N calls still spans N refreshes and the guest gains no speed beyond its own.
+  ;;
+  ;; Past 250 ms the caller is not waiting once a frame, and may be about to
+  ;; time the refresh (wait, read the clock, wait): that wait must be real.
+  ;; Display-driven hosts only; the guest-clock grid stays exact.
+  (func $vblank_caller_late (result i32)
+    (local $gap i32)
+    (if (i32.or (i32.eqz (global.get $vblank_host_driven))
+          (i32.or (i32.eqz (global.get $vblank_wait_end_ms))
+                  (i32.ne (global.get $vblank_wait_active) (i32.const 0))))
+      (then (return (i32.const 0))))
+    (local.set $gap (i32.sub (call $host_get_ticks) (global.get $vblank_wait_end_ms)))
+    (i32.and (i32.ge_u (local.get $gap) (i32.const 17))
+             (i32.lt_u (local.get $gap) (i32.const 250))))
+
   ;; ---- vsync'd Flip: the pending flip (see $dx_flip_vsync) ---------------
   ;;
   ;; Win98 DirectDraw, as the DDK sample display drivers implement it (DdFlip,
@@ -5544,9 +5565,12 @@
   ;; (the caller waits on the event next, and would hang on a signal we never
   ;; sent), so it takes the same path.
   (func $handle_IDirectDraw_WaitForVerticalBlank (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.eqz (call $vblank_wait_elapsed))
-      (then (call $vblank_block) (return)))
+    (if (i32.eqz (call $vblank_caller_late))
+      (then
+        (if (i32.eqz (call $vblank_wait_elapsed))
+          (then (call $vblank_block) (return)))))
     (global.set $vblank_wait_active (i32.const 0))
+    (global.set $vblank_wait_end_ms (call $host_get_ticks))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
