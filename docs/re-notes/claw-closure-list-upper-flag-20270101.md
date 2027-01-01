@@ -78,3 +78,38 @@ assigned and API, native, browser and original counts are all zero. Fresh
 flag/blue-guard/rat progress, audio/input, ordinary Quit, RAW audits, finish
 and joins are **UNRUN**. Final disposition and `result.json` follow actual
 phase authority and evidence; preparation alone is not gameplay acceptance.
+
+## Fresh runtime and interrupted author
+
+The admitted original `22490/cmd_1qvj2pllyrxi` ended with code 0 and no
+signal at 07:05:34.083Z on the current `ad455` module. Fresh public launch,
+Single Player and La Roca at 100 HP were reviewed. Two bounded Right/Control
+moves and a 120 ms Space/Right input followed by 800 ms neutral landed on
+the starting floor. The upper platform, flag transition, blue guard and
+onward rat were **not reached**. Advancing original audio metrics support
+activity; audible quality and busy-scene speed remain unqualified.
+
+Ordinary Escape, End Game/Yes, main Quit/Yes, four individually reviewed
+promotions and natural retirement succeeded. The production 17-file final
+reader passed, including both full RAW16-host/7-alias/input censuses, exactly
+one awaited finish and normal joins. Root independently reran the maintained
+closure validator against the retained files; it passed. Escape began at
+06:57:56.398Z, 310.100 seconds after original launch, but left 13m36.001s
+against the required fourteen-minute reserve: that timing shortfall remains.
+
+At 07:08:34 the unchanged memory guard observed 2,908,311,552 free bytes and
+cancelled the Claw and LF2 models. Claw's game had already closed normally;
+its author did not complete a normal model closeout. Root retained 111 unique
+files (7,290,151 bytes), including all 19 selected PNGs, through 396 RAW HTTP
+responses with SHA/readback/fsync and unchanged inventory checks. Finite
+`native-supervise.cjs` custody completed with code 0 and no leaks. Cleanup
+verified 443 source/metadata/runtime pins, 112 recorded PIDs absent, all
+seven locks simultaneously free, and owned temporary-directory and namespace
+removal. This is a known-PID union, not a universal process census.
+
+Box `bx_tedr6n43` is stopped and archived; stop receipt `stop_43ec4058ca961b7f`
+is completed. Its assigned expiry was 09:20:47.264Z. Evidence and recovery
+receipts are in `scratch/runs/P1-claw-browser-host-20270101T0625/` and the
+author's `complete-custody-original/` folder. This closes custody and normal
+shutdown verification; upper-route progress, performance and release-ready
+status remain open. No old failed artifact read or game scope was retried.
