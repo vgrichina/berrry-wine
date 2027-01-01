@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "75ad11861f8d63286c8e6bc5038e28002bb2ffe36df5f612278ff1b0350f20e7",
+      "sha256": "3181924e3c857b1d9e7843e35aff6aaafb71415904fd707770f375f9ea3b1255",
+      "reason": "2027-01-01, release branch: four Locomalito games move from LOCAL_CANDIDATE_APPS to DESKTOP_APPS with shorter ids, their readmes mounted and a data-only touch-button record. No callback registration, owner, queue, cancellation, join or retirement change."
+    }
+  ]
+}

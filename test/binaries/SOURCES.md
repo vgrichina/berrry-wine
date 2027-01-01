@@ -1191,6 +1191,13 @@ you feel it worth it, you can support the project making a donation, writing
 about the game, spreading the file or making your own freeware games." Music
 by Gryzor87 (8bit Killer: Rushjet1); EFMB is a remake of Dave Hughes' game.
 
+Prepared for the public desktop 2027-01-01, awaiting the owner's approval:
+Maldita Castilla, The Curse of Issyos, Gaurodan (2013) and Hydorah. Their
+official pages were re-read that day and each links
+`https://creativecommons.org/licenses/by-nc-nd/4.0/`. Ship the extracted files
+unmodified with `readme.txt`, credit Locomalito and Gryzor87, link the licence
+and the official page, and do not charge for them.
+
 | Directory | Zip | Zip bytes | Zip SHA-256 | Runner | Main file (SHA-256) |
 |---|---|---|---|---|---|
 | `gm-locomalito-8bit-killer/` | `8bit-killer.zip` | 16,322,902 | `f4560202d9b4b19500765f287153e0e474fd353d084a3d36377443fe3ccc6fdd` | GM7.0 (Delphi 6-7) | `8bit_killer.exe` `6b7a50d23445d57216bceb7865770cd9e46d48549e9f440413c201b4b8687a17` |

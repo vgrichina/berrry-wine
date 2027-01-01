@@ -377,6 +377,12 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   // Freedoom Phase 2 and FreeDM share the Doom Legacy engine and SDL DLLs.
   // The desktop manifests select the two IWADs, config and license notices.
   'packages/freedoom/',
+  // Locomalito's freeware, CC BY-NC-ND 4.0 on each official game page: the
+  // unmodified files with their readmes, without the zips beside them.
+  'test/binaries/candidates/gm-locomalito-maldita-castilla/extracted/',
+  'test/binaries/candidates/gm-locomalito-the-curse-of-issyos/extracted/',
+  'test/binaries/candidates/gm-locomalito-gaurodan-2013/extracted/',
+  'test/binaries/candidates/gm-locomalito-hydorah/extracted/',
   'packages/freeware/dxball/',
   'packages/freeware/blobby-volley/',
 ];

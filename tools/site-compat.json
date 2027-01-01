@@ -4333,6 +4333,118 @@
       "kind": "game"
     },
     {
+      "slug": "maldita-castilla",
+      "title": "Maldita Castilla",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "maldita_castilla"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.1",
+          "works": "The first stage plays in Chrome with music and sound: walking, jumping, attacking and losing lives all work. Settings come back after a reload once you leave with the game's own Quit.",
+          "notTested": "Finishing a stage and keeping a high score.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/maldita_castilla.png",
+          "screenshotEdition": "Maldita Castilla"
+        }
+      ],
+      "year": 2012,
+      "developer": "Locomalito",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "the-curse-of-issyos",
+      "title": "The Curse of Issyos",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "curse_of_issyos"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.002",
+          "works": "The first stage plays in Chrome with music and sound: walking, jumping and sword attacks work. Settings come back after a reload once you leave with the game's own Quit.",
+          "notTested": "Finishing a stage.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/curse_of_issyos.png",
+          "screenshotEdition": "The Curse of Issyos"
+        }
+      ],
+      "year": 2015,
+      "developer": "Locomalito",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "gaurodan",
+      "title": "Gaurodan",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "gaurodan"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.1",
+          "works": "The opening and first stage play in Chrome with music and sound. Settings and high scores come back after a reload once you leave with the game's own Quit.",
+          "notTested": "Finishing a stage.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/gaurodan.png",
+          "screenshotEdition": "Gaurodan"
+        }
+      ],
+      "year": 2013,
+      "developer": "Locomalito",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "hydorah",
+      "title": "Hydorah",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "hydorah"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.1",
+          "works": "The first stage plays in Chrome with music and sound, through to game over. A changed key setup comes back after a reload.",
+          "notTested": "Finishing a stage and the Load Game option.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/hydorah.png",
+          "screenshotEdition": "Hydorah"
+        }
+      ],
+      "year": 2010,
+      "developer": "Locomalito",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
       "slug": "moorhuhn",
       "title": "Moorhuhn",
       "editions": [

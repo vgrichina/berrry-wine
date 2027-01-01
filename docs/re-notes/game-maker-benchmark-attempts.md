@@ -300,13 +300,13 @@ reruns after the two manifest fixes below).
 | `iji_gm7` | Iji 1.7.2 (2008/2022) | Daniel Remar | GM7.0 | freeware, no bundling/sale | 46.8 MB | loading screen at 8.8K batches, no error; needs `bigMemory`. Loading really ends at ~56.5K batches (about 5 min on a box) and needs `--headless-gl` for its D3D8 device: see "Unblocking Hydorah, Verminest, Iji" |
 | `viriax_gm8` | Viriax (2011) | Locomalito | GM8.0 | CC BY-NC-ND 4.0 | 2.7 MB | title screen |
 | `efmb_gm81` | Endless Forms Most Beautiful (2012) | Locomalito (remake of Dave Hughes) | GM8.1 | CC BY-NC-ND 4.0 | 24.2 MB | title attract ("Press Enter", bonus-item page) |
-| `hydorah_gm81` | Hydorah 1.1 (2010) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 86.3 MB | was blocked at batch ~10045 (`DLL initializer did not return`); fixed 2026-12-15, plays: see "Unblocking Hydorah, Verminest, Iji" below |
+| `hydorah` | Hydorah 1.1 (2010) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 86.3 MB | was blocked at batch ~10045 (`DLL initializer did not return`); fixed 2026-12-15, plays: see "Unblocking Hydorah, Verminest, Iji" below |
 | `verminest_gm81` | They Came from Verminest (2012) | Locomalito | GM8.1 | CC BY-NC-ND 4.0 | 21.2 MB | was blocked at batch 5608 on `<ord>`, really `IDirectSoundBuffer8::SetFX`; fixed 2026-12-15, plays: see below |
 | `verminian_trap_gms1` | Verminian Trap (2013) | Locomalito | GMS 1.x (bc 13) | CC BY-NC-ND 4.0 | 4.0 MB | title screen |
-| `gaurodan_gms1` | Gaurodan (2013 build, 2014) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 31.3 MB | intro cutscene (news report) |
-| `maldita_castilla_gms1` | Maldita Castilla (2015 cabinet build) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 48.5 MB | intro story (Moura panel) |
+| `gaurodan` | Gaurodan (2013 build, 2014) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 31.3 MB | intro cutscene (news report) |
+| `maldita_castilla` | Maldita Castilla (2015 cabinet build) | Locomalito | GMS 1.x (bc 14) | CC BY-NC-ND 4.0 | 48.5 MB | intro story (Moura panel) |
 | `abbaye_des_morts_gms1` | L'Abbaye des Morts 1.2 (2010/2015) | Locomalito | GMS 1.x (bc 14) | CC BY 4.0 | 3.6 MB | title screen ("[Space] start game") |
-| `curse_of_issyos_gms1` | The Curse of Issyos (2015) | Locomalito | GMS 1.x (bc 15) | CC BY-NC-ND 4.0 | 53.4 MB | title screen ("Press fire") |
+| `curse_of_issyos` | The Curse of Issyos (2015) | Locomalito | GMS 1.x (bc 15) | CC BY-NC-ND 4.0 | 53.4 MB | title screen ("Press fire") |
 
 Two manifest fixes found on the way:
 
@@ -653,12 +653,12 @@ Chrome run at a time, load 1.5-13. Busy = busiest renderer thread, % of a core.
 
 | App id | Median / p10 fps | Busy | Seen in play | Keys |
 |---|---|---|---|---|
-| `maldita_castilla_gms1` | 58 / 52 | 84% | walks, jumps, takes damage, loses lives | Z (about 11 screens), arrows, X |
-| `gaurodan_gms1` | 60 / 59 | 81% | egg rolls, score counts | Z, arrows, X |
-| `curse_of_issyos_gms1` | 59 / 59 | 82% | walks, turns, jumps | Z, arrows |
+| `maldita_castilla` | 58 / 52 | 84% | walks, jumps, takes damage, loses lives | Z (about 11 screens), arrows, X |
+| `gaurodan` | 60 / 59 | 81% | egg rolls, score counts | Z, arrows, X |
+| `curse_of_issyos` | 59 / 59 | 82% | walks, turns, jumps | Z, arrows |
 | `viriax_gm8` | 59 / 57 | 99% | level 1, moves and jumps (clearest headless) | |
 | `efmb_gm81` | 59 / 59 | 72% | round starts, timer runs, lives drop; moves and teleports headless | Enter, arrows |
-| `hydorah_gm81` | 59 / 59 | 70% | stage 1, enemies | Z, arrows |
+| `hydorah` | 59 / 59 | 70% | stage 1, enemies | Z, arrows |
 | `verminian_trap_gms1` | 58 / 15 | 91% | plays to game over; the p10 dip was under load 12, not repeated | |
 | `abbaye_des_morts_gms1` | 41 / 40 | 99% | walks, jumps, loses hearts. **CPU bound** | Space, arrows |
 | `verminest_gm81` | 31 / 29, now 44 / 40 | 100% | wave 1. **CPU bound**, own limit 60 (see below) | Z, arrows |
@@ -687,10 +687,10 @@ No crash or unimplemented API in any run.
 
 | App id | Median / p10 fps | Sound audible | Restored after reload |
 |---|---|---|---|
-| `gaurodan_gms1` | 60 / 57 | 120/120 samples | `config.ini`, `hiscore.ini` |
-| `maldita_castilla_gms1` | 51.5 / 40 (58 / 46.5 on a quieter repeat) | 117/123 | `config.ini` |
-| `curse_of_issyos_gms1` | 55.5 / 52.5 | 107/120 | `config.ini` |
-| `hydorah_gm81` | 59.5 / 56.7 | 111/124 | `key_config.ini` |
+| `gaurodan` | 60 / 57 | 120/120 samples | `config.ini`, `hiscore.ini` |
+| `maldita_castilla` | 51.5 / 40 (58 / 46.5 on a quieter repeat) | 117/123 | `config.ini` |
+| `curse_of_issyos` | 55.5 / 52.5 | 107/120 | `config.ini` |
+| `hydorah` | 59.5 / 56.7 | 111/124 | `key_config.ini` |
 
 Not reached: finishing a stage in any of them, Hydorah's `LOAD GAME`, a
 Maldita high score.
@@ -713,6 +713,14 @@ Also, the runner drops "<current folder>\\" by length, so from `C:\` it eats a
 letter (`onfig.ini`). `gmStudioApp` in `lib/apps.js` runs these from
 `C:\games\<name>` and persists their Local AppData folder. That name is the
 project's, not the title: Verminian Trap uses `verminian_trap_1_1`.
+
+**Phone buttons and the public page (2027-01-01, run 20270101-loco-release).**
+At 667x375 with touch emulation, the on-screen pad, Z, X and Esc buttons start
+and play all four games and open the pause menu. Hydorah's pause offers only
+`[Q]` and `[R]` keys, which have no button; Menu resumes. Hydorah needs about
+40 s to load locally (it unpacks its data), the others 15-20 s. Not tried on a
+real phone. Ids lost their runner suffix (`gaurodan_gms1` is `gaurodan`, and so
+on) because they become public page addresses.
 
 ## Verminest and 8bit Killer profiled (2026-12-31, run 20261231-gm-loco-profile)
 

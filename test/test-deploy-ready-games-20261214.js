@@ -26,6 +26,11 @@ const GAMES = [
   // Additional desktop release on 2026-12-16. Exclude the installer tree.
   ['heroes3_demo', C + 'heroes-3-demo-installer/installed-extracted/Program_Files/', C + 'heroes-3-demo-installer/'],
   ['elasto_mania_sw', C + 'elasto-mania-sw/', C + 'elasto-mania-sw/'],
+  // Locomalito's CC BY-NC-ND 4.0 freeware, each with its readme.
+  ['maldita_castilla', C + 'gm-locomalito-maldita-castilla/extracted/', C + 'gm-locomalito-maldita-castilla/'],
+  ['curse_of_issyos', C + 'gm-locomalito-the-curse-of-issyos/extracted/', C + 'gm-locomalito-the-curse-of-issyos/'],
+  ['gaurodan', C + 'gm-locomalito-gaurodan-2013/extracted/', C + 'gm-locomalito-gaurodan-2013/'],
+  ['hydorah', C + 'gm-locomalito-hydorah/extracted/', C + 'gm-locomalito-hydorah/'],
 ];
 // Postponed by the owner 2026-12-14.
 const POSTPONED = [

@@ -8,7 +8,7 @@
     { "title": "Role-playing", "ids": ["fallout_demo"] },
     { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
     { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo", "freedoom2", "freedm"] },
-    { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "wep16_jezzball", "snake"] },
+    { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "maldita_castilla", "curse_of_issyos", "gaurodan", "hydorah", "wep16_jezzball", "snake"] },
     { "title": "Puzzles and board games", "ids": ["winmine_wep", "wep16_rodent", "taipei", "marbles", "reversi", "tictac", "pegged", "funtris", "bricks", "empipe", "fourstones", "cwordzap"] },
     { "title": "Card games", "ids": ["sol", "freecell", "spider", "golf", "cruel", "pyramid", "peaks", "qblackjack"] },
     { "title": "Windows 98 programs", "games": false, "ids": ["mspaint98", "winamp", "notepad", "calc", "wordpad", "sndrec32_98", "screensavers", "regedit", "taskman"] }
@@ -38,6 +38,10 @@
     "pinball": { "title": "Play 3D Pinball Space Cadet online, free", "description": "Play the original Windows 3D Pinball Space Cadet free in your browser, with sound, nudges and high scores. On a phone, tap to flip. Nothing to install." },
     "ski32": { "title": "Play SkiFree online, free in your browser", "description": "Play the original Windows SkiFree by Chris Pirih free in your browser: ski, jump and try to outrun the yeti. Nothing to install." },
     "dxball": { "title": "Play DX-Ball in your browser: free Breakout game", "description": "Play the original DX-Ball by Michael P. Welch free in your browser: the freeware Windows brick breaker. Nothing to install." },
+    "maldita_castilla": { "title": "Play Maldita Castilla in your browser: free game", "description": "Play Locomalito's original free Maldita Castilla in your browser: a tough arcade action game of knights and monsters. Nothing to install." },
+    "curse_of_issyos": { "title": "Play The Curse of Issyos in your browser: free game", "description": "Play Locomalito's free The Curse of Issyos in your browser: a retro action game inspired by Greek myth, with sword and jumps. Nothing to install." },
+    "gaurodan": { "title": "Play Gaurodan in your browser: free monster game", "description": "Play Locomalito's original 2013 Gaurodan free in your browser: fly a giant bird over the Canary Islands and fight the army. Nothing to install." },
+    "hydorah": { "title": "Play Hydorah in your browser: free space shooter", "description": "Play Locomalito's original free Hydorah in your browser: a classic side-scrolling space shooter with music by Gryzor87. Nothing to install." },
     "moorhuhn": { "title": "Play Moorhuhn (Crazy Chicken) online, free", "description": "Play the original 1999 Moorhuhn (Crazy Chicken) free in your browser: 90 seconds to shoot as many chickens as you can. Nothing to install." },
     "winmine_wep": { "title": "Play classic Windows Minesweeper in your browser", "description": "Play classic Windows Minesweeper (winmine.exe) free in your browser, in beginner, intermediate or expert size. The original program, nothing to install." },
     "wep16_jezzball": { "title": "Play JezzBall online: the Windows original", "description": "Play the original JezzBall from Windows Entertainment Pack 4 free in your browser: build walls, trap the bouncing atoms and fence off the field." },
@@ -53,6 +57,21 @@
   "_opengl": ["quake2_demo", "quake3_demo", "halflife_uplink", "hexen2_demo"],
   "_about_comment": "Optional 'About the game' paragraphs (markdown, one string per paragraph) for titles a one-line blurb undersells. Same rule as the blurbs: only what is in the files or has been seen running here.",
   "_about": {
+    "maldita_castilla": [
+      "Use Quit in the Esc menu before you close the tab: the game writes its settings only then.",
+      "Maldita Castilla is a 2012 game by Locomalito with music by Gryzor87 and cover art by Marek Barej. Shared unmodified and non-commercially under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). The original download and the author's donation link are on the [official page](https://locomalito.com/games/maldita-castilla)."
+    ],
+    "curse_of_issyos": [
+      "Use Quit in the Esc menu before you close the tab: the game writes its settings only then.",
+      "The Curse of Issyos is a 2015 game by Locomalito with music by Gryzor87 and promotional art by Marek Barej and Jacobo García. Shared unmodified and non-commercially under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). The original download and the author's donation link are on the [official page](https://locomalito.com/games/the-curse-of-issyos)."
+    ],
+    "gaurodan": [
+      "Use Quit in the Esc menu before you close the tab: the game writes its settings and high scores only then.",
+      "Gaurodan is a 2013 game by Locomalito with music by Gryzor87 and cover art by Marek Barej. This is the original 2013 version, not the 2025 remake. Shared unmodified and non-commercially under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). The original download and the author's donation link are on the [official page](https://locomalito.com/games/gaurodan)."
+    ],
+    "hydorah": [
+      "Hydorah is a 2010 game by Locomalito with music by Gryzor87 and cover art by Marek Barej. Shared unmodified and non-commercially under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). The original download and the author's donation link are on the [official page](https://locomalito.com/games/hydorah)."
+    ],
     "freedoom2": [
       "Freedoom Phase 2 is a freely distributed set of 32 Doom-compatible levels, graphics and sounds. This edition uses Freedoom 0.13.0 with the Windows SDL build of Doom Legacy 1.48.18.",
       "Source downloads: [Doom Legacy 1.48.18 (GPL)](https://sourceforge.net/projects/doomlegacy/files/1.48.18/doomlegacy_1.48.18_source.tar.bz2/download), [SDL 1.2.14 (LGPL)](https://www.libsdl.org/release/SDL-1.2.14.tar.gz), [SDL_mixer 1.2.11 (LGPL)](https://www.libsdl.org/projects/SDL_mixer/release/SDL_mixer-1.2.11.tar.gz) and [Freedoom 0.13.0 (BSD-style license)](https://github.com/freedoom/freedoom/releases/tag/v0.13.0)."
@@ -153,6 +172,10 @@
   "gta2_demo": "The 1999 Windows demo of Grand Theft Auto 2, DMA Design's top-down crime game: you arrive in Anywhere City with a bellyful of explosives and six minutes to live, so steal cars, run from the cops and cause as much chaos as you can before the clock runs out.",
   "red_alert_95_demo": "Westwood's 1997 Windows 95 demo of Command & Conquer: Red Alert, the real-time strategy game of an alternate Second World War: pick a difficulty, take the Allied side and lead a squad and an MCV through the demo's first snow-covered mission.",
   "aoe1": "The 1997 trial of Age of Empires, Ensemble Studios' and Microsoft's real-time strategy game: gather food and wood, build up a town and lead an ancient civilization out of the Stone Age. The trial plays its campaign mode, starting with Reign of the Hittites; Random Map, Death Match and Scenario are locked by the trial itself.",
+  "maldita_castilla": "Locomalito's free 2012 arcade action game: run, jump and throw weapons through a cursed medieval land as the knight Don Ramiro.",
+  "curse_of_issyos": "Locomalito's free 2015 action game inspired by Greek myth: the fisherman Defkalion fights across a cursed island to rescue his daughter.",
+  "gaurodan": "Locomalito's free 2013 monster game: fly a newly hatched giant bird over the Canary Islands, destroying cities and fighting off the army.",
+  "hydorah": "Locomalito's free 2010 side-scrolling space shooter in the classic arcade style, with music by Gryzor87.",
   "moorhuhn": "Moorhuhn (Crazy Chicken), Phenomedia's 1999 promotional shooting game: 90 seconds to shoot as many chickens as you can across the countryside.",
   "wep16_jezzball": "JezzBall from Windows Entertainment Pack 4, the original 16-bit game: build walls to trap the bouncing atoms and fence off three quarters of the field.",
   "heaven7": "Heaven Seven, Exceed's winning 64K intro from Mekka & Symposium 2000. The site runs the final Windows build and starts it through its original setup dialog.",
