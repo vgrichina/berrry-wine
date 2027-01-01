@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "3181924e3c857b1d9e7843e35aff6aaafb71415904fd707770f375f9ea3b1255",
+      "sha256": "0cc94d77cac486d3911760d4eb85037f471336eaffba0d8d749e4095cc94b4e6",
+      "reason": "2027-01-01: three games gain a data-only saveOnQuit sentence. No callback, owner, queue or retirement change."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "8a12c6aabee4556abaee8c50229dad82bc1150105d9035eab48c97331d45b4cd",
+      "sha256": "3d5b23ea0014c599a79dd326499838b2397c3d7f5b0e562e63e2d246f094a03f",
+      "reason": "2027-01-01: confirmPageClose answers beforeunload for saveOnQuit apps and shows the existing notice from one 300 ms timer that rechecks runningApps; a touch-only 10 s timer hides the notice. Neither holds a guest, memory or Worker; pagehide release and app unregistration are unchanged apart from hiding the notice."
+    }
+  ]
+}

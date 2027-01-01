@@ -2540,6 +2540,8 @@ Resource-aware Win98 emulator
     // Drop the old page's fixed 512MB guest synchronously before Safari can
     // freeze it in the back-forward cache. A restored page has deliberately
     // disposed its emulator state, so start it as a fresh document.
+    // Asks before closing only while a game with unsaved progress runs.
+    window.addEventListener('beforeunload', event => shell.confirmPageClose(event));
     window.addEventListener('pagehide', () => shell.releaseForPageHide());
     window.addEventListener('pageshow', event => {
       if (event.persisted) window.location.reload();
