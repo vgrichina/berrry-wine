@@ -54,6 +54,12 @@ the response-custody call directory is empty. The scope was not edited or
 retried. Root was asked to close its phase helper and unused host. This is
 a local caller invocation error, not a game or emulator defect.
 
+A later read-only comparison also identifies an additional preparation gap:
+the unchanged donor requires 3 GB at startup, while this task's actual
+authority requires five stable 4.2 GB samples. No original grant or runtime
+admission occurred. This gap is recorded for a future fresh task; the
+granted, closed caller was not edited or retried.
+
 No Ops emulator, browser, native or remote/API calls ran in this task.
 Fresh upper flag, blue guard, onward rat, advancing original audio/input,
 personally reviewed ordinary Quit, both full RAW censuses, actual awaited
