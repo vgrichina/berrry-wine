@@ -29,16 +29,19 @@ The metadata publisher now renders the exact complete command before creating
 an API directory, client or attempt record. Both shell-command bytes and
 serialized request bytes must be below 120,000. The final gate retains hashes
 and sizes for the entire actual READY, ROOT grant and outer TTY receipt.
-All authority bytes are retained. Oversize failure permits no ARGMAX retry or
-field reduction. A separate read-only projection remains available before
-launch, but cannot replace the final exact gate.
+All authority bytes are retained. The serialized body uses the actual frozen
+transport's `{command, timeoutSeconds: 20}` shape. A local projection initially
+used `timeout: 20000`; it was corrected before any API and checked against the
+actual production serializer through an inert request callback. Oversize
+failure permits no ARGMAX retry or field reduction. A separate read-only
+projection remains available before launch, but cannot replace the final gate.
 
 Physical large-file hashes use sequential 64 KiB buffers, including local
 source authentication, manifest agreement, stage readback and toolchain
 binary hashing. Local children run serially under
 `/tmp/wine-preparation-memory.lock`. The changed bindings, exact wrapper argv,
 schemas, parsed dependency closure, metadata checks, actual inert launch and
-streaming stage checks cover 41 distinct focused cases. All pass locally.
+streaming stage checks cover 42 distinct focused cases. All pass locally.
 The inert launch proves oversized full authority fails before client/attempt
 creation and covers JSON-escaping growth as well as shell length. Streaming
 hash checks match independent `sha256sum` and reject corrupt/truncated stage
