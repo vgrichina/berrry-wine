@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "c9cc155d2025a441dadfd400920aae7072e586c648a6f3afa652ce552a4ade65",
+      "sha256": "28137e2588baf78c0c050ac306094c0580a81d214cac7c9a58ce206531c0926b",
+      "reason": "USER416 adds one synchronous continuation for the popup owner's WM_INITMENU, WM_INITMENUPOPUP, selected WM_MENUSELECT and closing WM_MENUSELECT callbacks. The original Pascal return/result uses the existing six-byte continuation, with a separate invocation-owned 40-byte guest-stack record for arguments, callback phase, selection and owner generation. Phase advances before entering guest code; callbacks return to this continuation, and tracker yields retain this same record. A destroyed/reused owner ends notification delivery. Completion pops the record once, resumes the original caller once, and preserves the existing queued WM_COMMAND/original flags contract. No global invocation scratch, extra run loop, host callback or exported testing entry is added. Public NE production tests cover both selected tools and cancellation, parent 0410 notification before USER416 return, and exact stack balance. Other callback ownership remains pending."
+    }
+  ]
+}
