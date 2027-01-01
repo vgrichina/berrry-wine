@@ -31,9 +31,19 @@ On the pinned Node 24.18.1, the inherited 18 actual-child controls pass.
 Fifteen additional controls pass
 for observation timeout, trailing output after the direct child's exit, both
 pipe EOFs, exclusive concurrent-plan refusal, execution directory, and live
-deadline termination that prevents the next operation. All 57 frozen caller
-scripts pass syntax checks. The authenticated closure includes the serial
-driver and operate entry; 2247 manifest agreements pass. Current P0 source
+deadline termination that prevents the next operation. Sixteen supplemental
+checks run the actual `operate.cjs` body with real children and a real TTY,
+using inert retained-entry fixtures. Three key operations finish before capture;
+all eight local receipts are normal. The yielded local test session was observed
+through the same handle to terminal exit, with no replay.
+
+All 60 frozen caller scripts pass syntax checks. The authenticated closure
+includes the serial driver, operate entry, and three local phase-transition
+helpers. The ready check authenticates the cache-proof path actually supplied
+by ROOT rather than assuming a local alias. Nine checks exercise that actual
+ready-body segment, helper pins and fresh clocks. There are 80 passing controls
+in total: 49 actual-child checks, 12 source-window checks, 10 dependency checks
+and nine phase-preparation checks. There are 2251 manifest agreements. Current P0 source
 pins cover 168 compiler inputs, 196 canonical files, 895 extended source paths
 and 524 LF2/support media paths. Twelve additional inert checks exercise the
 actual source-window verifier's rejection of serial/operate/command mutations,
