@@ -73,9 +73,12 @@ Both include the current VBlank qualification; old 592-module proofs remain
 historical. Missing Delphi2009 media remains SKIP.
 
 Preparation verifies 95 caller syntax checks, 827 manifest agreements and
-the complete 59-file resolved runtime dependency closure. File hashing uses
-a 64 KiB buffer, including the Node executable and retained modules, and
-child checks run sequentially under the shared preparation memory lock.
+the complete 59-file resolved runtime dependency closure. The migrated local binding checks hash with
+a 64 KiB buffer, including the Node executable and retained modules. Child
+checks run sequentially under the shared preparation memory lock. A later
+audit found that inherited remote-owner admission and postflight still
+whole-read Node and frozen files; complete bounded-hashing qualification
+therefore remains a shortfall. Those frozen failed-scope callers were not edited.
 No tracked emulator, tool or test code is changed.
 
 The unmodified genuine earned city remains 27248 bytes with SHA-256
@@ -84,9 +87,57 @@ Its recovery input and the [0320 ordinary CLI Save/reload proof](simcity-stable-
 stay separate from fresh browser acceptance. The maintained browser observer
 retains the supported `wine-assembly:vfs:` IndexedDB Save/Load key.
 
-`ROOT-handoff-request.json` provides the exact local host-binding invocation
-and stage/runtime schemas. Fresh ordinary Load, powered commercial growth,
-calendar/input/effects, disk Save/readback/reload, ordinary dirty Exit,
-complete RAW16/host7alias/input census, actual awaited finish and normal
-joins are **UNRUN** at preparation. No box has been created or assigned;
-box ID, state, expiry and stop receipt are null.
+## Fresh runtime and bounded shortfalls
+
+ROOT assigned fresh box `bx_vbwreph9`, boot
+`5ded44fd-6c94-4ef6-b66e-615048aedd44`, expiry
+`2027-01-01T08:59:08.659Z`. Actual stage completed 0/null, all 345 staged
+pins passed, and ROOT independently verified 354 physical rows, seven free
+leases and the complete exposed PID union. Historical native qualification
+was retained as historical, not rerun or relabelled.
+
+Preparation expired at 06:05. A distinct actual ROOT runtime grant at
+06:06:25 and all four upfront entry grants admitted the one new original
+turn, with runtime/cleanup/whole deadlines of 06:26:25/06:36:25/06:41:25.
+The 104 immutable runtime pins were verified before launch, including the
+independent live author-loss watcher. Actual metadata publication again
+passed all six full-authority commands; maximum shell/request sizes were
+48602/48828 bytes. The exact gate precedes the first API submission; the
+original-attempt marker precedes planning. Full authority was not reduced.
+
+Fresh production Boot passed and created Chromium. Ordinary Launch reached
+the SimCity title. Ordinary Load typed `C:\POWER.CTY` with modifier release
+and loaded the genuine earned POWER city. Personally viewed named screenshots
+`city-03` and `city-04` show February 1901 and November 1902 respectively,
+with the existing power plant and earned residential development. Commercial
+development was not established; the commercial zone was still empty in the
+loaded detailed view. The attempted overview close did not establish the
+intended window transition.
+
+At 06:13:11, the next screenshot-review command exited 1/null. Its production
+guard detected that the captured focus/foreground pair 65605/65537 had become
+65625/65616. The queue closed with “stale focused window identity.” The screenshot
+was personally viewed, but its runtime review was rejected. This fresh scope
+is **CLOSED_FAILED**. No command, read, poll or endpoint retry followed the
+failure. The earlier 0505 scope also remains permanently closed.
+
+Powered commercial growth, new input/effects acceptance, disk Save/readback/
+reload, ordinary dirty Exit, complete RAW16/host7alias/input census, awaited
+actual finish and normal joins are **not proved** by this turn. The supported
+IndexedDB observer was retained, but not exercised to Save/Load completion.
+ROOT supplied a distinct immutable-file-only grant after the actual outer
+14700/cmd_tlx0tl1mhgix exit 1/null. Author custody completed with 192 files,
+3714746 bytes and 414 sequential requests, including all six named screenshots.
+Every byte/SHA was independently checked with a 64 KiB buffer; the 186
+structured rows match ROOT's inventory exactly. No guest endpoint was contacted.
+
+The retained whole child exited 1/null, watchdog 0/null, both pipes reached EOF
+and all recorded descendants were absent. Native supervision reports RPC
+failure termination and no leaks. Desktop joins completed after cancellation;
+Chromium itself was awaited at 0/null, but driver cleanup reports unfinished.
+These are failure-cleanup facts, not ordinary Exit or normal game completion.
+The final recorded target retains the exact 65616 generation-80 owned window
+and its 65625 generation-89 child. No emulator regression is inferred from
+this identity change. The known exposed PID union is retained with
+`completeObservedPIDUnion: false`; it does not claim every short-lived PID
+was observed. ROOT final host verification and archive follow separately.
