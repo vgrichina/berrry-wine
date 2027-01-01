@@ -711,3 +711,22 @@ natively here. What is left is the collision scan: `0x4b04f0` (instance N of
 object M) is 21% of all blocks, called from the loops at `0x4d7674` and
 `0x4d73b6`, which test every instance of an object in turn; `0x4d7xxx` is
 another 27%. A native form of those two loops is the candidate.
+
+### GM7 collision scan: measured, not folded (run 20261231-gm7-collision)
+
+17 corpus games carry the same GM7 collision loops (`scripts/corpus.js` in the
+profile run); 8bit Killer, FLaiL and Jumper Three have them at identical
+addresses. Shared code is not shared cost, though. Guest blocks over 6 s of play
+in Chrome, uop tier off for the count, one run each:
+
+| Part | Jumper Three | FLaiL | 8bit Killer |
+|---|---|---|---|
+| Collision scan (`0x4d6e00-0x4d7800`, `0x4b04c4`, `0x4b04f0`, `0x4adea0`) | 0.3% | 0.6% | 23.7% |
+| Delphi SysGetMem/SysFreeMem (`0x401c58`-`0x402794`) | 18.3% | 26.2% | 0.3% |
+
+So a collision fold would serve one measured game and was not built. This also
+lowers the 48% read from the tier-on histogram above (21% + 27%): with the
+tier on, compiled blocks are missing from the total. The allocator is the shared
+cost of the two CPU-bound games. FLaiL's exact allocator bytes are in the same
+17 programs and no others of 4,060; other Delphi versions may carry a variant
+that would need its own signature (not checked). Shares are blocks, not time.
