@@ -27,14 +27,20 @@ retained callers resolve repository tools and physical source pins relative to
 root while keeping plan custody and closed-scope checks in the run directory.
 No failed-runtime files or old grants were edited or adopted.
 
-The inherited 18 actual-child controls pass. Fifteen additional controls pass
+On the pinned Node 24.18.1, the inherited 18 actual-child controls pass.
+Fifteen additional controls pass
 for observation timeout, trailing output after the direct child's exit, both
 pipe EOFs, exclusive concurrent-plan refusal, execution directory, and live
 deadline termination that prevents the next operation. All 57 frozen caller
 scripts pass syntax checks. The authenticated closure includes the serial
 driver and operate entry; 2247 manifest agreements pass. Current P0 source
 pins cover 168 compiler inputs, 196 canonical files, 895 extended source paths
-and 524 LF2/support media paths. Retained modules remain tail
+and 524 LF2/support media paths. Twelve additional inert checks exercise the
+actual source-window verifier's rejection of serial/operate/command mutations,
+the unchanged active-command guard, and absence of old runtime grants. A
+conservative parsed dependency graph covers 79 files and 293 edges. Four small
+existing control helpers missing from the inherited staging manifest are now
+pinned there; ten omission/hash/duplicate checks pass. Retained modules remain tail
 `59235635fd9a2e911a4010e036f29dfdd3dfeaf22c8cd23d307f4e902b130b85`
 and compatibility
 `36bae26e6772dedde8de6440739cfd99c7d1c662f5a191f641088be8d8b111d2`.
