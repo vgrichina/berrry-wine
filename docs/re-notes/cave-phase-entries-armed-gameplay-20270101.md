@@ -192,3 +192,17 @@ minimum startup available RAM was7022743552B. The author supplied44 known
 remote PIDs for ROOT's final physical check, while explicitly retaining
 `completeObservedPIDUnion:false` because synchronous API-reader PIDs were
 unexposed. Host physical cleanup/archive remained ROOT-owned at this boundary.
+
+Final ROOT physical proof passed918 source/metadata/runtime/evidence pins,
+all44 requested known PIDs absent, all seven free locks, no namespace
+processes and no temporary/workspace residue. The owned namespace was
+verified and removed. The author compared every actual RAW terminal/proof
+field and all802 stage source rows, and confirmed every requested known PID
+was included. ROOT's four added result annotations were checked separately
+after an initial local whole-object comparison refused those extra fields;
+no remote or production gate changed. The incomplete-observed-union flag
+remains false. ROOT's independent observer was retired. Box bx_6b97tfu8 is
+stopped and archived; assigned expiry was2027-01-01T09:02:35.980Z, completed
+single-stop receipt stop_0f7d1383ad115bf6 at2027-01-01T06:39:42.107Z, archive
+completed2027-01-01T06:39:27.541Z. The failed original and unproved gameplay
+milestones remain unchanged. No further API action is needed for this task.
