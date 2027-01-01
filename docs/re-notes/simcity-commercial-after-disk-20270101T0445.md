@@ -110,6 +110,11 @@ unchanged. A future fresh caller needs a bounded metadata transport or an
 equivalent size-safe publication method with pre-HTTP size checks; it needs
 new authority and cannot resume this scope.
 
-ROOT's independent final physical closure and host stop receipt are pending;
-the worker makes no normal runtime or box-cleanup claim until that evidence
-arrives. All unique stage and failure responses are already retained locally.
+ROOT's independent final physical proof verifies 352 source pins, all three
+recorded PIDs absent, all seven locks simultaneously free and an empty owned
+namespace. Its finite watcher is absent. After evidence retrieval, ROOT
+archives box `bx_ncgb784h`: state **stopped**, snapshot completed, single stop
+`stop_30de26e583846055` completed without error or force at 04:57:55.656Z.
+The assigned expiry was 07:43:47.307Z. The author retained and byte-verified
+the physical, cleanup and stop receipts locally. This establishes physical
+cleanup only; it does not establish normal gameplay closure or runtime joins.
