@@ -169,3 +169,20 @@ Root releases the source freeze after this proof. At final physical custody,
 action and has no box stop receipt (`null`). Root's later archive/fork is a
 separate lifecycle. The author publishes only this report; the run preserves
 the caller patch, actual failure, cleanup, exact source identities and tests.
+
+After physical custody closes, Root archives that shared host: actual state
+stopped at11:17:13.826Z, snapshot completed, Root stop
+`stop_34b289715283d95b`. This is independently checked against Root's full
+retained box-info RAW and normal local join. Author-created box and author
+box-stop receipt remain null; author host lifecycle actions remain zero.
+
+The strict publication pull at11:18:47 imports upstream5c7f2f565 through
+c48c74b8f. It changes `lib/apps.js`, `lib/filesystem.js` and `lib/storage.js`
+after this runtime stopped11:12:49 and its source freeze was released11:17.
+A subsequent offline exact-current source check refuses on the changed
+`lib/apps.js`; the failure is preserved. The closed run's frozen417 physical
+pins and original source binding remain exact. P00805's85a7/6f41 modules
+qualify that earlier source only, not the new main. The final recovery
+manifest preserves the exact upstream Git diff and working diff. Root owns
+the new P0 build; this worker changes no upstream source or guard and makes
+no new gameplay/current-module claim across that boundary.
