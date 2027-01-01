@@ -5005,7 +5005,7 @@ of the µop stack still had to be landed default-on.
 | stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39), `0x266ffdb7` (+ PPF push/pop) since 2026-12-13 (§44), `0x666ffdb7` (+ S48 0x40000000: native CMPPS/MOVMSKPS/SHUFPS/MIN/MAX/UNPCK/SQRT/RCP forms and GETCF in the fast loop) since 2026-12-13 (§48); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
-| GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
+| GM folds (`--gm-fold`, default 0xC7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
 | XLDOP (bit 0x8000000) | off | §30.4, this section |
 | M2 store forwarding (0x1000000) | off, neutral | uop-optimizer-pipeline §10.15 |
 | FS push m32 (0x4000000) | not landed (patch only) | §31.4 |

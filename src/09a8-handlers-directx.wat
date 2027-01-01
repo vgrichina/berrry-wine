@@ -4736,7 +4736,7 @@
   ;; A per-frame caller that is already late: a whole refresh has gone by since
   ;; its last WaitForVerticalBlank returned. Waiting again would round the
   ;; frame up to the next refresh, so 37 ms of work shows at 20 fps and 54 ms
-  ;; at 15 (8bit Killer, whose own rate is 30). Return at once instead, as
+  ;; at 15 (8bit Killer). Return at once instead, as
   ;; adaptive vsync does. Nothing tears: the page uploads on its own display
   ;; frame. A skipped wait has already used up at least one refresh, so a run of
   ;; N calls still spans N refreshes and the guest gains no speed beyond its own.
