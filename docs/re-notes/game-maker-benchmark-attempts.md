@@ -662,7 +662,7 @@ Chrome run at a time, load 1.5-13. Busy = busiest renderer thread, % of a core.
 | `verminian_trap_gms1` | 58 / 15 | 91% | plays to game over; the p10 dip was under load 12, not repeated | |
 | `abbaye_des_morts_gms1` | 41 / 40 | 99% | walks, jumps, loses hearts. **CPU bound** | Space, arrows |
 | `verminest_gm81` | 31 / 29, now 44 / 40 | 100% | wave 1. **CPU bound**, own limit 60 (see below) | Z, arrows |
-| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. Under 30, own limit 30 (see below) | Space x3, click through the dialog, WASD/QE, mouse |
+| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. Under its own 60 (`room_speed`, read 2026-12-31; "30" here was a wrong inference) | Space x3, click through the dialog, WASD/QE, mouse |
 
 8bit Killer reads 59 fps on its title and controls screens, so only an in-level
 sample counts. Enter toggles its screen mode; use Space to start.
@@ -701,8 +701,8 @@ was not captured): the handler grows 2% in V8 and 9% in Ion, with a few more
 calls and spills on its colder paths. The gain is guest work not run, not
 better code. Test: `test/test-delphi2009-fold.js`.
 
-**8bit Killer misses its slot by a little and then waits.** Its own limit is
-30 fps, yet it sampled 20-28 fps with 22% idle. In the Chrome profile a frame is
+**8bit Killer misses its slot by a little and then waits.** (Corrected
+2026-12-31: its limit is 60, not the 30 first written here.) It sampled 20-28 fps with 22% idle. In the Chrome profile a frame is
 about 37 ms busy, then about 12 ms idle, 50 ms in all (`scripts/gaps.js` in the
 run folder). That fits a wait for the next 60 Hz refresh (inferred, the wait
 itself was not traced): over 33.3 ms of work costs a whole extra refresh, so
@@ -777,6 +777,47 @@ At load 5-6 the new build held 27-30 fps in every 2 s sample (p10 28.6) and the
 old one 20-23, with the same blocks per frame. An earlier pair at load 10-19 read
 20 (old) and 17.7 (new), with load rising during the new run.
 
-The collision scan was not folded: the game now sits at its own 30 fps limit on
-this laptop, and only this game would gain. A slower device, or heavier levels
+(Corrected later the same day: the game's own rate is 60, so 30 fps is half
+speed; the scans were then folded, see the next section.) The collision scan
+was not folded here: only this game would gain. A slower device, or heavier levels
 than the opening one, could still need it.
+
+## Collision scans and _LStrArrayClr, all GM versions (2026-12-31, run 20261231-gm7-headroom)
+
+**8bit Killer's own rate is 60, not 30.** `room_speed` is
+`[[[0x589d70]]+8]` in this GM7 runner build (getter `0x5236c0`); it read 60
+during play in 8bit Killer, FLaiL and Jumper Three. The earlier 30 was inferred
+from fps steps. GM 7 logic runs once per frame, so 30 fps here is half speed.
+Read the variable before calling a rate "the game's limit".
+
+Two folds, on by default (`src/10-helpers-gm-scan-fold.wat`, `--gm-fold`
+bits 10 and 11):
+
+- **Every box/point collision scan** of the runner (fifteen loops), found by one
+  structural parser, not by address. Present in 18 GM7, 4 GM8 and 5 GM8.1
+  programs of the corpus. GM5's (9 programs) is built differently: not taken.
+- **`_LStrArrayClr`**, Delphi's release of a string array, old and 2009+ unit.
+  In all 37 GM7/8/8.1 programs checked, and hot in every one profiled.
+
+Same work on Boat (branch clock, null GPU, equal blocks/presents/draws; user CPU
+of the play window, two pairs run side by side):
+
+| | Old | New | |
+|---|---|---|---|
+| 8bit Killer, 100 frames | 4.04 / 4.52 s | 2.90 / 3.45 s | -28% / -24% |
+| Verminest, 180 frames | 3.62 / 4.06 s | 3.52 / 3.94 s | -3% / -3% |
+| Viriax, menu only (0 presents) | 0.51 / 0.60 s | 0.52 / 0.56 s | noise |
+
+8bit Killer pictures are identical old to new. Chrome on the laptop, one run each:
+29.5 (old, load 7) -> 36 fps (new, load 10), and 21.4 -> 28.1 at load 27-32.
+Jumper Three, new build only: 55 fps.
+
+Verminest's window ran no scans: its gain is the string arrays alone. The scans
+are hot only in 8bit Killer so far. What is left of its frame is the GML
+interpreter (`0x52b7xx`, `0x52b4xx`, `0x52aecc`), spread thin; 60 fps would need
+that evaluator run natively (bit 7 does it for GM8 only, off by default).
+
+Native code of the new functions (x64): `$g7_scan` 5.3 KB Ion / 11.6 KB V8, no
+indirect calls, 37 / 39 direct ones (page translation, budget, exits);
+`$g7_aclr` 0.9 KB / 7.6 KB. Test: `test/test-gm-scan-fold.js` (three runners, all
+45 loops, every batch budget).

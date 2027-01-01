@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "faebb29fb4d4f1d4b74c5818f550aeea5a96dc23e36c4723495e585e98747174",
+      "sha256": "837b776e79b06f7ab22a11eaeb513bd4bf5a9f56d8dc0252caaca6aa0734c6e6",
+      "reason": "Comment only: the documented --gm-fold default is now 0xC7F (two more synchronous fold bits). No code, callback, lifetime or ownership change."
+    }
+  ]
+}

@@ -89,10 +89,11 @@
   ;; like it. Bit 0 the variable-list scan, bit 1 the instance-table reads,
   ;; bit 2 _FinalizeArray's record loop, bit 3 the line collision scan, bit
   ;; 4 the point collision scan, bit 5 the collision-event pass, bit 6 the
-  ;; object-filter instance loop.
+  ;; object-filter instance loop; bits 10 / 11 every other collision scan and
+  ;; _LStrArrayClr (10-helpers-gm-scan-fold).
   ;; --gm-fold=MASK (13-exports set_gm_fold); --no-delphi-fold turns these
   ;; off too.
-  (global $gm_fold (mut i32) (i32.const 0x7F))
+  (global $gm_fold (mut i32) (i32.const 0xC7F))
   ;; native / fallback per GM id (10-13), record arrays finished natively /
   ;; run natively up to an element the guest takes, and the scan's trips
   (global $gmf_n10 (mut i32) (i32.const 0)) (global $gmf_n11 (mut i32) (i32.const 0))
@@ -394,7 +395,10 @@
       (if (i32.eq (local.get $id) (i32.const 17)) (then (local.set $id (i32.const 19))))
       (if (i32.eq (local.get $id) (i32.const 22)) (then (local.set $id (i32.const 24))))
       (br_if $l (i32.le_u (local.get $id) (i32.const 24))))
-    (call $d2_at (local.get $eip) (local.get $w)))
+    (local.set $id (call $d2_at (local.get $eip) (local.get $w)))
+    (if (local.get $id) (then (return (local.get $id))))
+    ;; 38/39 _LStrArrayClr and the structurally parsed collision scans
+    (i32.and (call $g7_at (local.get $eip) (local.get $w)) (i32.const 0xFF)))
   ;; Is helper id switched on? 1-9 by $delphi_fold alone; the GM ids by
   ;; their $gm_fold bit too (bit 0 the var scan, bit 1 the instance reads).
   (func $gmf_wanted (param $id i32) (result i32)
@@ -733,10 +737,15 @@
     (call $te_raw (local.get $eip))
     ;; the var scan is a loop inside its function, not a helper: no RET, its
     ;; handler always leaves through $branch_end
-    (if (i32.or (i32.or (i32.eq (local.get $id) (i32.const 29)) (i32.eq (local.get $id) (i32.const 30)))
+    ;; (_LStrArrayClr entered at its start, op 38, ends in its RET too)
+    (if (i32.or (i32.or (i32.or (i32.eq (local.get $id) (i32.const 29)) (i32.eq (local.get $id) (i32.const 30)))
+                        (i32.eq (local.get $op) (i32.const 38)))
                  (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15))))
       (then (call $te (i32.const 41) (i32.const 0))))
-    (global.set $dfold_cover_end (i32.add (local.get $eip) (call $d_k (local.get $id))))
+    (global.set $dfold_cover_end (i32.add (local.get $eip)
+      (if (result i32) (i32.ge_u (local.get $id) (i32.const 38))
+        (then (call $g7_k (local.get $op) (local.get $eip)))
+        (else (call $d_k (local.get $id))))))
     (i32.const 1))
   ;; The op word 395 carries for a helper entry at $eip (id | form bits), its
   ;; whole range tree registered; 0 when there is none (or no room). Also
@@ -745,6 +754,7 @@
     (local $id i32) (local $op i32) (local $mv i32)
     (local.set $id (call $dfold_at (local.get $eip)))
     (if (i32.eqz (local.get $id)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $id) (i32.const 37)) (then (return (call $g7_op (local.get $eip)))))
     (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_op (local.get $eip) (local.get $id)))))
     (if (i32.eqz (call $dfold_reg_tree (local.get $eip) (local.get $id))) (then (return (i32.const 0))))
     (local.set $op (local.get $id))
@@ -920,6 +930,8 @@
         (if (i32.eq (local.get $id) (i32.const 19)) (then (global.set $gmf_f19 (i32.add (global.get $gmf_f19) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 20)) (then (global.set $gmf_f20 (i32.add (global.get $gmf_f20) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 21)) (then (global.set $gmf_f21 (i32.add (global.get $gmf_f21) (i32.const 1)))))
+        (if (i32.eq (local.get $id) (i32.const 38)) (then (global.set $g7_af (i32.add (global.get $g7_af) (i32.const 1)))))
+        (if (i32.eq (local.get $id) (i32.const 39)) (then (global.set $g7_sf (i32.add (global.get $g7_sf) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 24)) (then (global.set $gmf_f24 (i32.add (global.get $gmf_f24) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 29)) (then (global.set $dfold_f29 (i32.add (global.get $dfold_f29) (i32.const 1)))))
         (return)))
@@ -1627,6 +1639,8 @@
     (local.set $id (i32.and (local.get $op) (i32.const 0xFF)))
     ;; 30 the GML evaluator: 0 back to its body, 1 done
     (if (i32.eq (local.get $id) (i32.const 30)) (then (return (call $ge_run (local.get $entry)))))
+    (if (i32.eq (local.get $id) (i32.const 38)) (then (return (call $g7_aclr (local.get $op) (local.get $entry)))))
+    (if (i32.eq (local.get $id) (i32.const 39)) (then (return (call $g7_scan (local.get $op) (local.get $entry)))))
     (local.set $eax (i32.load (global.get $reg_base)))
     (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
     (local.set $edx (i32.load offset=8 (global.get $reg_base)))
@@ -2842,17 +2856,22 @@
         (then (i32.store offset=12 (global.get $reg_base) (i32.mul (i32.load offset=24 (global.get $reg_base)) (i32.const 5)))
               (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
       (if (i32.or (i32.and (i32.ge_u (local.get $id) (i32.const 11)) (i32.le_u (local.get $id) (i32.const 13)))
-                  (i32.eq (local.get $id) (i32.const 30)))   ;; push ebx
+                  (i32.or (i32.eq (local.get $id) (i32.const 30)) (i32.eq (local.get $op) (i32.const 38))))   ;; push ebx
         (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
               (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
+      (if (i32.eq (local.get $op) (i32.const 0x126))  ;; mov edx,[ebx]
+        (then (i32.store offset=8 (global.get $reg_base) (call $gl32 (i32.load offset=12 (global.get $reg_base))))
+              (local.set $entry (i32.add (local.get $entry) (i32.const 2)))))
       (if (i32.eq (local.get $id) (i32.const 21))     ;; mov eax,[esp+8]
         (then (i32.store (global.get $reg_base) (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
               (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
       (if (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))
-                  (i32.eq (local.get $id) (i32.const 24)))   ;; mov eax,[abs32]
+                  (i32.or (i32.eq (local.get $id) (i32.const 24))
+                          (i32.eq (i32.and (local.get $op) (i32.const 0x1FF)) (i32.const 39))))   ;; mov eax,[abs32]
         (then (i32.store (global.get $reg_base) (call $gl32 (call $gl32 (i32.add (local.get $entry) (i32.const 1)))))
               (local.set $entry (i32.add (local.get $entry) (i32.const 5)))))
-      (if (i32.lt_u (i32.sub (local.get $id) (i32.const 15)) (i32.const 2))   ;; cmp byte [ebp+8],0
+      (if (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 15)) (i32.const 2))
+                  (i32.eq (i32.and (local.get $op) (i32.const 0x1FF)) (i32.const 0x127)))   ;; cmp byte [ebp+8],0
         (then (local.set $c (call $gl8 (i32.add (i32.load offset=20 (global.get $reg_base)) (i32.const 8))))
               (call $set_flags_sub (local.get $c) (i32.const 0) (local.get $c))
               (global.set $flag_sign_shift (i32.const 7))
@@ -2913,10 +2932,12 @@
   ;; line collision scan, 4 point collision scan, 5 collision-event pass, 6
   ;; object-filter instance loop, 7 the GML expression evaluator
   ;; (10-helpers-gml-eval.wat).
+  ;; Bits 10 (every other collision scan) and 11 (_LStrArrayClr):
+  ;; 10-helpers-gm-scan-fold.wat.
   ;; Bits 8 (script copies) and 9 (single-string record initialization)
   ;; are checked at execution. The other bits apply at decode time.
   (func (export "set_gm_fold") (param $mask i32)
-    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x3FF))))
+    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0xFFF))))
   (func (export "get_gm_fold") (result i32) (global.get $gm_fold))
   ;; 0 native, 1 fallback, 2 partial, 3 CAS lost, 4 SMC group drops,
   ;; 11-19 native per helper id, 21-29 fallback per id
@@ -2992,4 +3013,9 @@
     (if (i32.eq (local.get $k) (i32.const 76)) (then (return (global.get $dfold_n29))))
     (if (i32.eq (local.get $k) (i32.const 77)) (then (return (global.get $dfold_f29))))
     (if (i32.eq (local.get $k) (i32.const 75)) (then (return (global.get $gmf_otrips))))
+    ;; 80-83 the other collision scans: run to the end, fallen back, stopped
+    ;; at the head, trips; 84-87 _LStrArrayClr: finished, fallen back,
+    ;; stopped at an element, elements
+    (if (i32.lt_u (i32.sub (local.get $k) (i32.const 80)) (i32.const 8))
+      (then (return (call $g7_stat (i32.sub (local.get $k) (i32.const 80))))))
     (i32.const 0))
