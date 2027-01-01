@@ -2,9 +2,9 @@
 
 Run: `scratch/runs/P1-lf2-first-stage-clear-20270101T0612/`.
 This task is Windows 98 emulator compatibility engineering through ordinary
-guest Windows input. Preparation is complete; fresh gameplay remains unrun
-pending distinct ROOT host and phase grants. No first-stage clear, Stage1-5 or
-onward transition is claimed.
+guest Windows input. ROOT's06:45:30 bounded disposition closes this assignment
+after preparation only, with no host allocation. Fresh gameplay is **UNRUN**.
+No first-stage clear, Stage1-5 or onward transition is claimed.
 
 The completed [0525 original](lf2-current-serial-browser-20270101T0525.md)
 remains closed and unchanged. It proved stock RGB565 Stage1-1 forest combat,
@@ -68,5 +68,20 @@ the genuine ordinary menu, balanced ordinary attacks/jumps/movement, personal
 review of actual enemy defeat and clear/onward transition, and ordinary Escape
 by minute17 with full censuses, one awaited finish and all normal joins.
 
-At this preparation checkpoint, API calls, emulator runs, browser runs and
-original attempts are zero. Box ID/state/expiry/stop receipt are all null.
+ROOT's06:45:30.687 UTC board disposition explicitly requested preparation-only
+closure, publication, result metadata last, release and normal stop. No host
+would be allocated before06:55. The author initially missed that line in short
+board-tail polling and discovered it during a40-line read at06:52; no further
+campaign, API or runtime occurred during that interval. A prospective fresh
+successor is separate and cannot inherit this worker's authority.
+
+API calls, stages, native qualifications, emulator runs, browser runs and
+original attempts are zero. Box ID/state/expiry/create/stop receipt are all
+null. This is a bounded preparation-only shortfall, not an emulator regression
+or fresh gameplay acceptance. All earlier proof and closed scopes remain intact.
+
+Automatic approval review rejected a combined local temporary-file cleanup and
+board-watch command before execution because `rm -f` commands are not permitted.
+That action was not retried, rephrased or attempted through another deletion
+route. The task-owned `/tmp/lf2-0612-board-read.txt` remains; the rejection and
+residual are recorded in `local-refusals.json`. No box cleanup is required.
