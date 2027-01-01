@@ -91,3 +91,24 @@ are unproved. Box ID/state/expiry/stop receipt are all null. Recovery uses Git,
 the relevant binary diff, owned helper patch and exact retained input/module
 pins, without a source-tree snapshot, media copy or frame series. P1 remains
 open.
+
+At05:35:33Z ROOT released P0 `P0-after-vblank-upstream-20270101T0530`
+(published `1f31cc20f`): normal Node24 locked FULL53, facts verification and
+both27-case VBlank controls passed with actual close/EOF/fsync receipts.
+ROOT authorized source-only rebinding within the unchanged05:40 cutoff.
+The local refresh authenticated all168 compiler,196 canonical and896 extended
+source entries, both modules and facts sequentially with64KiB buffers. The
+current prepared module is `ad455ae06cab4400d6a38e9be3460a46e51d8df54779990edd9b01ade1f3ad5d`.
+The796-file bundle and all76 caller bodies verify; four changed-binding
+checks pass, including the complete metadata plan. Total affected local
+checks are23; no fixture children or runtime campaigns were added.
+Initial metadata and the earlier source refusal remain retained. Old accepted
+module/compat/facts bytes remain authenticated at the retained P00300 paths.
+
+`ROOT-current-component-request.json` has SHA-256
+`70d8e8706390dc508c335f22c9d192fbe9f8dbe74061bafc84dba7d80d3f24da`.
+This is component readiness only. The donor76 transport callers still need
+maintained current phase-entry/custody wrappers; distinct host, boot and all
+four phase grants must bind the refreshed READY before runtime admission.
+The preparation expiry remains05:40Z. Without that handoff, this task closes
+preparation-only with every fresh browser acceptance milestone unrun.
