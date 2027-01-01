@@ -50,7 +50,7 @@ requires five actual4.2GB samples and an immediate final sample before core
 allocation, retaining the6GB disk floor. The original controller and balanced
 input rules remain unchanged.
 
-Thirty-two focused local controls pass: actual wrapper-to-production-entry
+Thirty-four focused local controls pass: actual wrapper-to-production-entry
 paths at explicit inert boundaries; actor/source/nonce/clock agreement and
 refusals; exact lazy transport serialization and oversized refusal before
 key/HTTP; durable RAW-before-decode and malformed/truncated response closure;
@@ -97,3 +97,11 @@ The final custody check verifies bounded SHA readback and fsync of every
 owned nested artifact directory after the maintained file copy. This adds
 no endpoint permission and does not change Cave controller behavior. All
 previous request versions remain explicitly superseded.
+
+The admission audit additionally requires the stage byte-proof bundle/READY
+aliases before API access, checks the latest initial start and19-minute
+remaining reserve locally, authenticates the ROOT binding pin and checks that
+the independent watcher is actually alive. The final component packet is
+SHAf13daa0a, with34 focused controls (25 entry and9 custody). Earlier request
+hashes in this chronological note remain superseded. No host is assigned and
+no API, stage or original has run at this preparation boundary.
