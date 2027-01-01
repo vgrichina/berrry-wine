@@ -128,3 +128,67 @@ is6073B, SHA-256
 The old preparation authority is expired; a distinct new original phase and
 all four entry grants are still required. Original attempts remain zero at
 this boundary, and ROOT retains host lifecycle custody.
+
+ROOT admitted a distinct new original phase at06:22:45Z after the preceding
+SimCity scope closed and published. All four entry grants were present and
+authenticated with the actual live independent author-loss/deadline watcher
+before launch. Runtime/cleanup/whole clocks were fixed at06:42:42.569Z,
+06:52:42.569Z and06:57:42.569Z. One detached original,18381/
+`cmd_wh7rlkxtsp1x`, started at06:23:10.089Z. Its local launch TTY joined0.
+The full authority used six metadata commands, with maxima48606 command
+bytes and48832 exact serialized request bytes, below120000 before API.
+
+Browser boot compiled the exact current module. The author personally viewed
+the title with Load selected, sent ordinary Z, and viewed healthy Start Point
+with three HP and no weapon. The maintained ordinary-Load check authenticated
+the unchanged1540B earned Profile SHA9e1cfbb2 and before-first-slice import; no
+browser snapshot, New game or state/save patch was used. The permitted PNG
+label `first-cave-reviewed.png` contains the title Load menu, not First Cave.
+
+Five bounded movement commands completed with three HP and released/drained
+input. The current pause menu was personally viewed and explicitly
+acknowledged, and the maintained check confirmed stopped dry support before
+the next supported jump. The last successful state remained Start Point,
+stage13, x167.626953125/y48, HP3, weapon0, stopped on the upper door platform.
+The next short alignment/Down command,22143/`cmd_szwz2bq2d6zn`, returned
+HTTP500 and actual exit1/null at06:29:43.960Z. The same-handle local poll
+joined1 and closed the original RPC scope. The author made no further
+endpoint calls or retry. At this boundary the underlying browser exception
+is unknown pending ROOT's separately authorized immutable-file custody.
+
+First Cave, the lower crossing, Gunsmith dialogue, Polar Star, projectile
+enemy damage, ordinary Quit, both complete RAW16host/7alias/input censuses,
+awaited actual finish and normal whole closure are unproved in this original;
+actual finish calls are zero. Nonzero advancing audio metrics were observed,
+but they do not prove personal listening. No emulator regression is established.
+The new local entry/custody hashes use64KiB buffers; the inherited owner still
+uses whole-file reads at its source/media/postflight sites. ROOT explicitly
+retained that exact staged contract without migration or restaging. This is
+not a claim that every inherited hash site uses bounded buffers.
+
+ROOT independently confirmed outer18381 exit1/null and retired its watcher,
+then ran one separately granted immutable-file collector. The author verified
+all111 unique files,5207344B, and225 RAW HTTP responses against their hashes
+with64KiB file buffers; source inventory remained unchanged, missing files
+were zero, and all eight selected PNGs were retained. No guest endpoint was
+contacted by this recovery collector. Its complete receipt and author
+verification live in the owned run directory.
+
+The retained browser exception is `route DOWN live same-stage guest required`.
+Exact journal operands show ordinary Down at x162.9453125/y48, stage13, HP3:
+the queue drained from one packet to zero, physical Down was true, and flags
+changed3→4. The unchanged controllable predicate requires flags3 and rejected
+the transition before entering normal release. Thus the proven blocker is
+the caller's treatment of the ordinary door transition. First Cave completion
+is still unproved; no emulator defect, input repair or retry is claimed.
+
+Actual whole child1/null and watchdog0/null were awaited, with all recorded
+whole children absent. The whole and queue logs have both EOFs, gzip finish
+and fsync. Native exit1/null followed the client failure, with leaked=false;
+client and desktop/browser joins were actual failure joins, not successful
+normal gameplay closure. Both full retirement censuses and finish-submitted
+are absent. The five startup samples plus the immediate final sample passed;
+minimum startup available RAM was7022743552B. The author supplied44 known
+remote PIDs for ROOT's final physical check, while explicitly retaining
+`completeObservedPIDUnion:false` because synchronous API-reader PIDs were
+unexposed. Host physical cleanup/archive remained ROOT-owned at this boundary.
