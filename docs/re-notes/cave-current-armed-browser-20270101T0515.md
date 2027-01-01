@@ -112,3 +112,10 @@ maintained current phase-entry/custody wrappers; distinct host, boot and all
 four phase grants must bind the refreshed READY before runtime admission.
 The preparation expiry remains05:40Z. Without that handoff, this task closes
 preparation-only with every fresh browser acceptance milestone unrun.
+
+At05:38:18Z ROOT explicitly directed this worker to preserve the refreshed
+component packet and accepted old functional proof, finish preparation-only
+and stop at05:40 with no host/API/runtime. A fresh Cave assignment must first
+install maintained all-four-phase entry/custody wrappers, then exercise the
+genuine earned Load route. This task received no host or runtime authority.
+Every fresh browser gameplay and closure milestone remains unrun.
