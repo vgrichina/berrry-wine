@@ -103,7 +103,9 @@ function fixture(module, pid) {
     const base = foreign ?? (exact ? sharedAlloc(literal.length) : output(kind, cut));
     const extent = exact ? literal.length : 160, offset = exact ? 0 : 16;
     put(t, base, Buffer.alloc(extent, 0xa7)); const want = observe(base, extent);
-    if (!nullOut) literal.copy(want, offset);
+    // A buffer with no room for the NUL gets the required size and no write.
+    const short = (capacity >>> 0) <= length;
+    if (!nullOut && !short) literal.copy(want, offset);
     const guard = Buffer.alloc(160, 0xb3); put(t, neighbor, guard);
     const decoy = Buffer.alloc(160, 0xd3); mem.set(decoy, spacer);
     // Existing NULL-output policy returns the full length. The final zero sink
@@ -116,7 +118,7 @@ function fixture(module, pid) {
     catch (error) {
       eq('mapped call completes', error.message, 'completed'); t.set_eip(0); t.clear_yield();
     }
-    eq('return count excludes NUL', ret, length);
+    eq('return count', ret, short ? length + 1 : length);
     eq('LastError preserved', api(t, 'GetLastError'), sentinel);
     eq('whole output and capacity policy', observe(base, extent), want);
     eq('unrelated allocation', observe(neighbor, 160), guard);
@@ -136,8 +138,7 @@ function fixture(module, pid) {
   function audit(t, full) {
     authority(t); eq('process identity', api(t, 'GetCurrentProcessId'), pid);
     for (const wide of [false, true]) {
-      // Preserve current implementation's accepted policy: capacity is ignored,
-      // even zero/undersized/high-bit values, and the complete string is written.
+      // Zero/undersized capacities are size queries; high-bit values are large.
       // Actual storage always fits the payload; all bytes after it are guards.
       const capacities = [0, 1, 15, 16, 17, 64, 0x80000000, 0xffffffff];
       for (const capacity of capacities) {
@@ -168,7 +169,7 @@ function fixture(module, pid) {
           }
         }
         vfs.getTempPath = () => '';
-        for (const wide of [false, true]) query(t, wide, 0, { kind: 'shared', literal: Buffer.alloc(wide ? 2 : 1), length: 0 });
+        for (const wide of [false, true]) query(t, wide, 1, { kind: 'shared', literal: Buffer.alloc(wide ? 2 : 1), length: 0 });
       } finally {
         api(t, 'SetFileApisToANSI'); vfs.cwd = oldCwd;
         if (provider) Object.defineProperty(vfs, 'getTempPath', provider); else delete vfs.getTempPath;

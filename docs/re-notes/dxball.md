@@ -352,3 +352,11 @@ resting again. The scope stopped on life-loss indication/ambiguity, before any
 paddle-placement input. Descent/contact/ascent were not captured; the requested
 player-controlled return is UNKNOWN. CLI defaults and all 48 original payload
 pins were preserved; native exit/EOF and both Worker joins were verified.
+
+## After the late vblank wait change (2027-01-01, run 20270101-loco-playthrough)
+
+`WaitForVerticalBlank` now returns at once when a whole refresh has already
+passed (`e96879174`). DX-Ball times 32 of those waits at startup, so it was
+rechecked in Chrome: 59.5 fps median, 56.2 p10 over 30 s, sound audible, a game
+played to the high-score prompt and a clean exit. It does not race. Its
+`score.dat` is not in `persistFiles`, so high scores are lost on reload.

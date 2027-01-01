@@ -679,6 +679,41 @@ reproduce browser behaviour headless, move `comctl32.dll` out of `dlls/`.
 Still absent from the builtin and imported by GM8.1: `ImageList_Copy`,
 `_Replace`, `_Write` and the drag family; none was called in these runs.
 
+## Locomalito play-through: sound and saving (2027-01-01, run 20270101-loco-playthrough)
+
+One 60 s scripted Chrome play-through each, M1 laptop, load 3-27, sound measured
+before the mute, then quit from inside the game, reload the page and compare.
+No crash or unimplemented API in any run.
+
+| App id | Median / p10 fps | Sound audible | Restored after reload |
+|---|---|---|---|
+| `gaurodan_gms1` | 60 / 57 | 120/120 samples | `config.ini`, `hiscore.ini` |
+| `maldita_castilla_gms1` | 51.5 / 40 (58 / 46.5 on a quieter repeat) | 117/123 | `config.ini` |
+| `curse_of_issyos_gms1` | 55.5 / 52.5 | 107/120 | `config.ini` |
+| `hydorah_gm81` | 59.5 / 56.7 | 111/124 | `key_config.ini` |
+
+Not reached: finishing a stage in any of them, Hydorah's `LOAD GAME`, a
+Maldita high score.
+
+**They write on exit, not on change.** Settings and scores reach disk only from
+the game's own Quit. Closing the tab first loses them. Quit from the pause menu:
+Gaurodan is item 7, Maldita and Issyos item 8, and no menu wraps. Hydorah's
+`[Q]` only returns to the title; its Key Config creates the file at once but
+fills it after six letters **and two digits** (joystick buttons).
+
+**Three emulator bugs kept Studio games from saving at all.**
+- `GetCurrentDirectory`/`GetTempPath` must return the size *with* the NUL, and
+  write nothing, when the buffer is short. The runner sizes its buffer that way.
+- `GetCurrentDirectory` gave `c:\...` and `GetFullPathName` `C:\...`. The runner
+  finds its save folder by a case-sensitive prefix match of one on the other.
+- `WritePrivateProfileString` refused a folder known only through its mounted
+  files (`vfs.dirs` lacks it until something enumerates it).
+
+Also, the runner drops "<current folder>\\" by length, so from `C:\` it eats a
+letter (`onfig.ini`). `gmStudioApp` in `lib/apps.js` runs these from
+`C:\games\<name>` and persists their Local AppData folder. That name is the
+project's, not the title: Verminian Trap uses `verminian_trap_1_1`.
+
 ## Verminest and 8bit Killer profiled (2026-12-31, run 20261231-gm-loco-profile)
 
 **Verminest: the GM8.1 runner links different Delphi helpers.** Its RTL is

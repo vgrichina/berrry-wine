@@ -100,7 +100,7 @@ function fixture(module,pid,second=false) {
     eq('CWD input unchanged',observe(cwdInput,128),expected);
   }
   function cwd(t,want){
-    const expected=Buffer.alloc(128,0x6b);encode(want,true).copy(expected,16);put(t,cwdOutput,Buffer.alloc(128,0x6b));
+    const expected=Buffer.alloc(128,0x6b);encode(want[0].toUpperCase()+want.slice(1),true).copy(expected,16);put(t,cwdOutput,Buffer.alloc(128,0x6b));
     eq('public CWD count',api(t,'GetCurrentDirectoryW',48,cwdOutput+16),want.length);
     eq('public CWD bytes and guards',observe(cwdOutput,128),expected);
   }
