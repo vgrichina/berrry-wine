@@ -65,6 +65,14 @@ materialization occurred remotely. No extra original route ran on either host.
 `artifact-authentication.json` and `ROOT-cleanup-request.json` retain custody and
 the independent physical-release/archive handoff.
 
+ROOT's final physical proof verifies 885 pins, all 23 recorded runtime PIDs
+absent, all seven locks simultaneously free, no namespace processes and all
+four task temporary directories removed. ROOT archived the assigned box at
+`2027-01-01T05:07:50.486Z`: state `stopped`, completed unforced stop
+`stop_3952fba59051986c`, verified snapshot available. Its original expiry was
+`2027-01-01T07:45:12.857Z`. Evidence and physical closure preceded the single
+stop submission; no closed runtime endpoint was contacted again.
+
 The reproducible maintained recipe is
 `scratch/runs/P1-cave-vfs-after-disk-20270101T0450/measurement-suite/cave_story_en/recipe.json`.
 `validateRecipe`, `loadRecipe`, `loadSuite`, `projectCapture` and the ordinary
