@@ -751,6 +751,32 @@ loop (`0x407a30`) now skips to the match in the uop tier (uop-tier-design
 loop the hottest 256-byte page holds 14% of blocks, and SSE handlers that run
 threaded are about 8% of time.
 
-8bit Killer read 17 fps here against 20-28 earlier; the cause was not looked
-into. FLaiL spends about 3% in `criticalSectionReleased`, which walks the
+8bit Killer read 17 fps here against 20-28 earlier; see the next section. FLaiL spends about 3% in `criticalSectionReleased`, which walks the
 threads in JS on every lock release.
+
+## 8bit Killer: late frames waited for the next refresh (2026-12-31, run 20261231-8bit-killer)
+
+The runner calls `IDirectDraw::WaitForVerticalBlank` (`0x49e458`, called at
+`0x4a4406`) before every Present. Its work per frame is steady (about 0.77M
+blocks in every run), but each frame was then held to the next 60 Hz refresh
+even when it was already late. So fps moved in steps of 30, 20 and 15: the "drop
+to 17" was the same work on a busier laptop landing one step lower, not a
+regression. At load 2 the old build already read 28-30.
+
+`$vblank_caller_late` now returns at once when 17-249 ms have passed since the
+last wait ended, on display-driven hosts only. Six seconds of play, Chrome, one
+run each:
+
+| | Waits / frames, old | Waits / frames, new | fps old -> new |
+|---|---|---|---|
+| **Laptop, load 5-6** | not probed | not probed | **21.9 -> 29.1** |
+| Laptop, load 60-70 | 75 / 75, 9-12 ms each | 0 / 77 | 12.3 -> 12.8 |
+| Boat, no GPU, load 5-10 | 31 / 30, 12-55 ms each | 6 / 45 | 5 -> 6.5 |
+
+At load 5-6 the new build held 27-30 fps in every 2 s sample (p10 28.6) and the
+old one 20-23, with the same blocks per frame. An earlier pair at load 10-19 read
+20 (old) and 17.7 (new), with load rising during the new run.
+
+The collision scan was not folded: the game now sits at its own 30 fps limit on
+this laptop, and only this game would gain. A slower device, or heavier levels
+than the opening one, could still need it.

@@ -3497,6 +3497,7 @@
   (global $vblank_wait_active (mut i32) (i32.const 0))  ;; a WaitForVerticalBlank/Flip is parked
   (global $vblank_wait_counter (mut i32) (i32.const 0)) ;; $vblank_counter when it parked
   (global $vblank_deadline_ms (mut i32) (i32.const 0))  ;; guest-ms boundary it parked for
+  (global $vblank_wait_end_ms (mut i32) (i32.const 0))  ;; guest ms the last WaitForVerticalBlank returned, 0 = none yet
   ;; ---- vsync'd Flip (src/09a8-handlers-directx.wat $flip_gate) ----
   ;;
   ;; On by default: IDirectDrawSurface::Flip behaves as on a Win98 display
