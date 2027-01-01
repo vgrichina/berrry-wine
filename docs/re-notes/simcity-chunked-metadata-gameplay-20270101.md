@@ -134,14 +134,68 @@ but omitted this consumed summary count. This is an inherited caller metadata
 prerequisite missed by admission, not a game compatibility failure or a
 bounded-publisher failure.
 
+The two media populations must stay distinct: `source-binding.media` has
+43 original game assets; `browser-inventory.media` has 44 rows because it
+also includes the standard `stdole2.tlb`. All 44 inventory rows are in the
+manifest. A successor's game-media summary must be 43 while preserving the
+system TLB; using 44 or removing the boot assertion would be incorrect.
+
 `runtime-scope-closed.json` permanently closes the scope. There is no boot
 retry, frozen-caller patch, shortened authority, or author API/endpoint
-contact after failure. The original owner was submitted. Local source order
-places the observed rejection before Chromium/guest creation; their actual
-allocation state remains UNKNOWN pending ROOT's complete RAW custody.
+contact after failure. The original owner was submitted. Allocation was
+initially UNKNOWN pending RAW custody; the complete retained command journal,
+driver stack and process census confirm the rejection before Chromium or
+guest creation. The desktop's role named `browser` is the Node driver,
+not a Chromium process.
 Ordinary Load, commercial development,
 calendar progress, new input/effects, browser Save/readback/reload, dirty
 Exit, complete retirement census, actual finish and normal runtime joins are
 all **UNRUN**. The passing 0320 CLI history remains separate. Any successor
 needs fresh authority and a manifest-summary check against the actual boot
 body before admission; this closed scope cannot supply that run.
+
+## Failed-scope custody and joins
+
+ROOT independently observes owner15604's actual exit1/null at
+05:20:43.863Z; no cancellation or retry is needed. Its distinct immutable-file
+custody grant permits one realTTY collector, not guest or RPC access. That
+collector actually exits zero after retaining all **50 unique files,
+173661 bytes**, through 97 file-only requests. RAW responses precede decode;
+all file SHA/readbacks, gzip readbacks and nested-directory fsyncs pass.
+
+The retained driver stack identifies `boot` at `browser-driver.cjs:44:488`.
+The complete command journal contains only transport `ctl-1` and failed boot
+`ctl-2`; no launch or guest input command exists. Initial admission contains
+five passing 4.2GB samples and a separate immediate preallocation sample.
+Remote minima are RAM6859788288 and disk55149637632 bytes; no resource guard
+trigger occurs. These facts identify the manifest-summary prerequisite,
+without asserting an emulator defect.
+
+Whole child15616 actually exits1/null; watchdog15623 exits0/null. Both whole
+pipes reach EOF, gzip finish and fsync, and both children are absent. Native
+supervision records exit1/null, no leak and termination reason `RPC failure`.
+The desktop's actual driver exits1/null; Xvfb and openbox exit0/null after
+the cancellation path, with all recorded waits and logs closed/fsynced.
+The owned workspace is removed. These are failed-scope termination joins,
+not ordinary guest Exit, complete guest retirement, or actual client finish.
+
+The documentation publication pull introduces VBlank executable changes
+after this runtime has already closed. `post-runtime-source-transition.json`
+records the three changed compiler paths and current Git identity separately
+from frozen runtime head `3d97b9a73c41ccfe020eec0bd98fbe62c27ddf2b`.
+The runtime caller is not edited or reanchored. A final local integrity check
+verifies all 101 admitted fresh pins and all 87 frozen predecessor caller
+pins unchanged. The older P0 packet is not claimed to qualify the later
+published executable changes.
+
+ROOT's final independent proof verifies 403 file pins, all 11 known PIDs
+absent, all seven locks free, and the namespace and temporary files absent.
+The observer is retired. The exact physical, terminal and archive receipts
+are retained with fsync/readback in `root-final-custody/`.
+
+Box `bx_p8pshx84` is **stopped**, with archive snapshot completed and
+actual single-stop receipt `stop_16d9fe2990e4855f` completed at
+2027-01-01T05:36:04.745Z. Its recorded expiry is
+2027-01-01T08:09:53.476Z. Evidence and physical closure precede that stop.
+This closes the failed scope; gameplay remains UNRUN. No additional author
+API, browser attempt, or emulator run follows the first boot failure.
