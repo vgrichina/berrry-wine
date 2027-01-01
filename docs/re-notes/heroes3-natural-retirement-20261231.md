@@ -284,3 +284,91 @@ actual evidence retention and physical verification. The run's source recovery
 patch, tested-source identity, separate foreign Ops source boundary and all
 failure receipts remain under its ignored evidence directory. The author
 publishes this bounded outcome and stops; no new original scope is implied.
+
+## Fresh current-module public gameplay, 23:38 task crossing 2027-01-01
+
+`P1-heroes3-new-module-gameplay-20261231T2338` used the current P0
+`P0-after-delphi-upstream-20261231T2326` binding: 168 compiler inputs,
+196 canonical files, tail module `d4a4daade2724ee132d445a72035eafa03a4452a3d394d89bfde3266e0874ac8`
+and compatibility module `0a0fba1b4026a14b26f94be2a510e215628c0c10523c09da1fd20437684da089`.
+The binding records a normal FULL exit 0 and both older Delphi checks passing;
+the new Delphi2009 checks explicitly skipped for the missing binary. Those
+skips are not passes. Only existing authorized media and maintained callers
+were used, with task-local stage/cache/executor/source-window adaptations.
+Focused local checks passed: 24 phase groups, eight current-cache cases,
+eight pinned-executor cases and eleven source-window cases. No production
+emulator source or tracked regression test changed in this task.
+
+ROOT assigned fresh box `bx_j64a3md6`, boot
+`52c48a5c-c2bf-406b-a5da-5b69527e0fb0`, namespace `/home/user/h3-2338`.
+The old closed hosts were never contacted. File-only staging completed normally:
+305 planned files, 268 cache copies and 37 cold files; four stage metadata files
+made the actual 309-file stage. Independent postflight verified 312 pins after
+explicit metadata import, seven runtime locks, an empty namespace and known
+reader absence. Historical native process 74334 was imported only as the
+explicitly authorized old receipt, not a fresh native run. Short synchronous
+reader PIDs were not all exposed, so complete reader-PID-union proof remains
+false. ROOT's initial metadata collector failed on a nonexistent remote
+`controls/source-binding.json`; its exact exit 1 is retained. The source binding
+is local-only in this stage. ROOT separately authorized the successful selected
+metadata/import action; neither action launched a guest.
+
+The distinct one-original grant fixed runtime/cleanup/whole deadlines at
+00:27:56.940Z / 00:37:56.940Z / 00:42:56.940Z, without extending the task.
+Whole process 17231 started at 23:58:49.890Z. The author personally viewed the
+public searchable picker, chose **Heroes III Demo**, checked a visible, focused
+target, and clicked ordinary Launch at 00:01:29.487Z. The registered game loaded
+in the worker with 536,870,912-byte memory and accepted New Game. No game state
+was patched. Input here implements compatibility for the emulated Windows
+program; it does not capture the real user's input.
+
+Meaningful gameplay passed in this single original. Personally reviewed
+`06-map-uncovered.png` shows Sorsha at the castle entrance on Day 1 with 20,000
+gold. Two ordinary map clicks moved her to the treasure chest. The reviewed
+`07-chest-arrival.png` offers 2,000 gold or 1,500 experience. Ordinary selection
+and confirmation produced `08-map-reward.png`: gold increased to 22,000, the
+chest disappeared, the hero changed position and revealed terrain expanded.
+Audio observations advanced with active 22,050-Hz playback and nonzero peak/RMS;
+this is numeric playback evidence, not a claim that the author listened.
+
+Ordinary **o** down/up opened System Options. The author reviewed
+`09-system-options.png`, closed and drained diagnostic polling, selected
+**Quit to Desktop**, reviewed `10-quit-confirm.png`, then clicked the ordinary
+affirmative checkmark at 00:06:06.422Z. This proves Quit was requested and
+confirmed, but does not prove a normal guest exit.
+
+Natural retirement failed. The maintained operator made 54 bounded scalar
+observations from 00:06:08.884Z through 00:08:06.667Z. Every final observation
+still reported running/259, live guest worker/thread manager and unreleased
+536-MB memory. Physical KeyO was released and the input queue was empty. The
+strict predicate correctly withheld the complete retirement audit and finish;
+neither was submitted. At 00:08:06.676Z the helper failed with
+`natural retirement not established within bound; no audit/finish`, and its
+actual outer TTY joined with exit 1. Its one stop of whole 17231 returned killed,
+143/SIGTERM at 00:08:06.766Z. Normal guest exit, retirement, awaited finish and
+normal joins are **not passes**. The underlying cause of the continuing guest
+has not been established. No closed endpoint was retried and no second original
+was started. The exact partial failure and all earlier successful input/reward
+responses remain retained together.
+
+The author's independent immutable-custody check verified 361 retained run files
+(1,385,455 bytes), all 717 finite reader responses with actual normal waits,
+byte/hash/readback/fsync and before/after inventories, and all 12 selected local
+PNGs against ROOT's inventory. The actual compiled-module receipt confirms the
+current `d4a4daade…` module. Native cancellation records exit 1 following
+supervisor SIGTERM; Chrome records cancellation and an abnormal close. Four
+whole-owner/watchdog stdout/stderr gzip streams end prematurely and are retained
+unchanged. These are explicit incomplete-stream/normal-join failures, not normal
+finish evidence. `original-partial-author-verification.json` and
+`root-original-custody-author-verification.json` document the partial result.
+
+Final cleanup was independently verified before ROOT stopped the box: 685
+immutable pins, all 133 known native PIDs absent, all seven runtime locks free,
+no namespace processes, and the task workspace `/tmp/h3source-nezUFh` plus owned
+X1 lock/socket absent. Platform ancestor 6185 and X0 were preserved. Complete
+short-reader PID-union coverage remains explicitly false. The author verified
+all retained physical/collector/stop receipts. Box `bx_j64a3md6` reached
+**stopped** at 00:17:49.594Z, stop receipt `stop_9966c03d6eb2abf6`, with its
+original expiry 02:45:33.062Z. ROOT made the single lifecycle stop after evidence
+and physical closure; the worker created no box and performed no box lifecycle
+action. Cleanup success does not change the failed normal guest retirement.
