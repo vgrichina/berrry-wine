@@ -105,3 +105,26 @@ the independent watcher is actually alive. The final component packet is
 SHAf13daa0a, with34 focused controls (25 entry and9 custody). Earlier request
 hashes in this chronological note remain superseded. No host is assigned and
 no API, stage or original has run at this preparation boundary.
+
+ROOT subsequently assigned box `bx_6b97tfu8`, boot
+`cbee02b3-4d0b-4fbd-9d03-5ee7335598c3`, expiry
+2027-01-01T09:02:35.980Z. The actual local binder finished before the06:05
+preparation cutoff. Separate stage and poll grants admitted file work only.
+One detached byte-proof job,12758/`cmd_jkxqqa20z6q8`, reached actual exit0
+with no signal, truncation or OOM; both local TTY entries were awaited to0.
+All796 manifest rows passed,243 from authenticated cache and553 transferred.
+The63 stage and one poll response envelopes were retained RAW-first/fsynced.
+No bootstrap, fresh native fixture, emulator or browser ran.
+
+ROOT's separate postflight verified804 physical pins, all seven toolchain
+checks, all seven free locks and absence of every recorded stage/reader PID.
+The receipt deliberately covers the complete exposed PID union; no universal
+observed helper-PID census is claimed. The exact imported native17459 receipt
+was retained and matched to its physical row. It remains historical only,
+with fresh native qualification false. The author verified the postflight
+and awaited local prepare-ready exit0. The complete original handoff request
+is6073B, SHA-256
+`4270d32410f4eb9faf068d5f8e9d095859ae565511d996f4948934d6d3007dbd`.
+The old preparation authority is expired; a distinct new original phase and
+all four entry grants are still required. Original attempts remain zero at
+this boundary, and ROOT retains host lifecycle custody.
