@@ -102,7 +102,7 @@ async function fixture(module,pid) {
     eq('setter input immutable',observe(cwdInput,128),b);
   }
   function cwd(t,want){
-    const expected=Buffer.alloc(128,0x6b);encode(want,true).copy(expected,16);put(t,cwdOutput,Buffer.alloc(128,0x6b));
+    const expected=Buffer.alloc(128,0x6b);encode(want[0].toUpperCase()+want.slice(1),true).copy(expected,16);put(t,cwdOutput,Buffer.alloc(128,0x6b));
     eq('public current directory length',api(t,'GetCurrentDirectoryW',48,cwdOutput+16),want.length);
     eq('public current directory literal and guards',observe(cwdOutput,128),expected);
   }

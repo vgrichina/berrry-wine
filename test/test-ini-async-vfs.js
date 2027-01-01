@@ -251,4 +251,18 @@ async function compiled() {
   console.log('PASS compiled GetPrivateProfileString A/W: real async VFS, thunk retry, EAX/ESP/output atomicity, one completion, source bytes');
 }
 
-(async () => { await scenario(0); await scenario(1); await lifecycle(); if (!process.argv.includes('--unit-only')) await compiled(); console.log('PASS async-backed profile reads A/W: park, atomic output, original bytes, case/quote/int semantics, one fill'); })().catch(e => { console.error(e.stack); process.exitCode = 1; });
+// A program folder known only through its mounted files is a real folder: a
+// profile written there lands next to the program.
+function mountedFolderWrite() {
+  const memory = new ArrayBuffer(0x20000), mem = new Uint8Array(memory), vfs = new VirtualFS();
+  const host = createStorageImports({ vfs, getMemory: () => memory, exports: { get_image_base: () => IMAGE } });
+  const put = (wa, text) => { mem.set(Buffer.from(text + '\0', 'latin1'), wa); return wa; };
+  vfs.files.set('c:\\games\\mounted\\game.exe', { data: new Uint8Array(1), attrs: 0x20 });
+  const write = file => host.ini_write_string(put(0x100, 'keys'), put(0x200, 'left'), put(0x300, '65'), put(0x400, file), 0);
+  assert.strictEqual(write('C:\\games\\Mounted\\keys.ini'), 1);
+  assert.strictEqual(Buffer.from(vfs.files.get('c:\\games\\mounted\\keys.ini').data).toString('latin1').trim(), '[keys]\r\nleft=65');
+  assert.strictEqual(write('C:\\games\\absent\\keys.ini'), 0, 'a folder that does not exist still fails');
+  assert(!vfs.files.has('c:\\games\\absent\\keys.ini'));
+}
+
+(async () => { mountedFolderWrite(); await scenario(0); await scenario(1); await lifecycle(); if (!process.argv.includes('--unit-only')) await compiled(); console.log('PASS async-backed profile reads A/W: park, atomic output, original bytes, case/quote/int semantics, one fill'); })().catch(e => { console.error(e.stack); process.exitCode = 1; });

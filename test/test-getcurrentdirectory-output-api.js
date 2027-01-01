@@ -102,18 +102,19 @@ async function fixture(module,pid) {
   }
   function query(t,wide,path,raw,p,capacity,label,source=null,exact=false) {
     const inputBefore=source||select(t,path),cwdBefore=vfs.cwd;
+    // Windows reports the drive letter in upper case and, when the buffer has
+    // no room for the NUL, returns the required size and writes nothing.
+    raw=raw[0].toUpperCase()+raw.slice(1);const short=(capacity>>>0)<=path.length;
     const payload=encode(raw,wide),extent=exact?payload.length:128,offset=exact?0:16;
-    const before=Buffer.alloc(extent,0xa7),expected=Buffer.from(before);payload.copy(expected,offset);put(t,p,before);
+    const before=Buffer.alloc(extent,0xa7),expected=Buffer.from(before);if(!short)payload.copy(expected,offset);put(t,p,before);
     const other=p===shared?linear:shared,guard=Buffer.alloc(128,0xb3);put(t,other,guard);put(t,neighbor,guard);
     mem.fill(0xd3,spacer,spacer+256);const decoy=Buffer.from(mem.subarray(spacer,spacer+256));
     const sink=Buffer.alloc(32,0xc5);mem.set(sink,0xf0);
     const cursor=api(t,'SetFilePointer',held,0,0,1);eq('initial held cursor',cursor,1);
     const sentinel=0x67430000+(stats.queries&65535);api(t,'SetLastError',sentinel);
-    try{eq('length '+label,api(t,'GetCurrentDirectory'+(wide?'W':'A'),capacity,p+offset),path.length);}
+    try{eq('length '+label,api(t,'GetCurrentDirectory'+(wide?'W':'A'),capacity,p+offset),path.length+(short?1:0));}
     catch(err){eq('mapped output completes '+label,err.message,'completed');if(stats.exceptions.length<10)stats.exceptions.push({label,wide,error:err.message});t.set_eip(0);t.clear_yield();}
     eq('LastError preserved',api(t,'GetLastError'),sentinel);
-    // Preserve this implementation's existing size-probe/short-buffer policy:
-    // capacity is ignored and the full TCHAR string plus NUL is written.
     eq('whole output '+label,observe(p,extent),expected);
     eq('setter input unchanged',observe(input,128),inputBefore);
     eq('other output unchanged',observe(other,128),guard);eq('neighbor unchanged',observe(neighbor,128),guard);
@@ -144,10 +145,10 @@ async function fixture(module,pid) {
       const payload=encode(path,wide);
       if(full)for(let cut=0;cut<=payload.length;cut++)for(const cap of [0,n,n+1,48])
         query(t,wide,path,path,ranges[2]-cut-16,cap,'nonaffine byte '+cut+' cap '+cap);
-      else query(t,wide,path,path,ranges[2]-payload.length+1-16,n,'nonaffine NUL half');
+      else query(t,wide,path,path,ranges[2]-payload.length+1-16,n+1,'nonaffine NUL half');
       publish(ranges[0]);query(t,wide,path,path,alias+256,n+1,'alias');
       const old=observe(ranges[0]+256,128);publish(replacement);
-      query(t,wide,path,path,alias+256,0,'remapped alias');eq('old alias target unchanged',observe(ranges[0]+256,128),old);
+      query(t,wide,path,path,alias+256,n+1,'remapped alias');eq('old alias target unchanged',observe(ranges[0]+256,128),old);
       const p=api(t,'HeapAlloc',heap,8,payload.length);assert(p);
       try{query(t,wide,path,path,p,n+1,'exact authority allocation',null,true);}
       finally{eq('free exact allocation',api(t,'HeapFree',heap,0,p),1);}
@@ -159,7 +160,7 @@ async function fixture(module,pid) {
       for(const wide of [false,true]){
         const out=wide?path:raw,payload=encode(out,wide);
         for(const p of [linear,shared])query(t,wide,path,out,p,path.length+1,mode+' codepage');
-        for(let cut=0;cut<=payload.length;cut++)query(t,wide,path,out,ranges[2]-cut-16,path.length,mode+' cut '+cut);
+        for(let cut=0;cut<=payload.length;cut++)query(t,wide,path,out,ranges[2]-cut-16,path.length+1,mode+' cut '+cut);
       }
     }
     api(t,'SetFileApisToANSI');
@@ -168,7 +169,7 @@ async function fixture(module,pid) {
         select(t,path);marker(t,relative,dirs.find(([dir])=>dir===path)[1]);
         for(const wide of [false,true]){
           const out=wide?path:ansi;
-          query(t,wide,path,out,shared,0,'unicode shared code units');
+          query(t,wide,path,out,shared,path.length+1,'unicode shared code units');
           for(let cut=0;cut<=encode(out,wide).length;cut++)query(t,wide,path,out,ranges[2]-cut-16,path.length+1,'unicode byte '+cut);
         }
       }
@@ -179,9 +180,9 @@ async function fixture(module,pid) {
         // The existing unmapped writer revisits the same four-byte sink;
         // its code-write notification clears those four bytes on return.
         // Pin that observed baseline policy without normalizing NULL.
-        expected.fill(0,0,4);
+        if(cap>10)expected.fill(0,0,4);
         mem.set(sentinel,0xf0);api(t,'SetLastError',0x74563210);
-        eq('NULL current length',api(t,'GetCurrentDirectory'+(wide?'W':'A'),cap,0),10);
+        eq('NULL current length',api(t,'GetCurrentDirectory'+(wide?'W':'A'),cap,0),cap>10?10:11);
         eq('NULL current sentinel policy',Buffer.from(mem.subarray(0xf0,0xf0+48)),expected);
         eq('NULL LastError preserved',api(t,'GetLastError'),0x74563210);
       }
@@ -218,7 +219,7 @@ async function fixture(module,pid) {
       eq('main TID 1',a.api(a.e,'GetCurrentThreadId'),1);
       // Read the process CWD from a different CPU without setting it again.
       const source=a.observe(a.input,128);
-      for(const wide of [false,true])a.query(a.e,wide,'c:\\','c:\\',a.shared,0,'cross CPU process CWD',source);
+      for(const wide of [false,true])a.query(a.e,wide,'c:\\','c:\\',a.shared,4,'cross CPU process CWD',source);
     }
     a.init(last,16);a.audit(last,'rejoin',false);
     const source=a.select(last,'c:\\orchard\\amber');a.api(last,'SetLastError',0x76543210);
