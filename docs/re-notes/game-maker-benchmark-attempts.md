@@ -769,10 +769,14 @@ run each:
 
 | | Waits / frames, old | Waits / frames, new | fps old -> new |
 |---|---|---|---|
+| **Laptop, load 5-6** | not probed | not probed | **21.9 -> 29.1** |
 | Laptop, load 60-70 | 75 / 75, 9-12 ms each | 0 / 77 | 12.3 -> 12.8 |
 | Boat, no GPU, load 5-10 | 31 / 30, 12-55 ms each | 6 / 45 | 5 -> 6.5 |
 
-**Not measured: a quiet laptop.** One pair at load 10-19 read 20 (old) and 17.7
-(new, with load rising during the run), so no fps gain is claimed there. The
-collision scan was not folded: whether it is needed for a steady 30 depends on
-that quiet reading.
+At load 5-6 the new build held 27-30 fps in every 2 s sample (p10 28.6) and the
+old one 20-23, with the same blocks per frame. An earlier pair at load 10-19 read
+20 (old) and 17.7 (new), with load rising during the new run.
+
+The collision scan was not folded: the game now sits at its own 30 fps limit on
+this laptop, and only this game would gain. A slower device, or heavier levels
+than the opening one, could still need it.
