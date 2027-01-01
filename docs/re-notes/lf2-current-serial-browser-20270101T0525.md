@@ -54,6 +54,14 @@ actual nonce and independent live author-loss/deadline watcher. Five stable
 startup samples at4.2GB RAM/6GB disk and a final sample remain mandatory.
 Preparation expires05:40 UTC; task stop is07:45 UTC. No authority is extended.
 
+Publication pulled new executable VBlank changes from origin into
+`07021153d893597352f0a80297715f8668a7166a`. The local preparation above binds
+the earlier `1898f2938fe5f6d7dd8698b4edce51420c6b15db` source view. Its
+source-window gate therefore refuses fresh current-source admission. ROOT has
+been asked for a new current P0 locked FULL/focused/module/closure packet before
+the author rebinds source metadata. The earlier packet is not relabeled current.
+No host or runtime authority had been supplied when this change was detected.
+
 The intended original remains ordinary public picker/Launch, genuine earned
 stock RGB565 Stage1-5/onward combat, personally reviewed changed scenes,
 advancing original audio and balanced input. Ordinary Escape is due by minute17
