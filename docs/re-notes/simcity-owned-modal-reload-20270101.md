@@ -152,3 +152,22 @@ All115 immutable runtime pins remain exact. The whole child joined1/null,
 watchdog joined0 and compressed pipes reached EOF/fsync. Desktop cleanup
 waits/absence are recorded, but its pass flag is false. These are failed-run
 cleanup facts, not ordinary Exit or normal gameplay joins.
+
+The first physical proof covered all22 author command handles but omitted
+native parent47691 from the fuller retained process-record union. The failed
+offline check and first proof are preserved. Root's finite file-only
+supplement then verified542 source/evidence pins and59 recorded native PIDs
+absent, covering all58 author-union PIDs including47691 plus Root's collector.
+All seven leases were simultaneously free; namespace processes, workspace
+and X1 were absent. This is an explicitly scoped union, not a universal
+process census. The author verified the supplement's actual RAW response,
+hash, decoded agreement and collector exit0/null with no leak.
+
+Root retains running box `bx_mj4tw6sh`, expiry
+`2027-01-01T12:03:41.051Z`, and the sc1000/sc0835 caches for the successor.
+The author created no box, performed no lifecycle action and has no box stop
+receipt (`null`). No archive or namespace removal is claimed. The initial
+findings were published as `ba44e7d87`; this cleanup supplement preserves the
+failed original and does not qualify its unfinished route. Ownership is
+released after final local evidence sealing; no further runtime is authorized
+in this task.
