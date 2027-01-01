@@ -72,3 +72,11 @@ ordinary Escape by runtime minute 17, full 16-host/7-alias/input retirement
 census, actual finish and normal whole joins are **UNRUN** pending distinct
 ROOT authority. This task has created no box: box ID, state, expiry and stop
 receipt are all null at this preparation checkpoint.
+
+At the 05:05 UTC preparation-authority expiry, ROOT had supplied no LF2 host
+binding or phase grant. The worker closed preparation without any API call,
+allocation, emulator, browser or guest run. The caller fix is prepared and
+tested locally; the requested runtime work remains unrun. A separate fresh
+ROOT authority and admission are required to continue. No old authority was
+extended and no endpoint was contacted. The final result records this shortfall
+and null box ID/state/expiry/stop receipt.
