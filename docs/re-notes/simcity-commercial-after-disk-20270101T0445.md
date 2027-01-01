@@ -60,5 +60,56 @@ and initial pre-correction metadata remain preparation history, not runtime
 failures. ROOT must bind the corrected source hash with distinct actual host,
 stage and original grants; the earlier host metadata has not been consumed.
 
-Runtime outcomes and final host custody will be recorded after the separately
-authorized scope, or reported explicitly as unrun if authority is unavailable.
+## File stage passes; original scope fails before owner launch
+
+ROOT's replacement host binding supplies fresh box `bx_ncgb784h`, boot
+`0c8eabf7-64ae-44da-8e8c-a9687a480f92`. The first, superseded host metadata
+was never consumed. The one distinct file stage uses 272 verified cache rows
+and 71 cold rows. Its 40 chunks contain 2574297 compressed bytes, SHA-256
+`0270bd25b8db3e195f743ba5fbfcf460496dd42c6ac255d21d57cc74fd74f7eb`.
+Actual process 14595 / `cmd_opoxt4ucd5mh` exits 0/null at 04:51:02Z with
+all 343 file pins passing and no truncated output. Both local stage and poll
+invocations exit zero. This is file staging, not guest or native completion.
+
+ROOT's separate RAW metadata/import and physical custody passes the author's
+verification: 352 physical pins, recorded processes absent and seven locks
+free. The seven actual toolchain checks pass. The native reference 23572 is
+explicitly historical data only; no new native qualification runs. The
+maintained readiness helper initially expects an absent local metadata alias;
+a byte-identical, fsynced copy of ROOT's actual cache/toolchain proof supplies
+that path without changing caller code or authority.
+
+ROOT then supplies a distinct original grant, all four operation grants and
+an independent live finite watchdog before allocation. The fixed runtime,
+cleanup and whole deadlines are 05:13:40.337Z, 05:23:40.337Z and 05:28:40.337Z.
+Local verification of all four upfront grants passes. There is one consumed
+original admission and **zero guest or browser launches**.
+
+The first metadata POST, `cmd_yczsxtfmtael`, exits 126/null at 04:54:45Z.
+Its complete retained response has empty stdout and reports
+`/usr/bin/bash: Argument list too long`. The author's expanded exact artifact
+allowlist has 1030 paths. The current launcher embeds the base64 metadata
+payload twice, producing 133718 JavaScript bytes and a 133847-byte shell
+command. This exceeds the usual 131072-byte Linux per-argument limit. The
+untruncated 126 response is the first observed failure; no emulator or game
+defect is established. The missing final command-size gate is a caller
+shortfall, not a resource-floor failure.
+
+`original-job` does not exist: the metadata command fails before submission
+of `remote-launch.cjs`, so no native owner, desktop, browser, original guest,
+transport probe or early guest sample exists. The local launch invocation
+actually exits 1 and publishes `runtime-scope-closed.json`. No endpoint is
+contacted after failure, and no retry, altered grant, shortened allowlist or
+alternative transfer is attempted in this closed scope.
+
+Commercial growth, original effects, new balanced gameplay input, Save/reload
+of the same earned city, ordinary dirty Exit, complete browser retirement
+censuses, actual awaited finish and normal runtime joins are all **UNRUN**.
+The passing 0320 CLI history and the separate 0410 disk cancellation remain
+unchanged. A future fresh caller needs a bounded metadata transport or an
+equivalent size-safe publication method with pre-HTTP size checks; it needs
+new authority and cannot resume this scope.
+
+ROOT's independent final physical closure and host stop receipt are pending;
+the worker makes no normal runtime or box-cleanup claim until that evidence
+arrives. All unique stage and failure responses are already retained locally.
