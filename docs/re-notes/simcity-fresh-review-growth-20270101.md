@@ -174,6 +174,14 @@ commercial development and budget confirmation remain unearned. This does not
 erase the proven caller refusal, ordinary Save/reload, early ordinary Exit,
 both full census/input pairs or normal cleanup.
 
+Final awaiting of auxiliary local board-watcher tool session 39176 returned
+exit **143**, with no output. Its cause/sender is unestablished; it is not a
+normal join. Exact `/proc` matching found no remaining instance of the owned
+watcher. The retained complete-line log was hashed, read back and fsynced;
+`board-watch-join.json` records the failure. No replacement watcher or runtime
+retry was started. All actual game/runtime joins remain normal, but the result
+sets `allNormalJoins:false` for the wider task because of this auxiliary join.
+
 ## Verification and recovery
 
 All three complete inert routes passed: retained stale budget generations,
