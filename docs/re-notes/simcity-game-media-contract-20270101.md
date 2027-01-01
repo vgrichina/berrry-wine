@@ -141,3 +141,12 @@ and its 65625 generation-89 child. No emulator regression is inferred from
 this identity change. The known exposed PID union is retained with
 `completeObservedPIDUnion: false`; it does not claim every short-lived PID
 was observed. ROOT final host verification and archive follow separately.
+
+ROOT final physical verification passed **549** source/metadata/runtime pins,
+**56 recorded PIDs absent**, all seven locks free, temporary display/workspace
+paths absent, and the owned namespace verified then removed. The independent
+ROOT observer retired. Box `bx_vbwreph9` is **stopped**, expiry
+`2027-01-01T08:59:08.659Z`, stop receipt `stop_13d8cc02835f6d73` completed
+at `2027-01-01T06:17:51.332Z`. Its archive snapshot completed. Named RAW and
+decoded physical, stop, archive and custody receipts are retained in
+`root-final-custody/`. Cleanup is complete; gameplay acceptance remains failed.
