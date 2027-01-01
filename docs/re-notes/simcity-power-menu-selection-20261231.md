@@ -87,6 +87,49 @@ new dispatch continuation; the reviewed lifetime is recorded in
 `tools/callback-ownership-reviews/20270101T001600Z-win16-popup-notifications.json`.
 Five existing union-gate source line anchors moved mechanically.
 
-This establishes a production fix for the reproduced RMTOOLS selection
-contract. No fresh original-game run has yet been admitted in this task;
-actual plant placement, its charge and powered growth remain unproved.
+The production fix is published as `c7d51d7e4768c8955d927ec5dac4cbf979d0fd29`.
+The shipped tail module is
+`da57c0bd2523ae18454f657d8da108b890125f584af06ffa81f10704301f7070`;
+the compatibility module is
+`05e4f1fbb6be46190cb023c1e1b861ceb333fce28102819fa822c500b496d7b2`.
+The intermediate direct-compile candidate is distinct from this shipped pair.
+
+## Separately granted original-game validation
+
+ROOT admitted one fresh local registered `simcity_win3x` CLI run after
+publication. It loaded the shipped tail module and the original SCW/RMTOOLS,
+with 43 nonmusic assets and Music=No. Ordinary Start New City created an Easy
+city with $20,000; no imported save, snapshot, guest-memory patch or direct API
+selection was used. Selected captures and the durable completed command
+exchanges are retained in the same run directory.
+
+- `04-power-menu.png` shows the ordinary Coal/Nuclear popup. Clicking
+  `(110,322)` changes the status to Coal power plant:$3000 in
+  `05-coal-selected.png`, batch530.
+- The first map click `(190,235)` activates the map without charging;
+  `06-coal-built.png` records that intermediate state despite its intended
+  filename. A second ordinary click at the same coordinates builds the visible
+  Coal plant and reduces funds from $20,000 to $17,000 in
+  `07-coal-map-charge.png`, batch690.
+- Reopening the popup and clicking `(110,341)` changes the status to Nuclear
+  reactor:$5000 in `09-nuclear-selected.png`, batch820. Clicking `(280,235)`
+  builds the visible reactor alongside the Coal plant and reduces funds from
+  $17,000 to $12,000 in `10-nuclear-placement.png`, batch900.
+
+These observations resolve the concrete original-game selection and placement
+charge blocker. Power connections, powered growth, Save/reload, sound and
+performance were not established by this run; the earlier2240 failed outcome
+remains historical evidence.
+
+The exit attempt failed separately. Ordinary File Exit reached the game's
+"Are you sure you want to exit?" dialog, personally reviewed in
+`11-exit-save-prompt.png` (an exit confirmation, despite the filename).
+Unfreezing consumed the remaining 200,000-batch allowance before the Yes click
+was acknowledged. The CLI exited code0/null at that bound; this is not a normal
+guest Exit. The maintained queue reports `control scope closed`, the local
+operator's error handler then reports its nonexistent `client.cancel` method,
+and the native supervisor and operator both actually join1. No finish or normal
+Quit is claimed. The scope was closed without retry or further endpoint access;
+both log streams reached EOF, finished gzip and fsynced, the native receipt
+reports no leaks, and the task temporary directory was removed. No box was
+created or assigned.
