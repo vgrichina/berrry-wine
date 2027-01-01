@@ -156,3 +156,11 @@ emulator defect claim, runtime retry or hot edit. Tracked changes are this
 documentation only; the verified current P00530 FULL53 is reused, with no new
 build campaign. The final local record is written last, then ownership is
 released and this worker stops.
+
+The required strict publication pull subsequently merged upstream Game Maker
+changes (`43b82af2e`, merge `36fc61c24`) after this runtime was closed. The
+tested source is the frozen `21dc2d331` / P00530 build; it must not be relabeled
+as acceptance of the newly merged source. The final source-window record and
+binary Git delta preserve this boundary. ROOT was notified before further
+fresh grants. This worker changed no tracked runtime code and ran no new build
+or emulator campaign after publication.
