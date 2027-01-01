@@ -50,7 +50,7 @@ requires five actual4.2GB samples and an immediate final sample before core
 allocation, retaining the6GB disk floor. The original controller and balanced
 input rules remain unchanged.
 
-Twenty-nine focused local controls pass: actual wrapper-to-production-entry
+Thirty-two focused local controls pass: actual wrapper-to-production-entry
 paths at explicit inert boundaries; actor/source/nonce/clock agreement and
 refusals; exact lazy transport serialization and oversized refusal before
 key/HTTP; durable RAW-before-decode and malformed/truncated response closure;
@@ -77,3 +77,23 @@ No tracked emulator/build/test code changed; the task-specific wrappers and
 run-dependent local tests live in ignored evidence. This note is the only
 tracked change. Box ID/state/expiry/stop receipt are null until actual
 assignment. P1 remains open.
+
+Final nested-custody integration found that Cave’s existing RAW reader requires
+an arrayBuffer/body response contract in addition to JSON/text. The outer
+retaining fetch now exposes arrayBuffer and headers from the already durably
+retained exact bytes. An actual Cave lazy-client call through both outer and
+inner RAW custody layers passes locally, bringing the affected total to30.
+The initial29-check packet remains preserved as superseded; the current
+component request is SHA09263ec5. No API or runtime was contacted.
+
+The final prepared-READY check also binds the exact imported historical
+`fixtures-native/receipt.json` hash required by the unchanged Cave owner.
+Missing or mismatched import metadata refuses locally. This is the31st
+affected check, with no new native run or qualification claim. The current
+component request is SHAa1460198, superseding09263ec5.
+
+The frozen final entry packet is SHAaab9bc75, with32 affected local checks.
+The final custody check verifies bounded SHA readback and fsync of every
+owned nested artifact directory after the maintained file copy. This adds
+no endpoint permission and does not change Cave controller behavior. All
+previous request versions remain explicitly superseded.
