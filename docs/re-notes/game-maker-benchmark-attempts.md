@@ -821,3 +821,36 @@ Native code of the new functions (x64): `$g7_scan` 5.3 KB Ion / 11.6 KB V8, no
 indirect calls, 37 / 39 direct ones (page translation, budget, exits);
 `$g7_aclr` 0.9 KB / 7.6 KB. Test: `test/test-gm-scan-fold.js` (three runners, all
 45 loops, every batch budget).
+
+## Native GML evaluator, GM 8 and GM 7 (2027-01-01): not worth turning on
+
+Question: does evaluating GML expression trees natively (`--gm-fold` bit 7,
+`src/10-helpers-gml-eval.wat`, off by default) pay, and should it cover GM 7?
+Same wasm, mask 0xC7F (off) vs 0xCFF (on), `--branch-clock`, equal blocks,
+presents and draws in every pair. User CPU, runs of a pair side by side on Boat.
+
+| game | window | off (s) | on (s) | change | calls native |
+|---|---|---|---|---|---|
+| Viriax (GM 8, level 1) | 4000..6000, 250 presents | 15.90 / 13.37 / 12.55 | 15.35 / 13.10 / 12.34 | -3.5 / -2.0 / -1.7% | 89% |
+| 8bit Killer (GM 7, prototype) | 7000..7500, 100 presents | 3.02 / 2.77 | 3.20 / 3.01 | **+6 / +9%** | 85% |
+
+An off/off null pair of 8bit Killer differed by 1-3%, so Viriax's gain is
+barely outside noise. Spelunky was not rerun: it measured as noise before
+(spelunky-classic.md), as did Mines 3.
+
+- **GM 7 port.** The GM 7 runner's evaluator (0x52b710) is the GM 8 source at
+  other addresses, and the same bytes in every GM 7 game hashed (five; 18 exe
+  files have the entry bytes there). Differences: instance fields (+0x10c
+  variable list, +0x58/+0x60 x/y, +0xd1 visible), the binary node's frame, and
+  comparisons test a-b against 0 exactly where GM 8 has +-1e-13. The prototype
+  evaluated 3.67M of 4.30M calls with no value, register, flag or clock
+  mismatch. Not landed; patch: `scratch/runs/20270101-gml-eval/gm7-evaluator.patch`.
+- **Why it loses.** Profiled, on vs off: the compiled-tier side falls by about
+  0.2 s of 3.06 s, and guest reads (`$gl32`, `$g2w_slow`, page lookups),
+  leaving the tier and refused plans add more than that. A free evaluator would
+  gain about 6%. Calls average 1.5 nodes: too little work per entry.
+- **Open bug if anyone enables it:** `--gml-diff` finds rare x87 status-word
+  mismatches (Viriax 10 of 320,359; 8bit Killer 1,347 of 3,669,399). Cause not
+  investigated.
+- What is left in 8bit Killer's frame is flat: `$uop_fast` 29%, nothing else
+  above about 5%.
