@@ -91,6 +91,13 @@ owned queue process1699347 exit0/null, no termination, no tracked leak and no
 disk/observer failure. The observer itself is subsequently absent; an external
 join of that observer is not claimed.
 
+The separate host-only messageboard watcher tool8072 later returned143 with
+no watcher-owned join receipt. Its PID was not recorded, its signal sender
+and timing remain unknown, and an exact-command scan found no survivor. A stop
+file had been requested before reading that actual tool completion. No kill,
+retry or replacement watcher followed. This auxiliary UNKNOWN is retained
+separately from the requested game runtime chain's actual successful joins.
+
 All six exposed runtime identities are absent from `/proc`, slot2 is free,
 and the owned disk-backed temporary directory is removed. Minimum sampled RAM
 was3231485952 bytes and disk7999299584 bytes. Complete discovery of every
