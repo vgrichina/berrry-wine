@@ -301,3 +301,10 @@ async batch (exact: values only, applied in order before the next blocking
 call). Frequency stays blocking because it re-bases the guest-clock cursor.
 Box Chrome: main Worker wait went from 145 to 15 ms/s
 ([worker-sync-rpc-census-20261215.md](worker-sync-rpc-census-20261215.md)).
+
+## Hot loop is the frame wait (2026-12-31)
+
+The loop that takes about half the code steps (`0x40f8be` in the unpacked
+image) polls `[0x4d2d80]` for the next 50 Hz timer tick. The main Worker reads
+84% busy mostly because of that wait. The game paces itself; there is nothing
+to speed up. Evidence: `scratch/runs/20261231-five-game-bench/`.

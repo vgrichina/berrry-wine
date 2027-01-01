@@ -3122,3 +3122,16 @@ scopes and physical closure are retained; busy-speed/perf-suite remain open.
 ## UT348 native-window prerequisite qualified; original disk-guard interruption (2026-12-25)
 
 [Native-window ownership report](ut348-native-window-owner-20261225.md): maintained repair `668ea3033`/`cb44970ff`,69 self-contained/discovered controls and normal physical locked FULL pass. Complete raw census precedes assertions; exact current Chrome PID/start/UID/profile, typed top-level role, active/focus ownership and ancestry fail closed on ambiguity. Two failed fresh scopes remain preserved. ROOT’s explicit amendments authorize the third distinct fixture, which passes trusted locked native motion through production immediate/buffered DirectInput plus all four paired trusted key/button edges and exactly-once production edges, then closes normally. The sole original reaches ordinary Practice/defaultDM-MorpheusDEMO/Start/Fire, active arena/opponents, firing/ammunition changes, bound arrow movement, falls/score penalties and advancing nonzero audio. No earned player hit/frag or definitive HP consequence is established. The6GB disk guard interrupts before ordinary Quit/Exit0/unforced retirement/census/actualfinish; those remain UNREACHED. Nativeexit1/noleaks, Chromeexit0/bothEOF,398PID absence, five free locks and owned workspace removal pass failure closeout; normal whole joins do not. No original retry or manual disk recovery occurs. Earlier fixture identities remain UNKNOWN; current typed notification is not used to invent an earlier cause.
+
+## Chrome fps and where time goes (2026-12-31)
+
+One run each on an M1 that other jobs kept busy, so read the fps as low
+estimates.
+
+| Game | Load | Still | Moving | Worker busy | Largest costs |
+|---|---|---|---|---|---|
+| UT 348 | 16-20 | 24.2 | 32.5 (slowest tenth 21) | 95% | `$uop_fast` 43%, no single target |
+| UT2003 | 17-19 | 6.9 | 6.3 | 96% | `$uop_fast` 49%, `$uop_code_write_scan` 7.3%, `$uop_run` 5.9% |
+
+`$uop_code_write_scan` is the only generic lead here; not investigated.
+Evidence: `scratch/runs/20261231-five-game-bench/`.
