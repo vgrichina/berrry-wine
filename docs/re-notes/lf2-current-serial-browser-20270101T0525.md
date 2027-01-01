@@ -37,8 +37,9 @@ Physical verification covers168 compiler inputs,196 canonical files,
 895 extended source paths,524 LF2/support media paths and2253 manifest
 agreements. Current P0 locked FULL53 remains the existing source qualification;
 this task has changed no tracked executable code and makes no fresh native claim.
-Tail module is `59235635fd9a2e911a4010e036f29dfdd3dfeaf22c8cd23d307f4e902b130b85`;
-compatibility module is
+The initial preparation's tail module was
+`59235635fd9a2e911a4010e036f29dfdd3dfeaf22c8cd23d307f4e902b130b85`;
+its compatibility module was
 `36bae26e6772dedde8de6440739cfd99c7d1c662f5a191f641088be8d8b111d2`.
 
 An initial local guard verification correctly refused a stale relative0255
@@ -57,10 +58,20 @@ Preparation expires05:40 UTC; task stop is07:45 UTC. No authority is extended.
 Publication pulled new executable VBlank changes from origin into
 `07021153d893597352f0a80297715f8668a7166a`. The local preparation above binds
 the earlier `1898f2938fe5f6d7dd8698b4edce51420c6b15db` source view. Its
-source-window gate therefore refuses fresh current-source admission. ROOT has
-been asked for a new current P0 locked FULL/focused/module/closure packet before
-the author rebinds source metadata. The earlier packet is not relabeled current.
-No host or runtime authority had been supplied when this change was detected.
+source-window gate refused fresh current-source admission. ROOT subsequently
+supplied the completed0530 P0 packet and authorized source-only rebinding before
+the unchanged05:40 cutoff. The author authenticated actual locked FULL53,
+focused checks, completed result and all source/module pins under the shared
+preparation memory lock. The fresh source view is
+`1f31cc20f37a29bb3509383d4d1cccddad505266`:168 compiler inputs,196 canonical
+files and896 extended paths, including the new VBlank test. Current tail is
+`ad455ae06cab4400d6a38e9be3460a46e51d8df54779990edd9b01ade1f3ad5d`;
+current compatibility module is
+`941266bc156db28bea46999855cde81b13495f260e10a62d2edb5362166e77ed`.
+All62 syntax checks pass; the affected12 source-entry and10 dependency checks
+were rerun normally. The90-control total remains unchanged. The earlier refusal
+is retained as historical evidence. No host or runtime authority had been
+supplied at the refreshed preparation checkpoint.
 
 The intended original remains ordinary public picker/Launch, genuine earned
 stock RGB565 Stage1-5/onward combat, personally reviewed changed scenes,
