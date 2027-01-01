@@ -419,7 +419,11 @@
   ;;   0x80 SVC39: LAHF and RDTSC (07e kind 39) in the tier, each one 108
   ;;       SSER service op running its threaded handler (LAHF after the
   ;;       incoming flag record is written to the globals)
-  (global $uop_opt2 (mut i32) (i32.const 0x59))
+  ;;   0x100 SCAN: a linear dword search (cmp [p],v / jz / inc i / add p,4 /
+  ;;       cmp i,n / jl) gets 163 SCANSKIP at its loop head, which jumps over
+  ;;       the passes that can neither match nor be the last
+  ;;       (07e $uc_scan_regs; uop-tier-design section 59)
+  (global $uop_opt2 (mut i32) (i32.const 0x159))
   ;; An observer the seams serve was just armed ($dao_status or
   ;; $pending_armed went non-zero): programs compiled without seams under
   ;; 0x2 would skip it, so every program and verdict of this instance goes.
@@ -1685,6 +1689,86 @@
   (global $uop_io_w      (mut i32) (i32.const 0))
   ;; Indexed-color blitters. Each service proves all touched spans before
   ;; writing, then returns to the ordinary uops if any guard fails.
+  ;; 163 SCANSKIP regs (--uop-opt2 0x100): at the head of
+  ;;   H: cmp [p],v ; jz out ; inc i ; add p,4 ; cmp i,n ; jl/jb H
+  ;; move p and i over k whole passes and return k, for which the caller
+  ;; charges 2k blocks (each pass's jz and back edge, on either clock). The
+  ;; program's own code then runs the pass that matches or the last one, so
+  ;; every exit, flag and fault is its; at H the flags are dead (its cmp
+  ;; writes them all). k stops before a match, before the last pass, and while
+  ;; the budget still pays, so no batch end falls inside the skip. Only reads
+  ;; the loop would make are made, a page at a time; one $gmf_xl does not
+  ;; vouch for (shared heap, surface, absent page) stops it there.
+  ;; regs: p | v<<3 | i<<6 | n<<9. i and n must be non-negative, where the
+  ;; signed and the unsigned back edge agree.
+  (global $uop_scan_runs (mut i32) (i32.const 0))
+  (global $uop_scan_passes (mut i64) (i64.const 0))
+  ;; 0 skips made, 1 passes skipped (low 32 bits)
+  (func (export "uop_scan_stats") (param $k i32) (result i32)
+    (if (local.get $k) (then (return (i32.wrap_i64 (global.get $uop_scan_passes)))))
+    (global.get $uop_scan_runs))
+  (func $uop_scan_skip (param $budget i32) (param $regs i32) (result i32)
+    (local $rp i32) (local $ri i32) (local $p i32) (local $v i32) (local $i i32) (local $n i32)
+    (local $max i32) (local $k i32) (local $at i32) (local $end i32) (local $stop i32)
+    (local $vv v128)
+    (local.set $ri (i32.add (global.get $reg_base)
+      (i32.shl (i32.and (i32.shr_u (local.get $regs) (i32.const 6)) (i32.const 7)) (i32.const 2))))
+    (local.set $i (i32.load (local.get $ri)))
+    (local.set $n (i32.load (i32.add (global.get $reg_base)
+      (i32.shl (i32.and (i32.shr_u (local.get $regs) (i32.const 9)) (i32.const 7)) (i32.const 2)))))
+    (if (i32.or (i32.lt_s (local.get $i) (i32.const 0)) (i32.le_s (local.get $n) (local.get $i)))
+      (then (return (i32.const 0))))
+    (local.set $max (i32.sub (i32.sub (local.get $n) (local.get $i)) (i32.const 1)))
+    (local.set $k (i32.shr_s (i32.sub (local.get $budget) (i32.const 2)) (i32.const 1)))
+    (if (i32.lt_s (local.get $k) (local.get $max)) (then (local.set $max (local.get $k))))
+    (if (i32.lt_s (local.get $max) (i32.const 4)) (then (return (i32.const 0))))
+    (local.set $rp (i32.add (global.get $reg_base)
+      (i32.shl (i32.and (local.get $regs) (i32.const 7)) (i32.const 2))))
+    (local.set $p (i32.load (local.get $rp)))
+    (if (i32.and (local.get $p) (i32.const 3)) (then (return (i32.const 0))))
+    (local.set $v (i32.load (i32.add (global.get $reg_base)
+      (i32.shl (i32.and (i32.shr_u (local.get $regs) (i32.const 3)) (i32.const 7)) (i32.const 2)))))
+    (local.set $vv (i32x4.splat (local.get $v)))
+    (local.set $k (i32.const 0))
+    (global.set $gmf_bad (i32.const 0))
+    (block $done (loop $page
+      (br_if $done (i32.ge_u (local.get $k) (local.get $max)))
+      (local.set $at (i32.add (local.get $p) (i32.shl (local.get $k) (i32.const 2))))
+      ;; the passes whose dword is on this page
+      (local.set $end (i32.shr_u (i32.sub (i32.const 0x1000) (i32.and (local.get $at) (i32.const 0xFFF))) (i32.const 2)))
+      (if (i32.gt_u (local.get $end) (i32.sub (local.get $max) (local.get $k)))
+        (then (local.set $end (i32.sub (local.get $max) (local.get $k)))))
+      (local.set $stop (call $gmf_xl (local.get $at) (i32.const 4)))
+      (br_if $done (i32.or (global.get $gmf_bad) (i32.eq (global.get $gmf_xpg) (i32.const 1))))
+      (local.set $at (i32.add (local.get $at) (local.get $stop)))
+      (local.set $end (i32.add (local.get $at) (i32.shl (local.get $end) (i32.const 2))))
+      (local.set $stop (local.get $at))
+      (block $found
+        (block $tail (loop $wide
+          (br_if $tail (i32.lt_u (i32.sub (local.get $end) (local.get $at)) (i32.const 32)))
+          (br_if $tail (v128.any_true (v128.or
+            (i32x4.eq (v128.load align=4 (local.get $at)) (local.get $vv))
+            (i32x4.eq (v128.load offset=16 align=4 (local.get $at)) (local.get $vv)))))
+          (local.set $at (i32.add (local.get $at) (i32.const 32)))
+          (br $wide)))
+        (loop $one
+          (if (i32.lt_u (local.get $at) (local.get $end))
+            (then
+              (br_if $found (i32.eq (i32.load (local.get $at)) (local.get $v)))
+              (local.set $at (i32.add (local.get $at) (i32.const 4)))
+              (br $one))))
+        (local.set $k (i32.add (local.get $k)
+          (i32.shr_u (i32.sub (local.get $at) (local.get $stop)) (i32.const 2))))
+        (br $page))
+      (local.set $k (i32.add (local.get $k)
+        (i32.shr_u (i32.sub (local.get $at) (local.get $stop)) (i32.const 2))))))
+    (if (local.get $k)
+      (then
+        (i32.store (local.get $rp) (i32.add (local.get $p) (i32.shl (local.get $k) (i32.const 2))))
+        (i32.store (local.get $ri) (i32.add (local.get $i) (local.get $k)))
+        (global.set $uop_scan_runs (i32.add (global.get $uop_scan_runs) (i32.const 1)))
+        (global.set $uop_scan_passes (i64.add (global.get $uop_scan_passes) (i64.extend_i32_u (local.get $k))))))
+    (local.get $k))
   (global $uop_palette_span32_hits (mut i32) (i32.const 0))
   (global $uop_palette_counted_hits (mut i32) (i32.const 0))
   (func (export "uop_palette_stats") (param $counted i32) (result i32)
@@ -1965,6 +2049,13 @@
         (call $pending_pop (i32.load offset=4 (local.get $pc))
           (i32.load (i32.load offset=8 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L)))
+      ;; 163 SCANSKIP registers (--uop-opt2 0x100)
+      (if (i32.eq (local.get $op) (i32.const 163))
+        (then
+          (local.set $budget (i32.sub (local.get $budget)
+            (i32.shl (call $uop_scan_skip (local.get $budget) (i32.load offset=4 (local.get $pc))) (i32.const 1))))
+          (local.set $pc (i32.add (local.get $pc) (i32.const 8)))
+          (br $L)))
       ;; 161 PALETTE32 registers displacement continuation (--uop-opt2 0x20).
       (if (i32.eq (local.get $op) (i32.const 161))
         (then
@@ -3770,6 +3861,8 @@
                   ;; 161 PALETTE32, 162 PALETTECOUNTED (--uop-opt2 0x20):
                   ;; $uop_run's palette services
                   $svc $svc
+                  ;; 163 SCANSKIP (--uop-opt2 0x100): $uop_run's $uop_scan_skip
+                  $svc
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip

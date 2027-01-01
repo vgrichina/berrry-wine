@@ -730,3 +730,27 @@ tier on, compiled blocks are missing from the total. The allocator is the shared
 cost of the two CPU-bound games. FLaiL's exact allocator bytes are in the same
 17 programs and no others of 4,060; other Delphi versions may carry a variant
 that would need its own signature (not checked). Shares are blocks, not time.
+
+## What still limits the CPU-bound GM games (2026-12-31, run 20261231-gm-remaining-perf)
+
+Chrome on the laptop, 8 s profile in play, one run each, before the change below.
+Shares are of the main thread.
+
+| Game | fps | x86 engine | Drawing (JS + WebGL) | Idle | Main cost |
+|---|---|---|---|---|---|
+| L'Abbaye des Morts | 35.5 | 74% | <1% | 1% | one list search, 70% of blocks |
+| Viriax | 58 | 70% | 5% | <1% | at its rate |
+| Verminest | 40 | 61% | 5% | 1% | spread over the runner |
+| 8bit Killer | 17 | 59% | 3.5% | 9.5% | collision scan (section above) |
+| FLaiL | 35.5 | 50% | 9.5% | <1% | Delphi allocator; lock releases in JS |
+| Jumper Three | 46 | 46% | 14.6% | 1% | allocator; one draw per sprite |
+
+**L'Abbaye: 35.5 and 37.5 -> 44.4 and 44.6 fps.** Its "add to list if absent"
+loop (`0x407a30`) now skips to the match in the uop tier (uop-tier-design
+§59). The main thread is 15% idle afterwards. The rest is flat: outside that
+loop the hottest 256-byte page holds 14% of blocks, and SSE handlers that run
+threaded are about 8% of time.
+
+8bit Killer read 17 fps here against 20-28 earlier; the cause was not looked
+into. FLaiL spends about 3% in `criticalSectionReleased`, which walks the
+threads in JS on every lock release.

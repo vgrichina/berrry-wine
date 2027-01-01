@@ -5015,6 +5015,7 @@ of the µop stack still had to be landed default-on.
 | mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
 | eviction strike rule `--uop-evict-strikes=2:4096:2048` (unpaid evictions keep a head threaded, per instance) | **on** since 2026-12-13; `--uop-evict-strikes=0` | §50 |
 | a churning worker cuts a bigger arena from its own threaded-code cache (`--uop-opt2` 0x40) | **on** since 2026-12-18; `--uop-opt2=0x19` | §58 |
+| a linear dword search skips its non-matching passes (`--uop-opt2` 0x100) | **on** since 2026-12-31; `--uop-opt2=0x59` | §59 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
 | MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
 
@@ -10237,3 +10238,41 @@ median 18.74 s -> 15.50 s (-17.3%). UT2003's msvcr70 qsort driver on the
 default clock: cmp-out 114142 -> 519, as on the branch clock. `$uop_fast`:
 SpiderMonkey +24 bytes, V8 unchanged. Evidence:
 `scratch/runs/20261221-braid-retx-block-clock/`.
+
+## 59. A linear dword search skips to its match (`--uop-opt2 0x100` SCAN, default on, 2026-12-31)
+
+```
+H: cmp [p],v ; jz out ; inc i ; add p,4 ; cmp i,n ; jl/jb H
+```
+
+L'Abbaye des Morts runs this loop (`0x407a30`, add to a list if absent) about
+466k times a frame: 70% of its blocks. The general pattern is in 430 of the
+4,040 corpus programs scanned (`scripts/idiom.js` in the run folder). Presence
+is not cost: no game but L'Abbaye has been measured to gain.
+
+`$uc_scan_regs` (07e) matches the two blocks: either compare encoding, `inc`
+and `add` in either order, distinct registers, no ESP, both blocks whole in the
+region. It then puts op 163 SCANSKIP in front of the ordinary code at H.
+`$uop_scan_skip` (07d) searches with SIMD, one guest page at a time, and
+advances i and p over k passes. It stops before a match, before the last pass
+and before the batch budget, so the program's own ops run the pass that leaves.
+Exits, flags and faults are therefore theirs, and flags are dead at H because
+its `cmp` rewrites them all. It charges 2k blocks, as the passes would. Under
+four passes, an unaligned p, or an unmapped page means no skip.
+
+Threaded code is unchanged. Nothing is written and no host call is made.
+
+| | before | after |
+|---|---|---|
+| that loop, 960 entries, arm64 | 16.3 ns/pass | 0.72 ns/pass |
+| call with 1 / 5 / 16 / 64 entries | 114 / 192 / 387 / 1149 ns | 113 / 143 / 147 / 321 ns |
+| L'Abbaye in Chrome, median fps | 35.5, 37.5 | 44.4, 44.6 |
+
+The second "before" fps run started under a much higher load average (21.9).
+Viriax held 58 fps. Native code, x64 only: `$uop_scan_skip` is 1,600 bytes in V8 and 683 in
+SpiderMonkey, with the SIMD compare inline in both; `$uop_run` grew 64 and 59
+bytes, `$uop_fast` 0 and 8.
+
+Test: `test/test-uop-scan-skip.js` compares threaded, tier, and tier with the
+op: registers, flags and every batch stop, on both clocks.
+Evidence: `scratch/runs/20261231-gm-remaining-perf/`.
