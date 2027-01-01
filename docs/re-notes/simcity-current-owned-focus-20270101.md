@@ -65,3 +65,90 @@ Fresh commercial growth, original effects/input, disk Save/readback/reload,
 ordinary dirty Exit, both full RAW16/host7alias/input censuses, exactly one
 awaited finish and all normal joins require a fresh authorized original.
 They are not claimed from preparation or the earlier loaded-city progress.
+
+## Granted stage and failed original admission
+
+ROOT assigned `bx_naz9sb6j`, boot `229a673e-8921-4ec9-a3b1-d390e1f401ec`,
+expiry `2027-01-01T09:41:42.821Z`. The actual local binder passed at realTTY,
+with 329 exact cached files and 17 cold files. Distinct file-stage grants
+admitted actual process 14312 / `cmd_rkjtmgisfiuw`; it completed 0/null with
+all 346 file pins passing and complete, untruncated output. ROOT's subsequent
+RAW metadata/import and physical postflight passed 355 pins, recorded processes
+absent and all seven leases free. The author verified the actual receipts.
+Native reference 23572 remains historical only; no new native qualification ran.
+
+ROOT supplied the distinct original grant and all four entry grants upfront,
+with the independent author-loss/deadline watcher live. Verification passed
+107 immutable runtime pins. Runtime/cleanup/whole deadlines were
+07:10:46.237Z / 07:20:46.237Z / 07:25:46.237Z. Actual full-authority startup
+metadata publication passed all six commands, maximum shell/request sizes
+48,602 / 48,828 bytes, with full SHA/readback/fsync. The new original was
+submitted as process 15801 / `cmd_4dxmxx0nypyr` at 06:51:50.445Z.
+
+The author then made an operator sequencing error: Boot was attempted before
+the mandatory initial whole-process status sample. The local production
+`remote-command.cjs` guard rejected “sample actual whole status before first
+command” and wrote `runtime-scope-closed.json` with `noRetry: true`. There was
+no active-command marker, command-Boot submission, or Boot HTTP request.
+The author stopped all API, guest-endpoint and status activity immediately;
+no retry, caller edit or second original follows this failure.
+
+This scope is **CLOSED_FAILED** because of that author error. It does not
+establish a focus-guard or emulator failure. The new review-readiness binding
+has local production-function evidence but no fresh guest-runtime acceptance.
+Ordinary POWER Load, commercial development/calendar, new effects/input,
+disk Save/readback/reload, ordinary dirty Exit, both full RAW16/host7alias/input
+censuses, actual awaited finish and all normal runtime joins are **UNRUN**.
+The earlier 0540 genuine loaded-city/calendar evidence remains separate.
+ROOT was asked to terminate the owned outer process, retain immutable evidence
+and actual joins as they exist, and verify physical cleanup before archive.
+
+## Retained failure and physical closure
+
+The separate bounded-hash controls pass five cases, including the actual pinned
+Node executable: 1,894 reads, maximum 65,536 bytes, exact multichunk SHA/bytes,
+empty file and rejection of symlinks/nonfiles. The owned fixtures were removed.
+Together with the 30 production-function controls, these are 35 local controls;
+they do not establish gameplay acceptance.
+
+ROOT independently stopped the still-running outer 15801 once and verified
+terminal 143/SIGTERM. Its immutable-file collector retained **47 files,
+181,471 bytes through 92 RAW HTTP responses** before archive. The author
+verified every file's byte count/SHA, every RAW response and terminal result,
+canonical source-inventory equality before/after, and gzip pipe contents.
+`closed-custody-author-verification.json` records that local verification.
+All 107 frozen runtime pins still match; no caller was edited after closure.
+
+The actual evidence contains only one transport command and zero guest
+samples; no fresh PNG existed. `watchdog.json` is absent and retained as an
+explicit missing artifact. The whole owner waited for child 15813 exit 1 and
+watchdog 15818 SIGTERM; both whole pipes reached EOF with finished gzip and
+fsync. Native supervisor 15836 reports exit 1, supervisor SIGTERM and no leak.
+The desktop report records actual waits and absence for Xvfb 15855 exit 0,
+window manager 15858 exit 1 and Node driver 15861 exit 0. That Node driver is
+not a launched Chromium browser. Queue 15843 closed with exit 1, cancellation
+UNKNOWN and no Quit acknowledgement. Driver cleanup records `finished: false`
+and no stale-endpoint contact. These are failure cleanup joins, not the
+required normal game/finish joins.
+
+ROOT's final physical proof passed 405 source/metadata/runtime pins, absence
+of its 12 recorded PIDs, all seven locks simultaneously free, actual owned
+X1/workspace absence, and verified namespace removal. The initially incorrect
+ROOT X0 check is preserved; `desktop-display.json` establishes owned X1 and
+system X0 was untouched. `completeObservedPIDUnion` remains **false** rather
+than inventing unexposed synchronous process IDs.
+
+Box **bx_naz9sb6j** is confirmed **stopped**, with completed snapshot/archive,
+at **2027-01-01T06:57:14.017Z**. The completed single-stop receipt is
+`stop_7b259244c0920d3b`; expiry was `2027-01-01T09:41:42.821Z`. Evidence and
+physical closure preceded the stop. Actual ROOT receipts are retained locally
+under `ROOT-final-closure/`. No public deployment or second runtime occurred.
+
+The bounded shortfall is complete gameplay acceptance: POWER Load,
+commercial/calendar progress, effects/input, Save/readback/reload, ordinary
+dirty Exit, both RAW16/host7alias/input censuses, exactly one awaited finish,
+and all normal joins remain **UNRUN**. The repaired review-readiness caller
+has passing local evidence only. This task closes without retry; the previous
+0540 scope and its personally reviewed progress remain unchanged. Exact Git,
+module/media/city identities and the owned ignored-file patch are retained in
+`recovery.json`; there are no binary changes or source-tree snapshots.
