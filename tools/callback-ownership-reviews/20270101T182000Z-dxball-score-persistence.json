@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "d14e266412e2463af72046527f3c5e4240aaf537fbe4efa5e161ee2713000159",
+      "sha256": "75ad11861f8d63286c8e6bc5038e28002bb2ffe36df5f612278ff1b0350f20e7",
+      "reason": "2027-01-01: DX-Ball catalog record gains persistFiles for c:\\score.dat, a data field read by the existing VFS persistence attach. No callback registration, owner, queue, cancellation, join or retirement change."
+    }
+  ]
+}
