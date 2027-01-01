@@ -721,3 +721,28 @@ on a side. `[0x580b7c]` is 1 in the city view, 5 under the help window that a
 right click on the menu bar or panel opens, and 9 under a land-information
 window. Touch checks of pad, sides and black bars:
 `scratch/runs/20261218-caesar3-touch/`.
+
+## The game caps itself at 20 shown frames a second (2026-12-31)
+
+Chrome on an M1 shows a steady 17-19 fps, idle or scrolling. That is the
+game's own limit, not emulator speed or dropped frames. `0x4a881e` (show
+frame) adds the time since its last call to `[0x528788]` and returns without
+blitting until the sum reaches 50 ms (`cmp [0x528788], 0x32` at `0x4a8882`).
+The main loop `0x4a9cb0` keeps running and redrawing the back buffer, so the
+Worker stays 94-95% busy whatever the speed of the machine.
+
+- `[0x674018]` is the game's own loop-pass counter: read it from guest memory
+  for the real rate, with no breakpoint cost. 43-45 passes/s against 16
+  presents/s at load ~28; faster passes only round the 50 ms up by less.
+- Counted at each stage over two 7 s windows: every present the page received
+  was uploaded, and nothing was deferred.
+- Tried and dropped: letting a present ignore a locked back buffer
+  (`host.js` `_presentDxIfDirty`). 17.7 / 17.4 fps with it, 17.1 / 17.4
+  without.
+- The browser runs the block clock by default, where the uop tier does not take
+  the tile blit `0x41ceb0` (see the 2026-09-30 update above, measured under
+  `--branch-clock`): `$th_copy32_ro_to_sib` is 30% of the Worker and
+  `$g2w_slow` 12%; with `?branch-clock` both fall to ~2%. It does not change
+  the shown rate, because of the cap.
+
+Evidence: `scratch/runs/20261231-five-game-bench/`.

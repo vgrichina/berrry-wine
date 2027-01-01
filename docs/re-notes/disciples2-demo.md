@@ -907,3 +907,9 @@ Leads not taken:
 - The audio thread (mp3dec.asi with mss32) fills its micro-op arena and its
   decode page index and decodes blocks again and again. It uses about a third of
   its own core, in parallel with main, so fixing it saves battery, not frames.
+
+## Chrome fps on the map (2026-12-31)
+
+One run on an M1 at load ~8: 52.5 fps idle (slowest tenth 36), 46.7 scrolling
+(slowest tenth 33). Main Worker 65% busy, `$uop_fast` 41% of it. Above the
+30 fps bar. Evidence: `scratch/runs/20261231-five-game-bench/`.
