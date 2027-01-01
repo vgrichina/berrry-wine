@@ -10276,3 +10276,14 @@ bytes, `$uop_fast` 0 and 8.
 Test: `test/test-uop-scan-skip.js` compares threaded, tier, and tier with the
 op: registers, flags and every batch stop, on both clocks.
 Evidence: `scratch/runs/20261231-gm-remaining-perf/`.
+
+**Widening the matcher: measured, not built (2026-12-31).** Search-only loops of
+some form are in 2,012 of 2,583 distinct corpus programs (string scans, fixed
+and register bounds, struct strides; `scratch/runs/20261231-search-loop-census/`).
+The one other hot case on record is GTA2's two-key backward search
+(`0x4ef8c6`, `0x4ef901`, `0x4ef940`, `0x4ef97b`). In its opening Wild Demo scene
+it is 15.5% of guest blocks with the tier off, but only 252,020 passes in 900
+batches, about 17k a frame. At an assumed 20 ns a pass that is 0.3-0.4 ms a frame.
+L'Abbaye makes 466k a frame. Block share alone is not the test: multiply passes
+per frame by the cost of a pass first. A busier GTA2 scene was not measured.
+Evidence: `scratch/runs/20261231-gta2-search/`.
