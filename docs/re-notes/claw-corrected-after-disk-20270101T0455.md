@@ -35,7 +35,7 @@ receipts authenticate 895 physical/current Git paths, 168 compiler inputs,
 196 canonical files, and modules `59235635fd9a2e91…` / `36bae26e6772dedd…`.
 All three original installed Claw files and shared media match their pins.
 The descriptor equals `APPS.captain_claw_demo`. Fifty-four caller syntax
-checks, 699 manifest/inventory agreements and 440 physical source pins pass.
+checks, 703 manifest/inventory agreements and 440 physical source pins pass.
 The prior 23 key/context controls and 92 production groups are authenticated
 and reused. Seven key/input/retirement modules remain byte-identical.
 Canonical `Space` maps to balanced DOWN/UP, key `" "`, code `Space`, VK32;
@@ -46,6 +46,12 @@ invalid-key/duration refusals before DOWN/API. Five fresh schema/sampler
 checks pass. They exposed an inherited nested `sourceWindow.frozenHead`
 in the schema requests; it was corrected from `20599e12e` to the fresh
 `43fff9b55` binding before any host assignment or phase grant.
+The conservative static runtime graph contains 67 files and 231 require
+edges. Four referenced local-only helpers were missing from the inherited
+manifest; adding their existing pinned rows gives 289 rows/159,488,681 bytes.
+Seven graph/omission/stale-byte/descriptor controls pass, with the initial
+failed graph retained separately. No runtime import or allocation occurs
+during this static check.
 
 ROOT's readiness handoff is `ROOT-handoff-request.json` in the run folder.
 Next prerequisites are a distinct fresh host/current cache and exact local
