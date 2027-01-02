@@ -5,6 +5,7 @@
 //
 //   node tools/run-core-tests.js [--tier=unit] [-jN|--jobs=N] [--timeout=SEC]
 //        [--heap=MB] [--only=REGEX] [--shard=I/N] [--known-failures=FILE]
+//        [--docs]   (only tests that read docs: tools/ci-scope.js)
 //        [--heartbeat=SEC] [--mem-guard=MB] [--summary=FILE] [--json=FILE]
 //   node tools/run-core-tests.js --aggregate=DIR [--summary=FILE]
 //        [--record-known-failures=tools/ci-known-failures.json]
@@ -58,7 +59,7 @@ const STATUSES = ['PASS', 'SKIP', 'FAIL', 'KNOWN'];
 function usage(message) {
   if (message) console.error(`run-core-tests: ${message}`);
   console.error('usage: node tools/run-core-tests.js [--tier=unit|e2e|smoke] [-jN|--jobs=N] ' +
-    '[--timeout=SEC] [--heap=MB] [--only=REGEX] [--shard=I/N] [--known-failures=FILE] ' +
+    '[--timeout=SEC] [--heap=MB] [--only=REGEX] [--docs] [--shard=I/N] [--known-failures=FILE] ' +
     '[--summary=FILE] [--json=FILE]\n       node tools/run-core-tests.js --aggregate=DIR [--summary=FILE]');
   process.exit(2);
 }
@@ -83,6 +84,7 @@ function parseArgs(argv) {
     else if ((m = /^--timeout=(\d+)$/.exec(a))) opts.timeout = Number(m[1]);
     else if ((m = /^--heap=(\d+)$/.exec(a))) opts.heap = Number(m[1]);
     else if ((m = /^--only=(.+)$/.exec(a))) opts.only = new RegExp(m[1]);
+    else if (a === '--docs') opts.docs = true;
     else if ((m = /^--shard=(\d+)\/(\d+)$/.exec(a))) {
       opts.shard = { index: Number(m[1]), count: Number(m[2]) };
       if (!(opts.shard.count >= 1 && opts.shard.index >= 1 && opts.shard.index <= opts.shard.count)) {
@@ -411,6 +413,7 @@ async function main() {
   if (!['unit', 'e2e', 'smoke'].includes(opts.tier)) usage(`unknown tier ${opts.tier}`);
   let files = tiers.tiers[opts.tier];
   if (opts.only) files = files.filter(f => opts.only.test(f));
+  if (opts.docs) files = require('./ci-scope').selectDocsTests(files, ROOT);
   if (opts.shard) files = files.filter((_, i) => i % opts.shard.count === opts.shard.index - 1);
   const actual = new Set(tiers.actual);
   const timeouts = loadTimeoutOverrides({ tests: actual });

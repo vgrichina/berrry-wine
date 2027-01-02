@@ -79,11 +79,11 @@ add a CHANGELOG entry in the same commit — that pairing is enforced by the sea
 at the bottom of this file, not left to whoever is editing.
 
 ```sha256
-b14a37f71a9a4173f9abf187b2983910dee1a6c35db95d8ff3833bbc572fec23  tools/watx.js
-ef37c325225a95aaf8ddb5186a9c6cea1aa00fb4040e9077767e432011800236  tools/watx-src/compiler-parser.js
+87e42c2ca15d4c87b3f098163b90a6dfc95fcea02b3900a9fadbb2d4dc567631  tools/watx.js
+cc5101b0aed257a5397d303608e4a2f608a80061c24799a2613c67d101a6c842  tools/watx-src/compiler-parser.js
 c2129e5780454b99911f9c941e1dc022a70191628389de9ab70c693720968196  tools/watx-src/compiler-stages.js
-afe9751aa57f0aec8a7ecab39a54e2e2a7b561f67e1f558d01112d189fd56379  tools/watx-src/compiler-codegen.js
-e9ebfd0dc256d8841ef800291811f12b9c73f5e1f7f7eaa342adda2303a1b22f  tools/watx-src/compiler.js
+b124e1a560ff90d84189a3d08eafe2d1e8ed470e6caaecac475a7e171e442e39  tools/watx-src/compiler-codegen.js
+fbf6599770b0fef01492575d56b334169d703dca3880f9dbca1cff3ea0e17935  tools/watx-src/compiler.js
 293c1a233359bf142bf5badceb3399c92b79a653a86085681142b2037d80fce4  test/watx-compiler-wine-parity.test.js
 ec8d02e4ef5d55521f477ff341036cabf803a40c0c75dc1ca0d0de4704668cb9  test/watx-compiler-production.test.js
 a62f1ab8fc157e97fa0ed2bb9ce321464a0b792c4d218e6bbd649c29b06c6519  test/watx-compiler-emit-stack.test.js
@@ -146,6 +146,6 @@ without re-sealing. Both lines are rewritten together by
 CHANGELOG already names the new digest.
 
 ```seal
-manifest-sha256   8179d269b0f64dec5b84653a8aba0b46bed6b791b0454b676a57e9fcccfd88c1
-changelog-sha256  c980eec38c0e37a21e58f9ebf911f3f6a04dac4b55d1fa0ec7d2d31e8a904de2
+manifest-sha256   9a5681d6d0c8674c9359a2dd6b6352fb056bb43e110945b9a5ca595b7a798a92
+changelog-sha256  8efba0276cc2e25df69150279a763a1df52c425ace232e2b495d573936d79a4f
 ```

@@ -256,49 +256,47 @@ function symbolPattern(symbol) {
 }
 
 function watCodeOnly(source) {
-  const out = source.split('');
-  let state = 'code';
-  let blockDepth = 0;
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i];
-    const n = source[i + 1];
-    if (state === 'line-comment') {
-      if (c === '\n') state = 'code';
-      else out[i] = ' ';
-      continue;
-    }
-    if (state === 'string') {
-      out[i] = ' ';
-      if (c === '\\' && i + 1 < source.length) {
-        i++;
-        out[i] = source[i] === '\n' ? '\n' : ' ';
+  const end = source.length;
+  const parts = [];
+  let kept = 0;
+  // Copy the code up to `from`, then `blanked` in place of the text up to `to`.
+  const blank = (from, to, blanked) => {
+    parts.push(source.slice(kept, from), blanked);
+    kept = to;
+  };
+  for (let i = 0; i < end;) {
+    const c = source.charCodeAt(i);
+    if (c === 59 && source.charCodeAt(i + 1) === 59) {          // ;; line comment
+      let to = source.indexOf('\n', i);
+      if (to < 0) to = end;
+      blank(i, to, ' '.repeat(to - i));
+      i = to;
+    } else if (c === 40 && source.charCodeAt(i + 1) === 59) {   // (; block comment ;)
+      let depth = 1;
+      let to = i + 2;
+      while (to < end && depth) {
+        if (source.startsWith('(;', to)) { depth++; to += 2; }
+        else if (source.startsWith(';)', to)) { depth--; to += 2; }
+        else to++;
       }
-      else if (c === '"') state = 'code';
-      continue;
-    }
-    if (state === 'block-comment') {
-      out[i] = c === '\n' ? '\n' : ' ';
-      if (c === '(' && n === ';') { blockDepth++; out[++i] = ' '; }
-      else if (c === ';' && n === ')') {
-        blockDepth--;
-        out[++i] = ' ';
-        if (blockDepth === 0) state = 'code';
+      blank(i, to, source.slice(i, to).replace(/[^\n]/g, ' '));
+      i = to;
+    } else if (c === 34) {                                      // "string"
+      let to = i + 1;
+      let out = ' ';
+      while (to < end) {
+        const s = source.charCodeAt(to++);
+        out += ' ';
+        if (s === 34) break;
+        // Only an escaped newline survives, as a newline.
+        if (s === 92 && to < end) out += source.charCodeAt(to++) === 10 ? '\n' : ' ';
       }
-      continue;
-    }
-    if (c === ';' && n === ';') {
-      state = 'line-comment';
-      out[i] = out[++i] = ' ';
-    } else if (c === '(' && n === ';') {
-      state = 'block-comment';
-      blockDepth = 1;
-      out[i] = out[++i] = ' ';
-    } else if (c === '"') {
-      state = 'string';
-      out[i] = ' ';
-    }
+      blank(i, to, out);
+      i = to;
+    } else i++;
   }
-  return out.join('');
+  parts.push(source.slice(kept));
+  return parts.join('');
 }
 
 // Return complete depth-zero WAT forms while ignoring strings and both comment
@@ -312,14 +310,14 @@ function watTopLevelForms(source) {
   let startLine = 1;
 
   for (let i = 0; i < code.length; i++) {
-    const c = code[i];
-    if (c === '\n') line++;
-    if (c === '(') {
+    const c = code.charCodeAt(i);
+    if (c === 10) line++;
+    if (c === 40) {   // (
       if (depth === 0) { start = i; startLine = line; }
       depth++;
       continue;
     }
-    if (c !== ')' || depth === 0) continue;
+    if (c !== 41 || depth === 0) continue;   // )
     depth--;
     if (depth !== 0) continue;
     const text = source.slice(start, i + 1);

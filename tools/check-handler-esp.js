@@ -63,6 +63,10 @@ const SRC = fs.readdirSync(path.join(__dirname, '..', 'src'))
 
 // Remove string literals and `;;` comments so only structural parens remain.
 function stripNonCode(line) {
+  if (!line.includes('"')) {
+    const at = line.indexOf(';;');
+    return at < 0 ? line : line.slice(0, at);
+  }
   let out = '';
   let inString = false;
   for (let i = 0; i < line.length; i++) {

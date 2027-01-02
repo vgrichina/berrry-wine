@@ -132,6 +132,7 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
   // Collected once: every body below expands against the same module table
   // (collectWatxMacroTable in compiler-stages.js says why).
   const moduleMacros = collectWatxMacroTable(macroForms);
+  bodyContext.macroHeads = new Set([...moduleMacros.keys(), 'defmacro']);
   const macroInfo = new Map();
   function producesHeaderClause(node) {
     if (!Array.isArray(node)) return false;
@@ -180,8 +181,10 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
     }
   }
 
+  const mayUseTypeMacro = createWatxTextProbe([...indirectTypeMacros]);
+  const mayHaveType = createWatxTextProbe(['type']);
   function usedMacroTypeForms(descriptor) {
-    if (!indirectTypeMacros.size) return [];
+    if (!mayUseTypeMacro(descriptor.source, descriptor.start, descriptor.end)) return [];
     const used = new Set();
     const pending = scanWatxListHeads(
       descriptor.source, descriptor.start, descriptor.end).filter(head => indirectTypeMacros.has(head));
@@ -206,8 +209,10 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
         descriptor,
         functionOrdinal: 0,
         indirectTypeForms: [
-          ...scanWatxTypeForms(
-            descriptor.source, descriptor.filename, descriptor.start, descriptor.end, headerContext),
+          ...(mayHaveType(descriptor.source, descriptor.start, descriptor.end)
+            ? scanWatxTypeForms(
+              descriptor.source, descriptor.filename, descriptor.start, descriptor.end, headerContext)
+            : []),
           ...usedMacroTypeForms(descriptor),
         ],
       };
@@ -251,8 +256,10 @@ function prepareStreamingModule(source, vfs, frontendReuse) {
     if (!streamInfo) return fd.body;
     // The body is discarded immediately after emission. Reuse its dense list
     // storage for the next function and do not retain a module-wide atom pool.
+    bodyContext.sawMacroHead = false;
     const raw = parseStreamingDescriptor(streamInfo.descriptor, bodyContext);
-    const expandedForms = expandMacros([raw], moduleMacros);
+    // Most bodies call no macro, and expanding one of those returns it unchanged.
+    const expandedForms = bodyContext.sawMacroHead ? expandMacros([raw], moduleMacros) : [raw];
     const functions = expandedForms.filter(form => Array.isArray(form) && watxValue(form[1]) === 'func');
     const form = functions[streamInfo.functionOrdinal];
     if (!form) throw new Error(`Streaming pass mismatch while loading ${fd.name}`);

@@ -1,6 +1,6 @@
 {
   "note": "Build budget ratchet, checked by tools/check-build-budget.js after every tools/build.sh. Over budget = fix the build, do not raise these. Lower them with: node tools/check-build-budget.js --update",
-  "procs": 55,
+  "procs": 46,
   "compilerPeakRssMb": 370,
   "srcReadPasses": 50.207,
   "compileCpuUnits": 308.29,

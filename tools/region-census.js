@@ -175,6 +175,7 @@ const DECLARING = /^\s*\(global\s+\$[A-Za-z0-9_]+(?:_SIZE)?\s+(?:i32|\(mut\s+i32
 // separators come out, so it still means "an eight-digit-ish address", not
 // "eight characters".
 function* hexLiterals(code) {
+  if (!code.includes('0x') && !code.includes('0X')) return;
   for (const m of code.matchAll(/0[xX][0-9a-fA-F](?:[0-9a-fA-F_]*[0-9a-fA-F])?/g)) {
     const digits = m[0].slice(2).replace(/_/g, '');
     if (digits.length < 4 || digits.length > 8) continue;

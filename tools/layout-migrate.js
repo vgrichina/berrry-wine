@@ -54,6 +54,8 @@
 //   A record is not always confined to the file that declares it: the DX object
 //   record is reached from five files. Two options exist for that shape:
 //
+//     ARGS --and ARGS ...        several independent runs in one process.
+//
 //     --file=a.wat,b.wat,c.wat   process several files in one run; the per-file
 //                                census is printed separately and --gate fails
 //                                if ANY of them still carries a raw site, so one
@@ -553,8 +555,8 @@ function migrate(text, layout, opts) {
   return { text, stats };
 }
 
-function main() {
-  const args = process.argv.slice(2);
+// One run over `args`; returns false when a --gate run found raw sites.
+function run(args) {
   const opt = (n, d) => { const a = args.find(x => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
   const flag = (n) => args.includes(`--${n}`);
   const fileArg = opt('file');
@@ -662,8 +664,22 @@ function main() {
     }
   }
 
-  if (flag('gate')) { if (gateFailed) process.exit(1); return; }
+  if (flag('gate')) return !gateFailed;
   if (!flag('write')) console.log('\n(dry run — pass --write to apply, --gate to enforce)');
+  return true;
+}
+
+// `--and` separates several independent runs in one process (the build's ten
+// record families). Every run happens even after one fails, so a single build
+// reports every raw site.
+function main() {
+  const runs = [[]];
+  for (const arg of process.argv.slice(2)) {
+    if (arg === '--and') runs.push([]);
+    else runs[runs.length - 1].push(arg);
+  }
+  const results = runs.map(run);
+  if (results.includes(false)) process.exit(1);
 }
 
 if (require.main === module) main();

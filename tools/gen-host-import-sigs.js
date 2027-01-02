@@ -57,7 +57,8 @@ function parse(text) {
 function main() {
   // Imports may live with their subsystem. Use the same closure as the build,
   // so an import outside the header cannot silently disappear in Workers.
-  const text = WAT_FILES.map(file => fs.readFileSync(path.join(ROOT, 'src', file), 'utf8')).join('\n');
+  const text = WAT_FILES.map(file => fs.readFileSync(path.join(ROOT, 'src', file), 'utf8'))
+    .filter(source => /\(import\s/.test(source)).join('\n');
   const sigs = parse(text);
   const names = Object.keys(sigs);
   const declared = (text.match(/\(import\s+"host"\s+"[A-Za-z_0-9]+"\s+\(func/g) || []).length;

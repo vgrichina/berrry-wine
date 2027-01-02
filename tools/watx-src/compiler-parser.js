@@ -216,12 +216,26 @@ function watxLocFile(loc) {
   return WATX_LOCATION_FILES[Math.floor(loc / WATX_LOC_FILE_BASE)] || '<main>';
 }
 
+// Offsets of every newline in the source last asked about, so the many lookups
+// a gate makes in one file scan it once.
+let watxNewlineSource = null;
+let watxNewlines = [];
+
 function watxLocLine(loc) {
   const source = WATX_LOCATION_SOURCES[Math.floor(loc / WATX_LOC_FILE_BASE)] || '';
   const offset = loc % WATX_LOC_FILE_BASE;
-  let line = 1;
-  for (let i = 0; i < offset; i++) if (source.charCodeAt(i) === 10) line++;
-  return line;
+  if (source !== watxNewlineSource) {
+    watxNewlineSource = source;
+    watxNewlines = [];
+    for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1)) watxNewlines.push(at);
+  }
+  let low = 0, high = watxNewlines.length;   // newlines before offset
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (watxNewlines[mid] < offset) low = mid + 1;
+    else high = mid;
+  }
+  return low + 1;
 }
 
 function watxLocCol(loc) {
@@ -362,6 +376,10 @@ function createParseContext(options = {}) {
     strings: internValues ? new Map() : null,
     listPool: options.reuseLists ? [] : null,
     recyclePending: options.reuseLists ? [] : null,
+    // Set by a caller that wants to know whether a parsed form could expand:
+    // parseSource raises sawMacroHead when a list's head is one of these names.
+    macroHeads: null,
+    sawMacroHead: false,
   };
 }
 
@@ -454,9 +472,10 @@ function parseSource(source, filename = '<main>', parseContext = null, startOffs
   }
 
   while (i < endOffset) {
+    const code = source.charCodeAt(i);
+    if (code === 32 || code === 10 || code === 9 || code === 13) { i++; continue; }
     const ch = source[i];
-    const flags = WATX_CHAR_FLAGS[source.charCodeAt(i)] || 0;
-    if (ch === '\n' || ch === ' ' || ch === '\t' || ch === '\r') { i++; continue; }
+    const flags = WATX_CHAR_FLAGS[code] || 0;
     if (ch === ';' && source[i + 1] === ';') {
       while (i < endOffset && source[i] !== '\n') i++;
       continue;
@@ -511,6 +530,10 @@ function parseSource(source, filename = '<main>', parseContext = null, startOffs
     if ((flags & WATX_CHAR_SYMBOL_START) !== 0) {
       while (i < endOffset && ((WATX_CHAR_FLAGS[source.charCodeAt(i)] || 0) & WATX_CHAR_SYMBOL) !== 0) i++;
       const value = internWatxValue(parseContext, 'symbol', source.slice(start, i));
+      const macroHeads = parseContext?.macroHeads;
+      if (macroHeads && stack.length && stack[stack.length - 1].length === 1 && macroHeads.has(value)) {
+        parseContext.sawMacroHead = true;
+      }
       append(makeWatxAtom('symbol', value, packWatxLocBase(fileBase, start)));
       continue;
     }
@@ -545,7 +568,8 @@ function recycleWatxTree(root, parseContext) {
     form._watxInPool = true;
     for (let i = 1; i < form.length; i++) if (Array.isArray(form[i])) pending.push(form[i]);
     form.length = 0;
-    delete form._isBegin;
+    // `delete` is a runtime call even when the property is absent.
+    if (form._isBegin !== undefined) delete form._isBegin;
     pool.push(form);
   }
 }
@@ -682,22 +706,23 @@ function scanWatxFunctionHeader(source, filename, start, end, parseContext = nul
     let depth = 0;
     let p = listStart;
     while (p < end) {
-      const ch = source[p];
-      if (ch === ';' && source[p + 1] === ';') {
-        while (p < end && source[p] !== '\n') p++;
+      const ch = source.charCodeAt(p);
+      if (ch > 59) { p++; continue; }
+      if (ch === 59 && source.charCodeAt(p + 1) === 59) {   // ;;
+        while (p < end && source.charCodeAt(p) !== 10) p++;
         continue;
       }
-      if (ch === '"') {
+      if (ch === 34) {   // "
         p++;
-        while (p < end && source[p] !== '"') {
-          if (source[p] === '\\' && p + 1 < end) p += 2;
+        while (p < end && source.charCodeAt(p) !== 34) {
+          if (source.charCodeAt(p) === 92 && p + 1 < end) p += 2;
           else p++;
         }
         p++;
         continue;
       }
-      if (ch === '(') depth++;
-      else if (ch === ')' && --depth === 0) return p + 1;
+      if (ch === 40) depth++;
+      else if (ch === 41 && --depth === 0) return p + 1;
       p++;
     }
     return end;
@@ -744,6 +769,27 @@ function scanWatxFunctionHeader(source, filename, start, end, parseContext = nul
     }
   }
   return header;
+}
+
+// Answers "does `needle` occur in [start, end)?" for ranges visited in source
+// order. It remembers the next occurrence per source, so a whole file costs one
+// native search per needle instead of a character scan per function.
+function createWatxTextProbe(needles) {
+  const bySource = new Map();
+  return function mayContain(source, start, end) {
+    let next = bySource.get(source);
+    if (!next) bySource.set(source, next = needles.map(() => ({ from: 0, at: -1 })));
+    for (let n = 0; n < needles.length; n++) {
+      const memo = next[n];
+      if (start < memo.from || memo.at < start) {
+        const at = source.indexOf(needles[n], start);
+        memo.from = start;
+        memo.at = at < 0 ? Infinity : at;
+      }
+      if (memo.at + needles[n].length <= end) return true;
+    }
+    return false;
+  };
 }
 
 // Collect only nested `(type ...)` annotations. Anonymous indirect-call types

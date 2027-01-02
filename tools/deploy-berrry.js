@@ -62,7 +62,9 @@ const BUILD_OUTPUTS = ['build/wine-assembly.wasm', 'build/wine-assembly.compat.w
 // berrry rejects any single file over this with HTTP 400. Oversized binary
 // assets are therefore published as name.part000, name.part001, ...; the web
 // loader tries that convention only when the unsplit name returns 404.
-const SERVER_MAX_FILE_SIZE = 20 * 1024 * 1024;
+// The stated limit is 20MiB, but a 19.8MiB file got HTTP 500 three times
+// (2027-01-01, Diablo II's d2char.mpq), so split a little earlier.
+const SERVER_MAX_FILE_SIZE = 18 * 1024 * 1024;
 const ASSET_PART_SIZE = 10 * 1024 * 1024;
 
 // Skip individual large files (>500KB) that aren't essential
@@ -260,8 +262,6 @@ const NEVER_PUBLISH_PREFIXES = [
   // Not part of the 2026-12-28 Freedoom release; awaiting their own release.
   'test/binaries/shareware/aoe2/',
   'binaries/shareware/aoe2/',
-  'test/binaries/candidates/diablo-2-demo-installer/',
-  'binaries/candidates/diablo-2-demo-installer/',
   // Original Rome promotional slideshow: no redistribution grant established.
   'test/binaries/dos-games/rome-demo/',
   'binaries/dos-games/rome-demo/',
@@ -292,6 +292,9 @@ const neverPublish = p => {
 // this demonstration version ... to your friends, as long as you don't sell
 // it." Same footing as the RCT shareware already live.
 const PUBLISHABLE_OUTSIDE_BINARIES = [
+  // Diablo II shareware demo, owner decision 2027-01-01. Its license.txt allows
+  // distributing additional copies, non-commercially. Mounted files only.
+  'test/binaries/candidates/diablo-2-demo-installer/installed-extracted/',
   // Half-Life Uplink demo installed payload, including its original readme.
   // Keep the installer and other Half-Life editions outside this prefix.
   'test/binaries/candidates/half-life-uplink-installer/installed/',

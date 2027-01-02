@@ -245,8 +245,8 @@ step watx-provenance -- node tools/check-watx-provenance.js
 # The gate keys on the BASE SYMBOL, not on the offset literals: grepping for
 # `(i32.const 56)` would fire on every unrelated 56 in the file, and a gate that
 # cries wolf gets deleted.
-step layout-vsock quiet -- node tools/layout-migrate.js --file=src/09d-winsock.wat --layout=VSock \
-  --base-local=rec,prec,lrec,crec --base-call='$vsock_rec' --gate
+VSOCK_LAYOUT_ARGS=(--file=src/09d-winsock.wat --layout=VSock
+  --base-local=rec,prec,lrec,crec --base-call='$vsock_rec')
 # DxObject (wave 4) — the 32-byte DX_OBJECTS entry, reached through
 # $dx_from_this from five files. --skip-func names the functions where a local
 # called `$entry` is NOT this record (12-byte D3DIM_STATEBLOCKS records, a
@@ -301,7 +301,6 @@ DX_LAYOUT_ARGS=(--file=src/09a8-handlers-directx.wat,src/09aa-handlers-d3dim.wat
   --base-call='$dx_from_this'
   --skip-func='$d3dim_stateblock_create,$d3dim_stateblock_apply,$d3dim_stateblock_capture,$d3dim_stateblock_delete,$d3dim_lights_refresh,$message_table_lookup'
   --memarg)
-step layout-dxobject quiet -- node tools/layout-migrate.js "${DX_LAYOUT_ARGS[@]}" --gate
 # WndRecord (wave 2) — the 24-byte per-window record. Deliberately NO
 # --base-local: 09c0-window-table.wat owns ~20 PARALLEL per-slot tables, and its
 # $addr locals also hold MENU_DATA_TABLE, class-long and WND_OWN_DC_TABLE
@@ -325,7 +324,6 @@ step layout-dxobject quiet -- node tools/layout-migrate.js "${DX_LAYOUT_ARGS[@]}
 WND_LAYOUT_ARGS=(--file=src/09c0-window-table.wat,src/09c3-controls.wat,src/09c5-menu.wat
   --layout=WndRecord --layout-from=src/09c0-window-table.wat
   --base-call='$wnd_record_addr' --base-local-from-call=rec,addr,ptr --memarg)
-step layout-wndrecord quiet -- node tools/layout-migrate.js "${WND_LAYOUT_ARGS[@]}" --gate
 
 # GdiObject (wave 5) — the 48-byte GDI object record, which is a DISCRIMINATED
 # UNION and is now DECLARED as one: a single (layout-union GdiObject) with a
@@ -409,7 +407,6 @@ step control-variant-gate quiet -- node tools/control-variant-gate.js
 # EVERY assignment to it is the base call.
 TTH_LAYOUT_ARGS=(--file=src/10c1-truetype-hint.wat --layout=TthPoint
   --base-call='$tth_point' --base-local-from-call=p,point,pt,a,b,pa0,pa1,pb0,pb1 --memarg)
-step layout-tthpoint quiet -- node tools/layout-migrate.js "${TTH_LAYOUT_ARGS[@]}" --gate
 
 # GdiDcState — the 96-byte per-HDC state slot, reached through
 # $gdi_dc_state_entry. --memarg: every one of its 38 convertible sites spells
@@ -429,7 +426,6 @@ step layout-tthpoint quiet -- node tools/layout-migrate.js "${TTH_LAYOUT_ARGS[@]
 GDI_DC_LAYOUT_ARGS=(--file=src/10f-gdi-dc.wat,src/10b-gdi-font.wat,src/10c-truetype.wat
   --layout=GdiDcState --layout-from=src/10f-gdi-dc.wat
   --base-call='$gdi_dc_state_entry' --base-local-from-call=dc,entry --memarg)
-step layout-gdidcstate quiet -- node tools/layout-migrate.js "${GDI_DC_LAYOUT_ARGS[@]}" --gate
 
 # LoopOp — the 8-byte threaded-code op HEADER, as $te writes it, read at decode
 # time through $loop_op_at. --memarg because 85 of the 167 convertible sites
@@ -447,7 +443,6 @@ step layout-gdidcstate quiet -- node tools/layout-migrate.js "${GDI_DC_LAYOUT_AR
 # neither fail the build nor get silently attributed to a field they are not.
 LOOPOP_LAYOUT_ARGS=(--file=src/07b-loop-match.wat --layout=LoopOp
   --base-call='$loop_op_at' --base-local-from-call=p,x --memarg)
-step layout-loopop quiet -- node tools/layout-migrate.js "${LOOPOP_LAYOUT_ARGS[@]}" --gate
 
 # PaintRect — the 16-byte slot of the PAINT_SCRATCH ring, handed out by
 # $paint_scratch_take. A plain Win32 RECT: $paint_rect writes l/t/r/b in that
@@ -475,7 +470,6 @@ step layout-loopop quiet -- node tools/layout-migrate.js "${LOOPOP_LAYOUT_ARGS[@
 PAINT_RECT_LAYOUT_ARGS=(--file=src/10-helpers.wat,src/09a-handlers.wat,src/09c4-defwndproc.wat,src/09b-dispatch.wat,src/09c3-controls.wat,src/09c3-controls3-color-dialog.wat,src/09c5-menu.wat,src/09a8-handlers-directx.wat,src/13-exports.wat
   --layout=PaintRect --layout-from=src/10-helpers.wat
   --base-call='$paint_scratch_take' --base-local-from-call=rect,p,box,brect --memarg)
-step layout-paintrect quiet -- node tools/layout-migrate.js "${PAINT_RECT_LAYOUT_ARGS[@]}" --gate
 
 # GdiDcPath — the 16-byte GDI_DC_PATH_TABLE slot, one per HDC with a path open
 # or closed, reached through $gdi_dc_path_entry. All four fields are i32, so the
@@ -494,7 +488,6 @@ step layout-paintrect quiet -- node tools/layout-migrate.js "${PAINT_RECT_LAYOUT
 # good candidate for a later wave.
 GDI_PATH_LAYOUT_ARGS=(--file=src/10d-gdi-region-path.wat --layout=GdiDcPath
   --base-call='$gdi_dc_path_entry' --base-local-from-call=entry --memarg)
-step layout-gdidcpath quiet -- node tools/layout-migrate.js "${GDI_PATH_LAYOUT_ARGS[@]}" --gate
 
 # Rect (wave 6, the FIRST CLASS-C family) — the Win32 RECT, in GUEST memory.
 # Everything above this line describes a record the emulator itself owns. This
@@ -544,7 +537,6 @@ RECT_LAYOUT_ARGS=(--file=src/09a-handlers.wat,src/09a5d-handlers-windowpos.wat -
   --base-call='$g2w' --base-local-from-call=rc,wa,rect,rect_w,r,dst,src,s1,s2,a,b,p
   --only-func='$handle_InvalidateRect,$handle_ValidateRect,$handle_GetUpdateRect,$handle_RedrawWindow,$handle_FillRect,$handle_FrameRect,$handle_InvertRect,$handle_DrawEdge,$handle_DrawFocusRect,$handle_DrawFrameControl,$handle_DrawCaptionTempA,$draw_text_ex,$handle_OffsetRect,$handle_InflateRect,$handle_CopyRect,$handle_IntersectRect,$handle_UnionRect,$handle_SubtractRect,$handle_IsRectEmpty,$handle_EqualRect,$handle_PtInRect,$handle_AdjustWindowRectEx,$handle_MapDialogRect,$handle_ScrollWindowEx,$handle_ClipCursor,$handle_MonitorFromRect'
   --memarg)
-step layout-rect quiet -- node tools/layout-migrate.js "${RECT_LAYOUT_ARGS[@]}" --gate
 
 # Point (wave 6, the SECOND CLASS-C family) — the Win32 POINT, in GUEST memory.
 # Same two gates as Rect above: (a) gen-layout-offsets.js --check refuses any
@@ -584,7 +576,19 @@ POINT_LAYOUT_ARGS=(--file=src/09a-handlers.wat,src/09a4-handlers-gdi.wat,src/09a
   --base-call='$g2w' --base-local-from-call=pt,wa --base-local=p,last
   --only-func='$handle_ClientToScreen,$handle_ScreenToClient,$handle_SetBrushOrgEx,$handle_MapWindowPoints,$handle_GetDCOrgEx,$handle_PolylineTo'
   --memarg)
-step layout-point quiet -- node tools/layout-migrate.js "${POINT_LAYOUT_ARGS[@]}" --gate
+
+# All ten record families above, in one process.
+step layout-gates quiet -- node tools/layout-migrate.js \
+  "${VSOCK_LAYOUT_ARGS[@]}" --gate --and \
+  "${DX_LAYOUT_ARGS[@]}" --gate --and \
+  "${WND_LAYOUT_ARGS[@]}" --gate --and \
+  "${TTH_LAYOUT_ARGS[@]}" --gate --and \
+  "${GDI_DC_LAYOUT_ARGS[@]}" --gate --and \
+  "${LOOPOP_LAYOUT_ARGS[@]}" --gate --and \
+  "${PAINT_RECT_LAYOUT_ARGS[@]}" --gate --and \
+  "${GDI_PATH_LAYOUT_ARGS[@]}" --gate --and \
+  "${RECT_LAYOUT_ARGS[@]}" --gate --and \
+  "${POINT_LAYOUT_ARGS[@]}" --gate
 
 # The offsets a (layout ...) declares, checked against the committed record in
 # tools/layout-offsets.json — docs/watx-layout-migration-design.md §6.2/§7.
@@ -647,14 +651,20 @@ COMPILE_AFTER=manifest,fragments,watx-provenance,region-decls,api-table,api-tabl
 # `instr`: the runner reads the instructions this compile retires (darwin
 # /usr/bin/time -l, linux perf stat when available) from the same run; that,
 # not CPU time, is what the budget judges where the baseline has a count.
-step compile after=$COMPILE_AFTER early kill instr -- node --max-old-space-size=384 --max-semi-space-size=8 tools/build-compile-wat.js
+# --max-optimized-bytecode-size: a function too big for TurboFan to optimize
+# cheaply once cost this compile ~150 MB. That one is split now; the flag still
+# saves ~15 MB and keeps the next one from doing the same
+# (scratch/runs/20270101-test-speed/boat21).
+step compile after=$COMPILE_AFTER early kill instr -- node --max-old-space-size=384 --max-semi-space-size=8 \
+  --max-optimized-bytecode-size=12000 tools/build-compile-wat.js
 # The budget gate's yardstick: a fixed CPU workload measured in the same minute
 # as the compile, so compile CPU can be judged in units that a loaded box does
-# not move. `last`: it waits for every gate and runs beside the compile's
-# tail, when the two share the box with nothing else of ours. Started with
-# the gates it measured the gates, not the box (they push it onto the
-# efficiency cores), and the units swung 254-337 while compile CPU held 22 s.
-step calibrate last -- node tools/build-calibrate.js
+# not move. It used to wait for every gate (`last`), when the compile outlasted
+# them; now the gates outlast the compile and that left it ~4 s of the build to
+# itself. Beside the gates the units swing ~+-15%, which is noise against a
+# budget the compile is far under. If the baseline is ever lowered to today's
+# units, go back to `last` or widen the slack.
+step calibrate after=compile -- node tools/build-calibrate.js
 
 # Declaration-only gates, moved here from above because they read what the
 # compile already resolved (build/watx-facts.json, docs/watx-facts.md) instead

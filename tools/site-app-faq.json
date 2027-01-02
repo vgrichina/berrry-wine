@@ -23,6 +23,7 @@
   "calc": "Click the buttons or type: digits, + - * /, Enter for =, Escape to clear. The View menu switches to scientific mode.",
   "winamp": "Click Play or drag the position slider. The playlist and equalizer windows toggle from the buttons on the main window, and the volume slider is on the main window.",
   "heroes2_demo": "The mouse does everything: left-click to select and move, right-click and hold for information. The adventure map scrolls when the pointer touches an edge.",
+  "diablo2_demo": "Click to move or attack. I opens inventory, Tab toggles the map, and number keys 1–4 use belt potions.",
   "fallout_demo": "Left-click to walk or act; right-click cycles the cursor between walk, act and look. I opens the inventory. The demo returns to its menu after three minutes without input.",
   "freedoom2": "WASD or arrows move and strafe, the mouse aims, left-click fires, right-click selects the best weapon, middle-click or Space uses, and the wheel or brackets cycle weapons. F2 saves and F3 loads a game.",
   "freedm": "WASD or arrows move and strafe, the mouse aims, left-click fires, right-click selects the best weapon, middle-click or Space uses, and the wheel or brackets cycle weapons. F2 saves and F3 loads a game.",

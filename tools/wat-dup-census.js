@@ -104,16 +104,19 @@ function extractFuncs(file, text) {
   // Equal host ABI signatures are declarations, not duplicated implementations.
   const re = /\(import\b|\(func\s+(\$[^\s()]+|\(export\s+"[^"]+"\))/g;
   let m;
+  let line = 1, counted = 0;   // newlines in clean[0, counted) + 1
   while ((m = re.exec(clean)) !== null) {
     let depth = 0, end = m.index;
     for (; end < clean.length; end++) {
-      if (clean[end] === '(') depth++;
-      if (clean[end] === ')' && --depth === 0) { end++; break; }
+      const code = clean.charCodeAt(end);
+      if (code === 40) depth++;                                // (
+      else if (code === 41 && --depth === 0) { end++; break; } // )
     }
     const body = clean.slice(m.index, end);
     re.lastIndex = end;
     if (m[1] === undefined) continue;
-    const line = clean.slice(0, m.index).split('\n').length;
+    for (let at = clean.indexOf('\n', counted); at >= 0 && at < m.index; at = clean.indexOf('\n', at + 1)) line++;
+    counted = m.index;
     const nlines = body.split('\n').length;
     const name = m[1];
     const tokens = normalizedTokens(body, name);

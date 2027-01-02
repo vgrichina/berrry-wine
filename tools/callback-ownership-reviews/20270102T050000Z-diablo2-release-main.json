@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "75ad11861f8d63286c8e6bc5038e28002bb2ffe36df5f612278ff1b0350f20e7",
+      "sha256": "7815dc96968e4cc011e7c4d478dc24bec81f3e28a9df40944395ece46331f212",
+      "reason": "Merge of the Diablo II release into main: its demo row moves from LOCAL_CANDIDATE_APPS to DESKTOP_APPS. No callback, closure, file mount, persistence hook or lifetime changes."
+    }
+  ]
+}

@@ -12,6 +12,10 @@
 # test/binaries/ and SKIP; what remains (browser pages through the
 # Puppeteer-managed Chrome, generated fixtures, structural checks) runs.
 # Their known failures live in tools/ci-known-failures-e2e.json.
+#
+# A push to main that changes only docs (tools/ci-scope.js decides) runs the
+# build and the tests that read docs, in one job, instead of both full tiers.
+# Pull requests, the nightly schedule and manual dispatch always run in full.
 name: CI
 
 on:
@@ -38,7 +42,80 @@ env:
   E2E_SHARDS: 8
 
 jobs:
+  scope:
+    name: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Comparing two trees needs the previous tip, not the history. If it
+      # cannot be fetched (force push), ci-scope.js answers "run everything".
+      - name: Docs-only push?
+        id: scope
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BEFORE" || true
+          node tools/ci-scope.js "$BEFORE" "$GITHUB_SHA"
+
+  docs:
+    name: build + docs tests
+    needs: scope
+    if: needs.scope.outputs.docs_only == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Allow Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Point CHROME at Puppeteer's Chrome
+        run: >
+          node -e "require('puppeteer').executablePath().then(p =>
+          require('fs').appendFileSync(process.env.GITHUB_ENV, 'CHROME=' + p + '\n'))"
+
+      - name: Build
+        run: bash tools/build.sh
+
+      - name: Unit tests that read docs
+        run: >
+          node tools/run-core-tests.js --tier=unit --docs --jobs=3 --heartbeat=20 --mem-guard=3000
+          --known-failures=tools/ci-known-failures.json
+
+      - name: E2E tests that read docs
+        if: ${{ !cancelled() }}
+        run: >
+          node tools/run-core-tests.js --tier=e2e --docs --jobs=3 --heartbeat=20 --mem-guard=3000
+          --known-failures=tools/ci-known-failures-e2e.json
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-logs
+          path: |
+            test/output/core/*/*.log
+            build/build-steps.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # If scope itself fails its output is empty, and the full tiers still run.
   unit:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     name: build + unit ${{ matrix.shard }}/16
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -100,7 +177,7 @@ jobs:
   summary:
     name: unit summary
     needs: unit
-    if: always()
+    if: always() && needs.unit.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -122,7 +199,8 @@ jobs:
   # own single "shard". Same build, sandbox and accounting as the unit job.
   e2e:
     name: build + ${{ matrix.tier }} ${{ matrix.shard }}/${{ matrix.count }}
-    if: github.event_name != 'pull_request'
+    needs: scope
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -191,7 +269,7 @@ jobs:
   e2e-summary:
     name: e2e + smoke summary
     needs: e2e
-    if: always() && github.event_name != 'pull_request'
+    if: always() && needs.e2e.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

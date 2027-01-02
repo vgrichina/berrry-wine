@@ -12,7 +12,7 @@ const {
   encodeBinaryBytes,
 } = require('../tools/deploy-berrry');
 
-assert.strictEqual(SERVER_MAX_FILE_SIZE, 20 * 1024 * 1024);
+assert.strictEqual(SERVER_MAX_FILE_SIZE, 18 * 1024 * 1024);
 assert.strictEqual(ASSET_PART_SIZE, 10 * 1024 * 1024);
 
 function decoded(files) {
@@ -24,7 +24,7 @@ const unsplit = encodeBinaryBytes('binaries/boundary.dat', boundary);
 assert.deepStrictEqual(unsplit.map(file => file.name), ['binaries/boundary.dat']);
 assert.deepStrictEqual(decoded(unsplit), boundary);
 
-const large = Buffer.alloc(SERVER_MAX_FILE_SIZE + ASSET_PART_SIZE + 17);
+const large = Buffer.alloc(ASSET_PART_SIZE * 3 + 17);
 for (let i = 0; i < large.length; i++) large[i] = i & 0xff;
 const split = encodeBinaryBytes('binaries/large.dat', large);
 assert.deepStrictEqual(split.map(file => file.name), [

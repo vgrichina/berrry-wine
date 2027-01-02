@@ -16,7 +16,7 @@ const head = node => Array.isArray(node) ? node[1] : null;
 function walk(node, visit) {
   if (!Array.isArray(node)) return;
   visit(node);
-  for (const child of node.slice(2)) walk(child, visit);
+  for (let i = 2; i < node.length; i++) walk(node[i], visit);
 }
 // Drop parser source positions, retaining strings, operands and ordering.
 const canonical = node => Array.isArray(node) ? node.slice(1).map(canonical) : node;
