@@ -1,5 +1,16 @@
 # Captain Claw Demo
 
+## Guarded onward: caller ordering failure (2027-01-02)
+
+[Fresh1445](claw-guarded-onward-20270102.md) passes actual Node24/native-zstd
+and retired-guest RAW refusal controls, then closes its single original before
+operator readiness: the owner reads the child's attestation before preload
+publishes it. No RAW request, restore, gameplay or ordinary Quit is established.
+Driver cancellation sends SIGTERM to CLI; supervisor1/no leak is not normal
+finish. All tracked PIDs are absent. A finite attestation wait passes four
+offline host-child controls in a separate prospective owner; no runtime retry,
+shared source edit, build, WARP, verifier or box follows. Prior1405 stays FAIL.
+
 ## Fresh onward attempt: host prerequisite failure (2027-01-02)
 
 [Fresh1405](claw-earned-room-onward-20270102.md) consumes its single original
