@@ -1,6 +1,6 @@
 # Spelunky Classic v1.1 (Derek Yu, 2008/2009 freeware)
 
-App id `spelunky_classic` (local-only, `lib/apps.js`). Download, hashes and
+App id `spelunky_classic` (`lib/apps.js`; prepared for release 2027-01-01). Download, hashes and
 licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).

@@ -4333,6 +4333,117 @@
       "kind": "game"
     },
     {
+      "slug": "spelunky-classic",
+      "title": "Spelunky Classic",
+      "editions": [
+        {
+          "note": "spelunky-classic",
+          "edition": "freeware",
+          "appIds": [
+            "spelunky_classic"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.1",
+          "works": "The title room and the first level play in Chrome with music and sound: walking, jumping, whipping, collecting gold and dying all work. Unlocked doors are kept after a reload.",
+          "notTested": "Finishing a level, shops, high scores after a reload, and playing with a gamepad.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/spelunky_classic.png",
+          "screenshotEdition": "Spelunky Classic"
+        }
+      ],
+      "year": 2008,
+      "developer": "Derek Yu",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "princess-remedy-in-a-world-of-hurt",
+      "title": "Princess Remedy in a World of Hurt",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "princess_remedy"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.7",
+          "works": "The opening plays in Chrome at full speed with music and sound: dialogue, exploring the castle and the first town, healing fights and the stats screen work. Saved games come back after a reload.",
+          "notTested": "Winning a healing fight and finishing the game.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/princess_remedy.png",
+          "screenshotEdition": "Princess Remedy in a World of Hurt"
+        }
+      ],
+      "year": 2014,
+      "developer": "Remar Games and Ludosity",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "hyper-princess-pitch",
+      "title": "Hyper Princess Pitch",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "hyper_princess_pitch"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.7",
+          "works": "The menus, the story intro and the first area play in Chrome with music and sound: moving, throwing bricks and pausing work. Starting the game takes more than a minute.",
+          "notTested": "The first boss, and keeping high scores after a reload.",
+          "facts": {
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/hyper_princess_pitch.png",
+          "screenshotEdition": "Hyper Princess Pitch"
+        }
+      ],
+      "year": 2011,
+      "developer": "Remar Games",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
+      "slug": "seiklus",
+      "title": "Seiklus",
+      "editions": [
+        {
+          "note": "game-maker-benchmark-attempts",
+          "edition": "freeware",
+          "appIds": [
+            "seiklus"
+          ],
+          "status": "playable",
+          "statusDate": "2027-01-01",
+          "version": "1.7",
+          "works": "The opening and the first areas play in Chrome at full speed with music. Saved games come back after a reload, in the same place.",
+          "notTested": "Finishing the game.",
+          "facts": {
+            "saves": true,
+            "audio": true
+          },
+          "screenshot": "screenshots/apps/seiklus.png",
+          "screenshotEdition": "Seiklus"
+        }
+      ],
+      "year": 2003,
+      "developer": "clysm",
+      "kind": "game",
+      "verified": "2027-01-01"
+    },
+    {
       "slug": "maldita-castilla",
       "title": "Maldita Castilla",
       "editions": [

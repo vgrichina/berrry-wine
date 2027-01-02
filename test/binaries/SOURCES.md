@@ -580,8 +580,8 @@ unmodified or official. Free public hosting of the unmodified tree fits those
 terms if `COPYING.txt` ships with it, nothing about it is paid for, and the
 app page shows the Derek Yu / Mossmouth copyright line. The owner put it
 on the desktop on 2026-12-14, then postponed it the same day (see "Desktop
-publish decisions 2026-12-14" below); `COPYING.txt` is in its manifest and
-will ship with it. The files stay ignored by git.
+publish decisions 2026-12-14" below), and had it prepared for release on
+2027-01-01; `COPYING.txt` is in its manifest and ships with it. The files stay ignored by git.
 
 ## Spelunky Classic HD 1.1.7 (`candidates/spelunky-classic-hd/`)
 
@@ -763,7 +763,7 @@ ship (`test/test-deploy-ready-games-20261214.js`). The files stay ignored by git
 | App id | Payload root | Status | Terms |
 |---|---|---|---|
 | `captain_claw_demo` | `candidates/captain-claw-demo/installed/` | Postponed by the owner 2026-12-14 | Monolith's promotional demo; publishing it is the owner's decision. |
-| `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Postponed by the owner 2026-12-14 | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
+| `spelunky_classic` | `candidates/spelunky-classic/extracted/` | Postponed by the owner 2026-12-14; release prepared 2027-01-01 | Spelunky User License v1.1b (above): free non-commercial redistribution with `COPYING.txt`, which ships. |
 | `elasto_mania_sw` | `candidates/elasto-mania-sw/` | Published 2026-12-14 | The 1.11a shareware (section above): its `Readme.txt` lets anyone distribute it unchanged. It replaced the registered 1.0 (`elasto_mania`, archive.org `elmav10`, no redistribution right) on the desktop by the owner's decision 2026-12-14; the registered build stays a local fixture and never ships. |
 | `cave_story` | `candidates/cave-story/` | Postponed by the owner 2026-12-14 | Pixel's freeware (archive.org `CaveStory`, `dou_1006.zip`); publishing it is the owner's decision. |
 | `icy_tower` | `candidates/icy-tower/installed/` | Postponed by the owner 2026-12-14 | Free Lunch Design freeware; its installed readme encourages distribution. |
@@ -1251,6 +1251,19 @@ Stealth Bastard's free build was not found (its site is gone).
 | `gm-remar-garden-gnome-carnage/` | 8,801,260 | `2ee1bb2bfb6276bb642467b63091465a51509974cda1412a35c130bf14e63909` | GM7 | `ggc.exe` `19b7534253930969c8888a8736d4161ecb65eeb04c80d1d80c4a99cb7bbfb12d` |
 | `gm-remar-hyper-princess-pitch/` | 37,439,816 | `1c253a8cf940df36bb0d43272991b022001faaff2477474cf76f96e02edd057b` | GM5 and GM7 | `pitch gm5.exe` `87cd122dbccfc50803ad8c49d265c97f78d24bc0d5c754dbc23ab90c81204cb6` |
 | `gm-remar-princess-remedy/` | 20,817,236 | `272e16c03f5885368293cb864fcce0c6ef8c4fc0a8aeb177157055bf03a06660` | GM5 and GM7 | `remedy gm7.exe` `69e013adcb01f6f8decc94bebd89bf66fa6de178940640c13ba7e033b9612244` |
+
+**Release preparation 2027-01-01** (owner's decision): `princess_remedy`,
+`hyper_princess_pitch` and `seiklus` moved to `DESKTOP_APPS`. Only the files
+their registry entries mount ship: the played exe, its DLLs, music and manual,
+not the spare exe or the source folder.
+
+- Remar Games' `LEGAL.txt` and manuals: free of charge, no selling, no adware
+  bundle, no site with ads.
+- Seiklus' `seiklus.txt`: "You can ... copy it for other people, but you can't
+  modify it, sell it, or use graphics from it". Its readme credits the songs to
+  other composers; clysm says they are believed to be freely distributable.
+- `herocore_gm5` stays local: it took 115 s to show its first picture, and it
+  stopped in the story intro.
 
 **Tools.** `delphi-heidisql-10.0-portable/` -- HeidiSQL 10.0 32-bit
 portable (GPL-2.0), `https://github.com/HeidiSQL/HeidiSQL/releases/download/10.0/HeidiSQL_10.0_32_Portable.zip`

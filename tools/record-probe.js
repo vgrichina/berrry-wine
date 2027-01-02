@@ -161,6 +161,14 @@ async function main() {
 
     await page.evaluate(name => {
       const icon = [...document.querySelectorAll('.desktop-icon')].find(el => el.dataset.app === name);
+      const group = window.wineApps.PROGRAM_GROUPS.find(g => g.ids.includes(name));
+      if (!icon && group) {
+        // Not one of DESKTOP_ICONS: it is in Start > Programs.
+        for (const s of ['#start-programs-item', `[data-group="${group.title}"]`, `[data-app="${name}"]`]) {
+          document.querySelector('#start-menu ' + s).click();
+        }
+        return;
+      }
       if (!icon) {
         const ids = [...document.querySelectorAll('.desktop-icon')].map(el => el.dataset.app);
         throw new Error(`no ${name} icon. have: ${ids.join(', ')}`);

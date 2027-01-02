@@ -300,20 +300,20 @@ const APP_BLURBS_REL = 'tools/site-app-blurbs.json';
 const APP_FAQ_REL = 'tools/site-app-faq.json';
 const OG_DIR = 'screenshots/og';
 const { ogCard, thumbnail } = require('./gen-og-images');
-// Sections of /apps/, in page order, come from `_sections` in
-// tools/site-app-blurbs.json: what a visitor is looking for, best known first,
+// Sections of /apps/, in page order, are PROGRAM_GROUPS in lib/apps.js, the
+// same folders as Start > Programs: what a visitor is looking for, best known first,
 // rather than which disc a binary came from. A desktop app in no section, or
 // in two, stops the build: the old fallback group sat at the top of the page.
 function sectionByApp(sections, ids) {
   const map = new Map();
   for (const s of sections || []) {
     for (const id of s.ids) {
-      if (map.has(id)) throw new Error(`${APP_BLURBS_REL}: _sections lists "${id}" twice`);
+      if (map.has(id)) throw new Error(`lib/apps.js: PROGRAM_GROUPS lists "${id}" twice`);
       map.set(id, s);
     }
   }
   const missing = ids.filter(id => !map.has(id));
-  if (missing.length) throw new Error(`${APP_BLURBS_REL}: add to _sections: ${missing.join(', ')}`);
+  if (missing.length) throw new Error(`lib/apps.js: add to PROGRAM_GROUPS: ${missing.join(', ')}`);
   return map;
 }
 
@@ -412,7 +412,7 @@ function manifestFileCount(app) {
 }
 
 function loadDesktopApps() {
-  const { APPS, DESKTOP_APPS, appFileUrl } = require(path.join(ROOT, 'lib', 'apps.js'));
+  const { APPS, DESKTOP_APPS, PROGRAM_GROUPS, appFileUrl } = require(path.join(ROOT, 'lib', 'apps.js'));
   const blurbs = JSON.parse(fs.readFileSync(path.join(ROOT, APP_BLURBS_REL), 'utf-8'));
   const reDir = path.join(ROOT, 'docs', 're-notes');
   const reNotes = fs.existsSync(reDir)
@@ -425,7 +425,7 @@ function loadDesktopApps() {
   const skip = new Set(blurbs._skip || []);
   const titles = blurbs._titles || {};
   const shown = DESKTOP_APPS.filter(([id]) => !skip.has(id));
-  const sections = sectionByApp(blurbs._sections, shown.map(([id]) => id));
+  const sections = sectionByApp(PROGRAM_GROUPS, shown.map(([id]) => id));
   for (const [id, s] of Object.entries(blurbs._seo || {})) {
     if (!sections.has(id)) throw new Error(`${APP_BLURBS_REL}: _seo names "${id}", which is not on the desktop`);
     if (!s.title || !s.description || s.description.length > DESC_MAX) throw new Error(`${APP_BLURBS_REL}: _seo.${id} needs a title and a description of at most ${DESC_MAX} characters`);

@@ -140,11 +140,10 @@ for (const [id, exe] of expectedDesktopPromotions) {
   assert(!localCandidateIds.has(id) && !debugIds.has(id), `${id} is listed once`);
   assert.strictEqual(APPS[id].exe, exe, `${id} launches the pinned local payload`);
 }
-// The other six ready games, postponed by the owner 2026-12-14: local
+// The other ready games (Spelunky Classic left the list 2027-01-01), postponed by the owner 2026-12-14: local
 // candidates only, still launching their pinned payloads.
 const postponedDesktopGames = new Map([
   ['captain_claw_demo', 'test/binaries/candidates/captain-claw-demo/installed/clawdemo.exe'],
-  ['spelunky_classic', 'test/binaries/candidates/spelunky-classic/extracted/Spelunky.exe'],
   ['cave_story', 'test/binaries/candidates/cave-story/doukutsu/Doukutsu.exe'],
   ['icy_tower', 'test/binaries/candidates/icy-tower/installed/icytower13.exe'],
   ['deus_ex_demo', 'test/binaries/candidates/deus-ex-demo/installed/system/deusex.exe'],

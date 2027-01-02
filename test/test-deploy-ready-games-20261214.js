@@ -31,11 +31,15 @@ const GAMES = [
   ['curse_of_issyos', C + 'gm-locomalito-the-curse-of-issyos/extracted/', C + 'gm-locomalito-the-curse-of-issyos/'],
   ['gaurodan', C + 'gm-locomalito-gaurodan-2013/extracted/', C + 'gm-locomalito-gaurodan-2013/'],
   ['hydorah', C + 'gm-locomalito-hydorah/extracted/', C + 'gm-locomalito-hydorah/'],
+  // Freeware released by the owner's decision 2027-01-01.
+  ['spelunky_classic', C + 'spelunky-classic/extracted/', C + 'spelunky-classic/'],
+  ['princess_remedy', C + 'gm-remar-princess-remedy/extracted/', C + 'gm-remar-princess-remedy/'],
+  ['hyper_princess_pitch', C + 'gm-remar-hyper-princess-pitch/extracted/', C + 'gm-remar-hyper-princess-pitch/'],
+  ['seiklus', C + 'gm-seiklus/extracted/seiklus/', C + 'gm-seiklus/'],
 ];
 // Postponed by the owner 2026-12-14.
 const POSTPONED = [
   ['captain_claw_demo', C + 'captain-claw-demo/'],
-  ['spelunky_classic', C + 'spelunky-classic/'],
   ['cave_story', C + 'cave-story/'],
   ['icy_tower', C + 'icy-tower/'],
   ['deus_ex_demo', C + 'deus-ex-demo/'],

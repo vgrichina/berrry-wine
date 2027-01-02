@@ -107,7 +107,7 @@ async function main() {
     });
     await page.waitForFunction(() => {
       const app = runningApps.find(item => item && item.name === 'winmine_wep');
-      return !!(app && app.wine.running && app.wine._runSliceCount >= 40);
+      return !!(app && app.wine.running && app.wine._stepTicks >= 40);
     }, { timeout: 120000 });
     const playing = await page.evaluate(desktopState);
     assert.strictEqual(playing.display, 'none', 'a running app owns the whole phone screen');

@@ -551,8 +551,8 @@ about fps. "Moves" means held direction keys moved the player between frames.
 | `jumper_three_gm7` | Moves in Sector 1 | name needs `keypress`; several S presses pass the level card |
 | `karoshi_gm7`, `karoshi2_gm7` | Moves | title, then arrows |
 | `garden_gnome_carnage_gm7` | Moves | title, then arrows |
-| `princess_remedy_gm7` | Moves | dialogue advances with Z/Space, not Enter; extra presses restart it |
-| `hyper_princess_pitch_gm5` | First room and controls shown | Enter x4 through the intro |
+| `princess_remedy` | Moves | dialogue advances with Z/Space, not Enter; extra presses restart it |
+| `hyper_princess_pitch` | First room and controls shown | Enter x4 through the intro |
 | `karoshi_factory_gm7` | Moves in level 1 | N starts a new game; Z jumps |
 | `flail_gm7` | Stage 1-1 loads | 4-letter name by `keypress`, Enter, RIGHT LEFT UP DOWN JUMP FLY CANCEL keys, Enter x4; play icon is 5 right, zone 1 is Down |
 
@@ -610,10 +610,10 @@ flat reading. Load average was 2-6 except where noted.
 | `undertale_demo_gm8` | 60 | 59 | ~60 | 23% | at cap |
 | `jumper_three_gm7` | 54 | 53 | 60 | 99% | CPU |
 | `flail_gm7` | 53 | 50 | not measured | 99% | CPU |
-| `hyper_princess_pitch_gm5` | 38 | 34 | not measured | 75% | not CPU; may be a 40 fps cap |
+| `hyper_princess_pitch` | 38 | 34 | not measured | 75% | not CPU; may be a 40 fps cap |
 | `jumper_gm` | 30 | 30 | ~30 | 67% | at cap |
 | `jumper_two_gm5` | 30 | 30 | ~30 | 53% | at cap |
-| `princess_remedy_gm7` | 30 | 30 | ~30 | 32% | at cap |
+| `princess_remedy` | 30 | 30 | ~30 | 32% | at cap |
 | `garden_gnome_carnage_gm7` | 30 | 30 | 30 | 80% | at cap |
 | `untitled_story_gm7` (load 44-62) | 30 | 30 | ~30 | 27% | at cap |
 
@@ -897,3 +897,33 @@ barely outside noise. Spelunky was not rerun: it measured as noise before
   investigated.
 - What is left in 8bit Killer's frame is flat: `$uop_fast` 29%, nothing else
   above about 5%.
+
+## Release preparation of five games (2027-01-01)
+
+Chrome on the laptop (WebGL, dev server `--isolate`), load average 18-47 from
+other jobs, so the rates are pessimistic. Evidence:
+`scratch/runs/20270101-five-games/`.
+
+| App | First picture | Rate | Sound | Saving |
+|---|---|---|---|---|
+| `spelunky_classic` | 63-76 s | 27-30 steps/s at the title, 13-24 in level 1 | yes | registry (`Game Maker\Scores`), stored by the browser |
+| `princess_remedy` | 25-33 s | 28.6-30 | yes | `remedy?.sav`, `options.sav` |
+| `hyper_princess_pitch` | 104 s | 16.7 while recording (38 in December) | yes | no file seen on pause, Quit |
+| `seiklus` | 31-40 s | 28.6-30 | yes | `seiklus?.sav`; save, reload, load checked |
+| `herocore_gm5` | 115 s | 0: stops in the story intro once `music/*.xm` is mounted | - | - |
+
+- **Hero Core** therefore stays a local candidate, without its music files.
+  The stop with music mounted is not investigated.
+- **The long first picture** of Pitch and Hero Core is shared by both GM 5
+  builds from Remar Games; not profiled.
+- **Princess Remedy, Fullscreen ON** leaves a small stale copy of the old
+  window at the top left of the page. Not investigated.
+- **Recording:** Chrome's H.264 path in `lib/recorder.js` kept 21 video frames
+  of 14 s for Spelunky and 68 of 16 s for Seiklus on this loaded laptop.
+
+### Later checks, 2027-01-01 evening (Chrome, one run each)
+
+- **Spelunky Classic:** the Tutorial door unlocked by a first start is still there after a page reload. High scores were not checked. First picture after 40 s on a quieter laptop.
+- **Princess Remedy:** saved, reloaded, and Load game returned to the same spot. The castle's front door stays shut; the way out is the gap further left. The first town and its first healing fight play; losing it returns to town.
+- **Hyper Princess Pitch:** walk right at the height you start at to enter the gate. The first enemy room plays at 31 fps (p10 27) with sound, and its doors open once cleared. First picture after 68-72 s. The phone view shows the whole window, health bar included.
+- **Seiklus:** the top-right touch buttons no longer sit under the close button.

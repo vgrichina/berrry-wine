@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "0cc94d77cac486d3911760d4eb85037f471336eaffba0d8d749e4095cc94b4e6",
+      "sha256": "ece63575474963cf9d297a293c418665e1813a8a8982f8aaae586dd44ea2d460",
+      "reason": "2027-01-01: data only. Four GameMaker entries published with persistFiles, touch layouts and minDesktop, Hero Core kept local, and the PROGRAM_GROUPS and DESKTOP_ICONS lists added. No callback, owner, queue or retirement change."
+    }
+  ]
+}

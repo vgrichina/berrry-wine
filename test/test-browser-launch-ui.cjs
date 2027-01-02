@@ -107,7 +107,7 @@ async function main() {
       await page.evaluate(() => {
         window.__ui = { calls: [], inputs: [], pending: false, publish: true, delay: 40 };
         for (const kind of ['pointerdown', 'click', 'touchstart']) document.addEventListener(kind, e => {
-          const target = e.target.closest('.desktop-icon, button, input');
+          const target = e.target.closest('.desktop-icon, button, input, #start-menu [data-app]');
           __ui.inputs.push({ kind, trusted: e.isTrusted, app: target?.dataset.app || '',
             id: target?.id || '', detail: e.detail || 0 });
         }, true);
@@ -154,12 +154,15 @@ async function main() {
         assert(Object.values(receipt).every(v => typeof v === 'string'), 'receipt contains scalars only');
         assert.equal(receipt.app, app); assert.equal(receipt.lifecycle, 'running');
         const launches = s.inputs.filter(e => e.kind === 'click' && e.app === app);
+        // A program without a desktop icon takes one click in Start > Programs.
+        const icon = await page.evaluate(id => window.wineApps.DESKTOP_ICONS.has(id), app);
         if (mode === 'desktop') {
-          assert.equal(receipt.mode, 'desktop'); assert.equal(receipt.gesture, 'two-clicks');
-          assert.equal(launches.length, 2); assert(launches.every(e => e.trusted));
+          assert.equal(receipt.mode, 'desktop');
+          assert.equal(receipt.gesture, icon ? 'two-clicks' : 'start-click');
+          assert.equal(launches.length, icon ? 2 : 1); assert(launches.every(e => e.trusted));
           assert.equal(await page.$eval('#toolbar', el => getComputedStyle(el).display), 'none');
         } else if (mode === 'single') {
-          assert.equal(receipt.mode, 'single-app'); assert.equal(receipt.gesture, 'tap');
+          assert.equal(receipt.mode, 'single-app'); assert.equal(receipt.gesture, icon ? 'tap' : 'start-tap');
           assert.equal(launches.length, 1); assert(launches[0].trusted);
           assert(s.inputs.some(e => e.kind === 'touchstart' && e.trusted));
         } else {
@@ -203,6 +206,9 @@ async function main() {
     await success('desktop');
     await success('debug', launchBrowserApp, 'calc'); // non-default selection
     await success('single');
+    // Programs without a desktop icon launch from Start > Programs.
+    await success('desktop', launchBrowserApp, 'calc');
+    await success('single', launchBrowserApp, 'calc');
     for (const mode of ['desktop', 'debug', 'single']) {
       await success(mode, (page, app, options) => launchProbeApp(page, app, options.timeout));
       rows.at(-1).test = `maintained-probe-${mode}`;
@@ -256,7 +262,7 @@ async function main() {
       ['single-desktop-click', '        await page.mouse.click(p.x, p.y);\n        remaining();\n        await page.mouse.click(p.x, p.y);',
         '        await page.mouse.click(p.x, p.y);', 'desktop'],
       ['wrong-visible-icon', '      const control = `.desktop-icon[data-app="${CSS.escape(id)}"]`;',
-        '      const control = `.desktop-icon[data-app="calc"]`;', 'desktop'],
+        '      const control = `.desktop-icon[data-app="sol"]`;', 'desktop'],
       ['double-toolbar-launch', '      await click(choice.control);',
         '      await click(choice.control);\n      await click(choice.control);', 'debug'],
       ['premature-readiness', 'return !sh.launchInFlight && matches.length === 1 &&',

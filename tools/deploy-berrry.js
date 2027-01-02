@@ -368,7 +368,7 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   // 2026-12-14"): its Readme.txt lets anyone distribute it unchanged; the
   // registered 1.0 never ships. Only its registry entry's files ship.
   // Postponed by the owner 2026-12-14 (no payload root until released):
-  // captain-claw-demo/installed/, spelunky-classic/extracted/, cave-story/,
+  // captain-claw-demo/installed/, cave-story/,
   // icy-tower/installed/, deus-ex-demo/installed/,
   // little-fighter-2-installer/installed/.
   'test/binaries/candidates/elasto-mania-sw/',
@@ -383,6 +383,13 @@ const PUBLISHABLE_OUTSIDE_BINARIES = [
   'test/binaries/candidates/gm-locomalito-the-curse-of-issyos/extracted/',
   'test/binaries/candidates/gm-locomalito-gaurodan-2013/extracted/',
   'test/binaries/candidates/gm-locomalito-hydorah/extracted/',
+  // Derek Yu's, Daniel Remar's and clysm's freeware (release decision
+  // 2027-01-01, test/binaries/SOURCES.md): free of charge, unmodified, each
+  // with its licence or manual. Only the registry entries' files ship.
+  'test/binaries/candidates/spelunky-classic/extracted/',
+  'test/binaries/candidates/gm-remar-princess-remedy/extracted/',
+  'test/binaries/candidates/gm-remar-hyper-princess-pitch/extracted/',
+  'test/binaries/candidates/gm-seiklus/extracted/seiklus/',
   'packages/freeware/dxball/',
   'packages/freeware/blobby-volley/',
 ];

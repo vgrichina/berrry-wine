@@ -63,6 +63,12 @@ async function launchBrowserApp(page, appId, { timeout = 60000 } = {}) {
       if (debug) return { mode: 'debug-toolbar', control: '#toolbar button[onclick="launchApp()"]',
         gesture: 'picker-and-click' };
       if (!document.body.classList.contains('no-debug')) fail('unsupported shell mode');
+      // Only DESKTOP_ICONS have an icon; the rest are in Start > Programs.
+      const group = !window.wineApps.DESKTOP_ICONS.has(id) &&
+        !document.querySelector(`.desktop-icon[data-app="${CSS.escape(id)}"]`) &&
+        window.wineApps.PROGRAM_GROUPS.find(g => g.ids.includes(id));
+      if (group) return { mode: single ? 'single-app' : 'desktop', control: '#start-btn',
+        gesture: single ? 'start-tap' : 'start-click', group: group.title };
       const control = `.desktop-icon[data-app="${CSS.escape(id)}"]`;
       if (document.querySelectorAll(control).length !== 1) fail('app has no desktop choice');
       return { mode: single ? 'single-app' : 'desktop', control,
@@ -82,6 +88,15 @@ async function launchBrowserApp(page, appId, { timeout = 60000 } = {}) {
       const selected = await page.$eval('#app-select', el => el.value);
       if (selected !== appId) throw Error('browser-launch-ui: picker did not select requested app; no launch');
       await click(choice.control);
+    } else if (choice.group) {
+      for (const selector of [choice.control, '#start-programs-item',
+        `#start-menu [data-group="${choice.group}"]`, `#start-menu [data-app="${appId}"]`]) {
+        // A long folder scrolls; that is the user's gesture too.
+        await page.evaluate(s => { const el = document.querySelector(s); if (el) el.scrollIntoView({ block: 'nearest' }); }, selector);
+        const p = await point(selector);
+        if (choice.gesture === 'start-tap') await page.touchscreen.tap(p.x, p.y);
+        else await page.mouse.click(p.x, p.y);
+      }
     } else {
       const p = await point(choice.control);
       if (choice.gesture === 'tap') {

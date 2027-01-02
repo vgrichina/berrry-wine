@@ -637,6 +637,30 @@
     #start-menu .item.recording:hover .ico { color: #fff; }
     #start-menu .item .ico { font-size: 16px; width: 18px; text-align: center; }
     #start-menu .sep { height: 1px; background: #808080; border-bottom: 1px solid #fff; margin: 3px 4px; }
+    #start-menu .item.open { background: #000080; color: #fff; }
+    #start-menu .item.folder::after { content: '\25B8'; margin-left: auto; padding-left: 12px; }
+    #start-menu .item .ico img { width: 16px !important; height: 16px !important; vertical-align: middle; }
+    #start-menu .items[hidden], #start-menu .start-sub[hidden] { display: none; }
+    #start-menu .start-sub {
+      position: fixed;
+      background: #c0c0c0;
+      border: 2px outset #dfdfdf;
+      box-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+      min-width: 150px;
+      padding: 2px 0;
+      overflow-y: auto;
+      box-sizing: border-box;
+    }
+    #start-menu .start-sub.inline {
+      position: static;
+      flex: 1;
+      border: 0;
+      box-shadow: none;
+      max-height: 70vh;
+      min-width: 210px;
+      overscroll-behavior: contain;
+    }
+    #start-menu .start-sub .back { font-weight: bold; border-bottom: 1px solid #808080; }
     .win-flag { display: inline-grid; grid-template-columns: 5px 5px; gap: 1px; }
     .win-flag span { width: 5px; height: 5px; display: block; }
     #task-buttons { display: flex; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
@@ -2033,14 +2057,16 @@ Resource-aware Win98 emulator
       const b = document.getElementById('start-btn');
       m.classList.remove('open');
       b.classList.remove('open');
+      if (window.wineStartPrograms) window.wineStartPrograms.close();
     }
     function toggleStartMenu(e) {
       if (e) e.stopPropagation();
       const m = document.getElementById('start-menu');
       const b = document.getElementById('start-btn');
-      const open = m.classList.toggle('open');
-      b.classList.toggle('open', open);
-      if (open) refreshStartAccount();
+      if (m.classList.contains('open')) { closeStartMenu(); return; }
+      m.classList.add('open');
+      b.classList.add('open');
+      refreshStartAccount();
     }
     function addGameFromStart(e) {
       if (e) e.preventDefault();
@@ -2265,6 +2291,7 @@ Resource-aware Win98 emulator
       "lib/browser-native-input.js",
       "host.js",
       "lib/recorder.js",
+      "lib/start-menu.js",
       // Fallback-reason names for the HUD's GL GPS line (before perf-hud.js).
       "lib/gl-gps-declines.generated.js",
       "lib/perf-hud.js"
@@ -2282,6 +2309,8 @@ Resource-aware Win98 emulator
     // assets the desktop icon does.
     const apps = window.wineApps.APPS;
     const DEFAULT_APPS = window.wineApps.DESKTOP_APPS;
+    const DESKTOP_ICONS = window.wineApps.DESKTOP_ICONS;
+    const PROGRAM_GROUPS = window.wineApps.PROGRAM_GROUPS;
     const LOCAL_CANDIDATE_APPS = window.wineApps.LOCAL_CANDIDATE_APPS;
     const DEBUG_ONLY_APPS = window.wineApps.DEBUG_ONLY_APPS;
     const appFileUrl = window.wineApps.appFileUrl;
@@ -3222,9 +3251,8 @@ Resource-aware Win98 emulator
     initAppSelector();
 
     function initDesktop() {
-      const desktopApps = LOCAL_DESKTOP
-        ? DEFAULT_APPS.concat(LOCAL_CANDIDATE_APPS)
-        : DEFAULT_APPS;
+      const topApps = DEFAULT_APPS.filter(([id]) => DESKTOP_ICONS.has(id));
+      const desktopApps = LOCAL_DESKTOP ? topApps.concat(LOCAL_CANDIDATE_APPS) : topApps;
       // Pre-launch click forwarder: canvas sits over the icons even before
       // wireCanvasInput runs, so clicks would be swallowed. Forward any click
       // on the canvas through to the icon underneath until the real input
@@ -3251,6 +3279,15 @@ Resource-aware Win98 emulator
       }, { passive: false });
       const sel = document.getElementById('app-select');
       const grid = document.getElementById('desktop-icons');
+      const byId = new Map(DEFAULT_APPS.map(row => [row[0], row]));
+      window.wineStartPrograms = window.wineStartMenu.install({
+        root: document.getElementById('start-menu'),
+        groups: PROGRAM_GROUPS.map(g => ({ title: g.title, apps: g.ids.map(id => byId.get(id)).filter(Boolean) }))
+          .concat(LOCAL_DESKTOP ? [{ title: 'Local candidates', apps: LOCAL_CANDIDATE_APPS }] : []),
+        launch: id => { closeStartMenu(); sel.value = id; launchApp(); },
+        loadIcon: (box, id) => loadAppIcon(box, id, apps[id] && apps[id].exe),
+        compact: () => SINGLE_APP_MODE || window.innerWidth < 640,
+      });
       for (const [value, label, glyph] of desktopApps) {
         const el = document.createElement('div');
         el.className = 'desktop-icon';

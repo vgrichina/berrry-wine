@@ -2,17 +2,6 @@
   "_comment": "One or two sentences per desktop app id (DESKTOP_APPS in lib/apps.js), read by tools/gen-site-pages.js for the per-app pages (apps/<id>.html). Only the desktop set gets a page; candidates, SDK samples and demos do not. Keep these factual: what the program is and, where known, how far it runs here.",
   "_skip_comment": "Desktop ids that get no page yet: they are not on the production desktop (wine-assembly.berrry.app/lib/apps.js) or have no usable screenshot. Remove an id from here, add its blurb, and shoot it with tools/screenshot-registry.sh when it ships.",
   "_skip": [],
-  "_sections_comment": "Sections of /apps/ in page order, best known first. Every desktop id belongs to exactly one, or the build stops. games:false gives the page title '<name> in your browser' without 'Play'.",
-  "_sections": [
-    { "title": "Strategy and simulation", "ids": ["heroes3_demo", "caesar3_demo", "starcraft_shareware", "red_alert_95_demo", "aoe1", "rct", "simcity2000_demo", "heroes2_demo"] },
-    { "title": "Role-playing", "ids": ["fallout_demo"] },
-    { "title": "Racing", "ids": ["mcm", "elasto_mania_sw", "nfs3_glide_demo", "nfs2se_glide_demo"] },
-    { "title": "Action and shooters", "ids": ["diablo_shareware", "halflife_uplink", "quake3_demo", "gta2_demo", "quake2_demo", "hexen2_demo", "freedoom2", "freedm"] },
-    { "title": "Arcade", "ids": ["pinball", "ski32", "dxball", "moorhuhn", "blobby_volley", "maldita_castilla", "curse_of_issyos", "gaurodan", "hydorah", "wep16_jezzball", "snake"] },
-    { "title": "Puzzles and board games", "ids": ["winmine_wep", "wep16_rodent", "taipei", "marbles", "reversi", "tictac", "pegged", "funtris", "bricks", "empipe", "fourstones", "cwordzap"] },
-    { "title": "Card games", "ids": ["sol", "freecell", "spider", "golf", "cruel", "pyramid", "peaks", "qblackjack"] },
-    { "title": "Windows 98 programs", "games": false, "ids": ["mspaint98", "winamp", "notepad", "calc", "wordpad", "sndrec32_98", "screensavers", "regedit", "taskman"] }
-  ],
   "_titles_comment": "Page name for an id whose short desktop label is not what people search for. Used in the title, H1, FAQ and JSON-LD; the desktop icon keeps its label.",
   "_titles": { "pinball": "3D Pinball Space Cadet" },
   "_seo_comment": "Search title and description for pages whose desktop name is not what people type (\"nfs 2\", \"diablo 1\"). Search results and link previews only; the H1 keeps the program's name. Description at most 158 characters, or the build stops. Say demo, shareware or trial in one of the two.",
@@ -42,6 +31,10 @@
     "curse_of_issyos": { "title": "Play The Curse of Issyos in your browser: free game", "description": "Play Locomalito's free The Curse of Issyos in your browser: a retro action game inspired by Greek myth, with sword and jumps. Nothing to install." },
     "gaurodan": { "title": "Play Gaurodan in your browser: free monster game", "description": "Play Locomalito's original 2013 Gaurodan free in your browser: fly a giant bird over the Canary Islands and fight the army. Nothing to install." },
     "hydorah": { "title": "Play Hydorah in your browser: free space shooter", "description": "Play Locomalito's original free Hydorah in your browser: a classic side-scrolling space shooter with music by Gryzor87. Nothing to install." },
+    "spelunky_classic": { "title": "Play Spelunky Classic in your browser: free game", "description": "Play Derek Yu's original free Spelunky in your browser: a cave adventure with levels that are different every time. Nothing to install." },
+    "princess_remedy": { "title": "Play Princess Remedy in your browser: free game", "description": "Play Princess Remedy in a World of Hurt free in your browser: a short, charming adventure where you heal everyone you meet. Nothing to install." },
+    "hyper_princess_pitch": { "title": "Play Hyper Princess Pitch in your browser: free game", "description": "Play Daniel Remar's free Hyper Princess Pitch in your browser: storm Mecha Santa's base with a rainbow beam and thrown bricks. Nothing to install." },
+    "seiklus": { "title": "Play Seiklus in your browser: free exploration game", "description": "Play clysm's free Seiklus in your browser: a quiet, colorful exploration game with no enemies to fight and no way to die. Nothing to install." },
     "moorhuhn": { "title": "Play Moorhuhn (Crazy Chicken) online, free", "description": "Play the original 1999 Moorhuhn (Crazy Chicken) free in your browser: 90 seconds to shoot as many chickens as you can. Nothing to install." },
     "winmine_wep": { "title": "Play classic Windows Minesweeper in your browser", "description": "Play classic Windows Minesweeper (winmine.exe) free in your browser, in beginner, intermediate or expert size. The original program, nothing to install." },
     "wep16_jezzball": { "title": "Play JezzBall online: the Windows original", "description": "Play the original JezzBall from Windows Entertainment Pack 4 free in your browser: build walls, trap the bouncing atoms and fence off the field." },
@@ -71,6 +64,18 @@
     ],
     "hydorah": [
       "Hydorah is a 2010 game by Locomalito with music by Gryzor87 and cover art by Marek Barej. Shared unmodified and non-commercially under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). The original download and the author's donation link are on the [official page](https://locomalito.com/games/hydorah)."
+    ],
+    "spelunky_classic": [
+      "Spelunky® Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is the original freeware version 1.1, unmodified and free of charge under the Spelunky User License, which is included as COPYING.txt. The original download is on the [official page](https://spelunkyworld.com/original.html)."
+    ],
+    "princess_remedy": [
+      "Princess Remedy in a World of Hurt is a free 2014 game by Daniel Remar (design, code) and Anton Nilsson (design, graphics) of Ludosity, with music by Mattias Hakulinen and Stefan Hurtig. Shared free of charge with its manual. The original download is on [Remar Games](https://www.remargames.se/)."
+    ],
+    "hyper_princess_pitch": [
+      "Hyper Princess Pitch is a free 2011 game by Daniel Remar with music by Niklas Ström and voices by Camila Dalence, Fredrik Andreasson and Anastasia Matuszewski. Shared free of charge with its manual. The original download is on [Remar Games](https://www.remargames.se/)."
+    ],
+    "seiklus": [
+      "Seiklus is a free game by clysm. This is version 1.7, unmodified and free of charge, with its readme, which credits the composers of the included music."
     ],
     "freedoom2": [
       "Freedoom Phase 2 is a freely distributed set of 32 Doom-compatible levels, graphics and sounds. This edition uses Freedoom 0.13.0 with the Windows SDL build of Doom Legacy 1.48.18.",
@@ -176,6 +181,10 @@
   "curse_of_issyos": "Locomalito's free 2015 action game inspired by Greek myth: the fisherman Defkalion fights across a cursed island to rescue his daughter.",
   "gaurodan": "Locomalito's free 2013 monster game: fly a newly hatched giant bird over the Canary Islands, destroying cities and fighting off the army.",
   "hydorah": "Locomalito's free 2010 side-scrolling space shooter in the classic arcade style, with music by Gryzor87.",
+  "spelunky_classic": "Derek Yu's free 2008 cave adventure: whip, jump and bomb your way down through levels that change every time you play.",
+  "princess_remedy": "Remar Games and Ludosity's free 2014 adventure: explore a small kingdom and heal everyone you meet in quick bouts of flask throwing.",
+  "hyper_princess_pitch": "Daniel Remar's free 2011 arcade shooter: storm Mecha Santa's base room by room, because he never gave Princess Pitch any presents.",
+  "seiklus": "clysm's free 2003 exploration game: wander a quiet, colorful world collecting its pieces, with nothing to fight and no way to die.",
   "moorhuhn": "Moorhuhn (Crazy Chicken), Phenomedia's 1999 promotional shooting game: 90 seconds to shoot as many chickens as you can across the countryside.",
   "wep16_jezzball": "JezzBall from Windows Entertainment Pack 4, the original 16-bit game: build walls to trap the bouncing atoms and fence off three quarters of the field.",
   "heaven7": "Heaven Seven, Exceed's winning 64K intro from Mekka & Symposium 2000. The site runs the final Windows build and starts it through its original setup dialog.",
