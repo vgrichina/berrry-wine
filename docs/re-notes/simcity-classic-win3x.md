@@ -358,3 +358,17 @@ suite candidate. Both scopes are closed/native1/no leak/all owned PIDs absent;
 ordinary Exit and finish both FAIL. No third original, stale-endpoint contact,
 performance/audio claim, canonical-corpus overwrite or benchmark box occurs.
 Sound and the real-Windows reference remain independently OPEN.
+
+## 2027-01-02 JS menu reuse candidate rejected before original allocation
+
+[The bounded source-repair attempt](simcity-menu-redraw-repair-20270102.md)
+reproduces redundant unchanged menu painting, but its JS reuse candidate fails
+a real public window-DC reentrant-overdraw control: changed bar pixels are
+followed by zero painters where one is owed. Surface damage lacks the producer
+identity needed by the candidate's in-flight self-damage exception. All owned
+runtime/test edits were withdrawn; exact rejected patches and the counterexample
+are retained. Restored-source normal locked Node24 FULL passes. No causal repair
+qualified, code commit, affected original, recording, replay or finish is claimed.
+Prior serial0 and configured4 failures remain closed; actual configured4 workers
+and joins remain unproved. No WAT/module, recorder, timeout, snapshot refusal,
+game/save or music/device change; CPU/performance and sound8317 remain OPEN.
