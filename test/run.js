@@ -14614,6 +14614,10 @@ if (VERBOSE) {
       console.log(`GM scans: ${f(80)}/${f(81)}/${f(82)} (end/fallback/head) trips=${f(83)}; ` +
         `LStrArrayClr ${f(84)}/${f(85)}/${f(86)} (end/fallback/element) elements=${f(87)}`);
     }
+    if ([88, 89, 90, 92, 93, 94].some((k) => f(k))) {
+      console.log(`GMS scans: events ${f(88)}/${f(89)}/${f(90)} (end/fallback/head) trips=${f(91)}; ` +
+        `collision ${f(92)}/${f(93)}/${f(94)} trips=${f(95)}`);
+    }
     if ([30, 31, 32, 33, 34, 35, 40, 41, 42, 43, 45, 46, 55, 56, 49, 50, 51, 59, 60, 61, 72, 73].some((k) => f(k))) {
       console.log(`GM fold (mask ${instance.exports.get_gm_fold ? instance.exports.get_gm_fold() : '?'}): ` +
         `varscan ${f(30)}/${f(40)} trips=${f(36)} inst2w ${f(31)}/${f(41)} inst2b ${f(32)}/${f(42)} ` +

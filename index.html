@@ -2851,7 +2851,7 @@ Resource-aware Win98 emulator
     if (new URLSearchParams(location.search).has('cache-geometry')) window.WineSuperops.cacheGeometry = true;
     // Match the CLI --gm-fold mask. Omission preserves the module default.
     const gmFoldParam = new URLSearchParams(location.search).get('gm-fold');
-    if (/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(gmFoldParam) && Number(gmFoldParam) <= 0x3ff) {
+    if (/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(gmFoldParam) && Number(gmFoldParam) <= 0x3fff) {
       window.WineSuperops.gmFold = Number(gmFoldParam);
     }
     // Trace heads: hot heads with no back edge become forward traces (on by

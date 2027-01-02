@@ -90,10 +90,11 @@
   ;; bit 2 _FinalizeArray's record loop, bit 3 the line collision scan, bit
   ;; 4 the point collision scan, bit 5 the collision-event pass, bit 6 the
   ;; object-filter instance loop; bits 10 / 11 every other collision scan and
-  ;; _LStrArrayClr (10-helpers-gm-scan-fold).
+  ;; _LStrArrayClr (10-helpers-gm-scan-fold); bits 12 / 13 the Studio
+  ;; runner's event pass and collision scan (10-helpers-gms-scan-fold).
   ;; --gm-fold=MASK (13-exports set_gm_fold); --no-delphi-fold turns these
   ;; off too.
-  (global $gm_fold (mut i32) (i32.const 0xC7F))
+  (global $gm_fold (mut i32) (i32.const 0x3C7F))
   ;; native / fallback per GM id (10-13), record arrays finished natively /
   ;; run natively up to an element the guest takes, and the scan's trips
   (global $gmf_n10 (mut i32) (i32.const 0)) (global $gmf_n11 (mut i32) (i32.const 0))
@@ -396,6 +397,9 @@
       (if (i32.eq (local.get $id) (i32.const 22)) (then (local.set $id (i32.const 24))))
       (br_if $l (i32.le_u (local.get $id) (i32.const 24))))
     (local.set $id (call $d2_at (local.get $eip) (local.get $w)))
+    (if (local.get $id) (then (return (local.get $id))))
+    ;; 40/41 the Studio runner's instance scans (10-helpers-gms-scan-fold)
+    (local.set $id (i32.and (call $gms_at (local.get $eip) (local.get $w)) (i32.const 0xFF)))
     (if (local.get $id) (then (return (local.get $id))))
     ;; 38/39 _LStrArrayClr and the structurally parsed collision scans
     (i32.and (call $g7_at (local.get $eip) (local.get $w)) (i32.const 0xFF)))
@@ -754,6 +758,7 @@
     (local $id i32) (local $op i32) (local $mv i32)
     (local.set $id (call $dfold_at (local.get $eip)))
     (if (i32.eqz (local.get $id)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $id) (i32.const 39)) (then (return (call $gms_op (local.get $eip)))))
     (if (i32.gt_u (local.get $id) (i32.const 37)) (then (return (call $g7_op (local.get $eip)))))
     (if (i32.gt_u (local.get $id) (i32.const 30)) (then (return (call $d2_op (local.get $eip) (local.get $id)))))
     (if (i32.eqz (call $dfold_reg_tree (local.get $eip) (local.get $id))) (then (return (i32.const 0))))
@@ -1641,6 +1646,8 @@
     (if (i32.eq (local.get $id) (i32.const 30)) (then (return (call $ge_run (local.get $entry)))))
     (if (i32.eq (local.get $id) (i32.const 38)) (then (return (call $g7_aclr (local.get $op) (local.get $entry)))))
     (if (i32.eq (local.get $id) (i32.const 39)) (then (return (call $g7_scan (local.get $op) (local.get $entry)))))
+    (if (i32.eq (local.get $id) (i32.const 40)) (then (return (call $gms_ev (local.get $op) (local.get $entry)))))
+    (if (i32.eq (local.get $id) (i32.const 41)) (then (return (call $gms_box (local.get $op) (local.get $entry)))))
     (local.set $eax (i32.load (global.get $reg_base)))
     (local.set $ecx (i32.load offset=4 (global.get $reg_base)))
     (local.set $edx (i32.load offset=8 (global.get $reg_base)))
@@ -2876,6 +2883,8 @@
               (call $set_flags_sub (local.get $c) (i32.const 0) (local.get $c))
               (global.set $flag_sign_shift (i32.const 7))
               (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
+      (if (i32.ge_u (local.get $id) (i32.const 40))   ;; the Studio scans'
+        (then (local.set $entry (call $gms_first (local.get $op) (local.get $entry)))))
       (if (i32.eq (local.get $id) (i32.const 9))      ;; push esi
         (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
               (call $gs32 (local.get $esp) (i32.load offset=24 (global.get $reg_base)))
@@ -2933,11 +2942,12 @@
   ;; object-filter instance loop, 7 the GML expression evaluator
   ;; (10-helpers-gml-eval.wat).
   ;; Bits 10 (every other collision scan) and 11 (_LStrArrayClr):
-  ;; 10-helpers-gm-scan-fold.wat.
+  ;; 10-helpers-gm-scan-fold.wat. Bits 12 (event pass) and 13 (collision
+  ;; scan) of Game Maker: Studio 1.x: 10-helpers-gms-scan-fold.wat.
   ;; Bits 8 (script copies) and 9 (single-string record initialization)
   ;; are checked at execution. The other bits apply at decode time.
   (func (export "set_gm_fold") (param $mask i32)
-    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0xFFF))))
+    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x3FFF))))
   (func (export "get_gm_fold") (result i32) (global.get $gm_fold))
   ;; 0 native, 1 fallback, 2 partial, 3 CAS lost, 4 SMC group drops,
   ;; 11-19 native per helper id, 21-29 fallback per id
@@ -3018,4 +3028,8 @@
     ;; stopped at an element, elements
     (if (i32.lt_u (i32.sub (local.get $k) (i32.const 80)) (i32.const 8))
       (then (return (call $g7_stat (i32.sub (local.get $k) (i32.const 80))))))
+    ;; 88-91 the Studio event pass: run to the end, fallen back, stopped at
+    ;; the head, trips; 92-95 its collision scan, the same
+    (if (i32.lt_u (i32.sub (local.get $k) (i32.const 88)) (i32.const 8))
+      (then (return (call $gms_stat (i32.sub (local.get $k) (i32.const 88))))))
     (i32.const 0))

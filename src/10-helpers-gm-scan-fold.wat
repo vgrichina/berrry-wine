@@ -296,6 +296,7 @@
     (local.get $op))
   ;; the first instruction's length (the fallback performs it)
   (func $g7_k (param $op i32) (param $entry i32) (result i32)
+    (if (i32.ge_u (i32.and (local.get $op) (i32.const 0xFF)) (i32.const 40)) (then (return (call $gms_k (local.get $op)))))
     (if (i32.eq (i32.and (local.get $op) (i32.const 0xFF)) (i32.const 38))
       (then (return (select (i32.const 2) (i32.const 1) (i32.and (local.get $op) (i32.const 0x100))))))
     (select (i32.const 4) (i32.const 5) (i32.and (local.get $op) (i32.const 0x100))))

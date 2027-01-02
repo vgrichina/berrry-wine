@@ -175,6 +175,7 @@
 (include "10-helpers-delphi2009-fold.wat")
 (include "10-helpers-gm-scan-fold.wat")
 (include "10-helpers-gml-eval.wat")
+(include "10-helpers-gms-scan-fold.wat")
 (include "10-helpers-qsort-fold-gen.wat")
 (include "10-helpers-qsort-fold.wat")
 (include "10-helpers.wat")
