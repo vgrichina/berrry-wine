@@ -1322,6 +1322,7 @@
   },
   {
    "id": "heroes3",
+   "noisePct": 3,
    "group": "game",
    "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
    "args": [

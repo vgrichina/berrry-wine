@@ -2,7 +2,7 @@
 'use strict';
 // tl;dr: one short perf-suite run a day, unattended. Compares origin/main with
 // the last build recorded on perf-history, on a temporary box that is always
-// deleted afterwards, and publishes the result. Started by the
+// stopped afterwards (it keeps no snapshot), and publishes the result. Started by the
 // wine-perf-daily timer on the Boat box (docs/perf-suite.md "Daily run").
 //
 //   node tools/perf-daily.js [--baseline=REF] [--candidate=REF] [--dry-run] [-- extra perf-suite flags]
@@ -22,7 +22,7 @@ const ROOT = path.resolve(__dirname, '..');
 const WORKLOADS = ['warcraft3', 'starcraft_steps', 'jazz2_steps', 'moorhuhn_steps', 'castle_gm5', 'heroes3', 'heroes2', 'quake2_soft',
   'startup_notepad', 'startup_calc', 'micro', 'raster', 'gdi_blit', 'api_storm', 'thread_pingpong'];
 const MEASURED_PATHS = ['src', 'lib', 'test/run.js', 'tools/watx-src', 'tools/perf-release-workloads.json', 'tools/perf-micro.js'];
-const BOX_TTL_SECONDS = 3600;
+const BOX_TTL_SECONDS = 1800;
 
 const argv = process.argv.slice(2);
 const cut = argv.indexOf('--');
@@ -84,12 +84,13 @@ function main() {
     waitForBox(id);
     const r = spawnSync(process.execPath, ['tools/perf-suite.js', `--box=${id}`, '--box-cli',
       `--ssh-key=${opt('ssh-key', path.join(os.homedir(), '.ssh', 'id_ed25519'))}`, `--baseline=${baseline}`, `--candidate=${candidate}`,
-      `--workloads=${WORKLOADS.join(',')}`, '--reps=2', '--game-reps=1', '--confirm', '--lanes=4', `--out=${out}`, '--publish', ...extra],
-    { cwd: ROOT, stdio: 'inherit', timeout: (BOX_TTL_SECONDS - 300) * 1000 });
+      `--workloads=${WORKLOADS.join(',')}`, '--reps=2', '--game-reps=1', '--confirm', '--lanes=4', `--out=${out}`, '--publish', '--no-story', ...extra],
+    { cwd: ROOT, stdio: 'inherit', timeout: (BOX_TTL_SECONDS - 120) * 1000 });
     status = r.status ?? 1;
   } finally {
-    const d = run('box', ['delete', id, '--yes'], { allowFail: true });
-    log(d.status === 0 ? `box ${id} deleted` : `box ${id} not deleted (it expires by itself): ${(d.stderr || '').slice(-200)}`);
+    // Boat's key may not delete boxes. Stopping one created with --no-snapshots erases it.
+    const d = run('box', ['stop', id], { allowFail: true });
+    log(d.status === 0 ? `box ${id} stopped` : `box ${id} not stopped (it expires by itself): ${`${d.stdout}${d.stderr}`.slice(-400)}`);
   }
   const board = path.join(mainCheckout, 'messageboard.txt');
   let what = `FAILED, see ${out}`;

@@ -188,7 +188,8 @@ function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
         const band = Math.max(B.metrics[k].bandPct, C.metrics[k].bandPct);
         const deltaPct = ((cm - bm) / bm) * 100;
         const floor = k === 'cpuMs' || k === 'cpuNsPerInsn' ? CPU_MIN_PCT : INSN_MIN_PCT;
-        const threshold = Math.max(floor, 2 * band);
+        // noisePct: a workload known to vary more than its reps may show.
+        const threshold = Math.max(floor, 2 * band, W[e.workload]?.noisePct || 0);
         cmp[k] = { deltaPct, bandPct: band, thresholdPct: threshold,
           change: deltaPct > threshold ? 'regressed' : deltaPct < -threshold ? 'improved' : 'same' };
       }
