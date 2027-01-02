@@ -1,5 +1,17 @@
 # Little Fighter 2 v1.9
 
+## Earned Stage 2-1 clear and Stage 2-2 (2027-01-02)
+
+The [Stage 2-1 continuation](lf2-earned-stage21-onward-20270102.md) uses one
+fresh ordinary supported load of earned12566. Balanced movement/56 attacks
+and natural CPU actions clear the prison group and visibly reach Stage2-2
+at13774, with Henry500HP, John421HP and a rescued CPU ally168HP. Henry's
+earlier367HP damage is retained in the evidence. Quiet13775 is saved and
+container-verified; independent restore equivalence remains UNVERIFIED.
+Ordinary Escape, one awaited maintained finish and native0/null complete
+without termination/leak. Absolute Node24.18.1/native-zstd and retired-scope
+publication guards pass. No code change, build, WARP, verifier or box ran.
+
 ## Earned Stage 1-5 clear and Stage 2-1 (2027-01-02)
 
 The [Stage 1-5 continuation](lf2-earned-stage15-onward-20270102.md) authenticates
