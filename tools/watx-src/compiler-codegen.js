@@ -1622,65 +1622,68 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   const globalImportDecls = [];
   const moduleImports = [];
   let memoryDecl = null;
-  for (const form of forms) {
-    if (Array.isArray(form) && (V(form[1]) === 'wasm-import' || V(form[1]) === 'import')) {
-      const mod = (V(form[2]) || '').replace(/"/g, '');
-      const name = (V(form[3]) || '').replace(/"/g, '');
-      const sig = form[4];
-      if (Array.isArray(sig) && V(sig[1]) === 'func') {
-        const funcName = V(sig[2]) || `$${name}`;
-        const params = [];
-        const results = [];
-        for (let i = 2; i < (sig.length - 1); i++) {
-          const sigPart = sig[i + 1];
-          if (Array.isArray(sigPart)) {
-            const kind = V(sigPart[1]);
-            if (kind === 'param') {
-              for (let j = 1; j < (sigPart.length - 1); j++) {
-                const t = V(sigPart[j + 1]);
-                if (!t?.startsWith('$')) params.push(valtypeOf(t));
+  function collectImportsAndMemory() {
+    for (const form of forms) {
+      if (Array.isArray(form) && (V(form[1]) === 'wasm-import' || V(form[1]) === 'import')) {
+        const mod = (V(form[2]) || '').replace(/"/g, '');
+        const name = (V(form[3]) || '').replace(/"/g, '');
+        const sig = form[4];
+        if (Array.isArray(sig) && V(sig[1]) === 'func') {
+          const funcName = V(sig[2]) || `$${name}`;
+          const params = [];
+          const results = [];
+          for (let i = 2; i < (sig.length - 1); i++) {
+            const sigPart = sig[i + 1];
+            if (Array.isArray(sigPart)) {
+              const kind = V(sigPart[1]);
+              if (kind === 'param') {
+                for (let j = 1; j < (sigPart.length - 1); j++) {
+                  const t = V(sigPart[j + 1]);
+                  if (!t?.startsWith('$')) params.push(valtypeOf(t));
+                }
+              } else if (kind === 'result') {
+                for (let j = 1; j < (sigPart.length - 1); j++) {
+                  const t = V(sigPart[j + 1]);
+                  results.push(valtypeOf(t));
+                }
+                watxRejectMultivalue(`imported function '${mod}.${name}'`,
+                  results.map(valtypeName), sigPart);
               }
-            } else if (kind === 'result') {
-              for (let j = 1; j < (sigPart.length - 1); j++) {
-                const t = V(sigPart[j + 1]);
-                results.push(valtypeOf(t));
-              }
-              watxRejectMultivalue(`imported function '${mod}.${name}'`,
-                results.map(valtypeName), sigPart);
             }
           }
+          const imp = { kind: 'func', module: mod, name, funcName, params, results };
+          importDecls.push(imp);
+          moduleImports.push(imp);
+        } else if (Array.isArray(sig) && V(sig[1]) === 'global') {
+          // `(import "m" "g" (global $g i32))` / `(global $g (mut i32))`. An
+          // imported global occupies the FRONT of the global index space exactly
+          // as an imported function does in the function index space, so it is
+          // collected here and `globalIndexMap` below offsets the defined globals
+          // past these. Nothing in src/*.watx imports a global today, so that
+          // offset is zero for the canonical build.
+          let j = 2;
+          const gname = V(sig[j])?.startsWith('$') ? V(sig[j++]) : `$${name}`;
+          const typeForm = sig[j];
+          const gmut = Array.isArray(typeForm) && V(typeForm[1]) === 'mut';
+          const gtype = gmut ? V(typeForm[2]) : V(typeForm);
+          if (!['i32', 'i64', 'f32', 'f64'].includes(gtype)) {
+            throw new Error(`Unsupported imported global type '${gtype}' for ${mod}.${name}`);
+          }
+          const gimp = { kind: 'global', module: mod, name, globalName: gname, type: gtype, mutable: gmut };
+          globalImportDecls.push(gimp);
+          moduleImports.push(gimp);
+        } else if (Array.isArray(sig) && V(sig[1]) === 'memory') {
+          if (memoryDecl) throw new Error('Only one memory declaration/import is supported');
+          memoryDecl = { kind: 'memory', imported: true, module: mod, importName: name, ...parseLimits(sig) };
+          if (memoryDecl.shared && memoryDecl.max === undefined) {
+            throw new Error('Shared memory import requires an explicit maximum');
+          }
+          moduleImports.push(memoryDecl);
         }
-        const imp = { kind: 'func', module: mod, name, funcName, params, results };
-        importDecls.push(imp);
-        moduleImports.push(imp);
-      } else if (Array.isArray(sig) && V(sig[1]) === 'global') {
-        // `(import "m" "g" (global $g i32))` / `(global $g (mut i32))`. An
-        // imported global occupies the FRONT of the global index space exactly
-        // as an imported function does in the function index space, so it is
-        // collected here and `globalIndexMap` below offsets the defined globals
-        // past these. Nothing in src/*.watx imports a global today, so that
-        // offset is zero for the canonical build.
-        let j = 2;
-        const gname = V(sig[j])?.startsWith('$') ? V(sig[j++]) : `$${name}`;
-        const typeForm = sig[j];
-        const gmut = Array.isArray(typeForm) && V(typeForm[1]) === 'mut';
-        const gtype = gmut ? V(typeForm[2]) : V(typeForm);
-        if (!['i32', 'i64', 'f32', 'f64'].includes(gtype)) {
-          throw new Error(`Unsupported imported global type '${gtype}' for ${mod}.${name}`);
-        }
-        const gimp = { kind: 'global', module: mod, name, globalName: gname, type: gtype, mutable: gmut };
-        globalImportDecls.push(gimp);
-        moduleImports.push(gimp);
-      } else if (Array.isArray(sig) && V(sig[1]) === 'memory') {
-        if (memoryDecl) throw new Error('Only one memory declaration/import is supported');
-        memoryDecl = { kind: 'memory', imported: true, module: mod, importName: name, ...parseLimits(sig) };
-        if (memoryDecl.shared && memoryDecl.max === undefined) {
-          throw new Error('Shared memory import requires an explicit maximum');
-        }
-        moduleImports.push(memoryDecl);
       }
     }
   }
+  collectImportsAndMemory();
   const importDeclByName = new Map();
   for (const imp of importDecls) {
     if (!importDeclByName.has(imp.funcName)) importDeclByName.set(imp.funcName, imp);
@@ -1745,7 +1748,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   let regionConstValue = null;   // shared by compileExpr and the data scan
   let regionLayoutReport = null; // surfaced on the compile result for the banner
   let emittedExports = null;     // the export section's entries, for options.facts
-  {
+  function layOutRegions() {
     const memoryBytes = memoryDecl.min * 65536;
     const located = (form, message) => {
       const e = new Error(message);
@@ -2317,84 +2320,88 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       return region.base + offset;
     };
   }
+  layOutRegions();
 
   const fixedDataSegments = [];
-  for (const form of forms) {
-    if (!Array.isArray(form) || V(form[1]) !== 'data') continue;
-    let i = 1;
-    if (V(form[i + 1])?.startsWith('$')) i++; // optional segment id
-    if (Array.isArray(form[i + 1]) && V(form[i + 1][1]) === 'memory') i++; // explicit memory selector
-    const offsetForm = form[(i++) + 1];
-    const offsetHead = Array.isArray(offsetForm) ? V(offsetForm[1]) : null;
-    // A data offset carries a location so the diagnostic names the segment.
-    const dataErr = (message) => {
-      const e = new Error(message);
-      const loc = watxFormLoc(offsetForm) ?? watxFormLoc(form);
-      if (loc !== undefined) {
-        e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc);
+  function collectFixedData() {
+    for (const form of forms) {
+      if (!Array.isArray(form) || V(form[1]) !== 'data') continue;
+      let i = 1;
+      if (V(form[i + 1])?.startsWith('$')) i++; // optional segment id
+      if (Array.isArray(form[i + 1]) && V(form[i + 1][1]) === 'memory') i++; // explicit memory selector
+      const offsetForm = form[(i++) + 1];
+      const offsetHead = Array.isArray(offsetForm) ? V(offsetForm[1]) : null;
+      // A data offset carries a location so the diagnostic names the segment.
+      const dataErr = (message) => {
+        const e = new Error(message);
+        const loc = watxFormLoc(offsetForm) ?? watxFormLoc(form);
+        if (loc !== undefined) {
+          e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc);
+        }
+        return e;
+      };
+      // §4.4 admits exactly ONE region-relative spelling, and the restriction is
+      // load-bearing rather than tidy: failure mode 20 checks a segment's own
+      // payload LENGTH against the region's extent, and only `region.addr` has an
+      // offset for that check to be about. `(region.end $R)` is by definition
+      // one past the last byte — a segment starting there is out of bounds no
+      // matter how long it is — and `(region.size $R)` is an extent, not an
+      // address at all; it only ever named a plausible offset by the accident of
+      // a region based at zero. Both previously reached the emitter with the
+      // bounds check silently skipped, which is the exact hole this feature
+      // exists to close.
+      const regionRelative = offsetHead === 'region.addr';
+      if (offsetHead === 'region.end' || offsetHead === 'region.size') {
+        throw dataErr(`active data offset (${offsetHead} ...) is not an addressable ` +
+          `location: ${offsetHead === 'region.end'
+            ? 'a region\'s end is one past its last byte, so a segment there is out of bounds by construction'
+            : 'a region\'s size is an extent, not an address'}. ` +
+          `Write (data (region.addr $R OFF) …), which is the only form whose ` +
+          `payload length is checked against the region`);
       }
-      return e;
-    };
-    // §4.4 admits exactly ONE region-relative spelling, and the restriction is
-    // load-bearing rather than tidy: failure mode 20 checks a segment's own
-    // payload LENGTH against the region's extent, and only `region.addr` has an
-    // offset for that check to be about. `(region.end $R)` is by definition
-    // one past the last byte — a segment starting there is out of bounds no
-    // matter how long it is — and `(region.size $R)` is an extent, not an
-    // address at all; it only ever named a plausible offset by the accident of
-    // a region based at zero. Both previously reached the emitter with the
-    // bounds check silently skipped, which is the exact hole this feature
-    // exists to close.
-    const regionRelative = offsetHead === 'region.addr';
-    if (offsetHead === 'region.end' || offsetHead === 'region.size') {
-      throw dataErr(`active data offset (${offsetHead} ...) is not an addressable ` +
-        `location: ${offsetHead === 'region.end'
-          ? 'a region\'s end is one past its last byte, so a segment there is out of bounds by construction'
-          : 'a region\'s size is an extent, not an address'}. ` +
-        `Write (data (region.addr $R OFF) …), which is the only form whose ` +
-        `payload length is checked against the region`);
-    }
-    if (!regionRelative && (!Array.isArray(offsetForm) || offsetHead !== 'i32.const')) {
-      throw dataErr('Active data requires an i32.const offset or a (region.addr $R OFF) offset');
-    }
-    // A segment anchored to a SPAN is the sharpest form of the span-as-storage
-    // mistake, so it gets its own diagnostic rather than inheriting the generic
-    // "a span has no interior" one from regionConstValue below. Bytes in a
-    // module are the least ambiguous evidence that somebody meant storage, and
-    // a span is the one declaration head whose extent no overlap check covers —
-    // so this segment would sit in a range that another region can be declared
-    // straight on top of, silently, forever.
-    if (regionRelative) {
-      const anchor = regions.get(V(offsetForm[2]));
-      if (anchor && anchor.kind === 'span') {
-        throw dataErr(`(data (region.addr ${anchor.name} …) …): ${anchor.name} is a span — a ` +
-          `named address LIMIT, not storage — and nothing checks a span for overlap, so these ` +
-          `bytes would sit in a range any region may later be declared on top of. Declare a ` +
-          `region for them (it may live (within ${anchor.name})'s extent) and anchor the ` +
-          `segment to that`);
+      if (!regionRelative && (!Array.isArray(offsetForm) || offsetHead !== 'i32.const')) {
+        throw dataErr('Active data requires an i32.const offset or a (region.addr $R OFF) offset');
       }
+      // A segment anchored to a SPAN is the sharpest form of the span-as-storage
+      // mistake, so it gets its own diagnostic rather than inheriting the generic
+      // "a span has no interior" one from regionConstValue below. Bytes in a
+      // module are the least ambiguous evidence that somebody meant storage, and
+      // a span is the one declaration head whose extent no overlap check covers —
+      // so this segment would sit in a range that another region can be declared
+      // straight on top of, silently, forever.
+      if (regionRelative) {
+        const anchor = regions.get(V(offsetForm[2]));
+        if (anchor && anchor.kind === 'span') {
+          throw dataErr(`(data (region.addr ${anchor.name} …) …): ${anchor.name} is a span — a ` +
+            `named address LIMIT, not storage — and nothing checks a span for overlap, so these ` +
+            `bytes would sit in a range any region may later be declared on top of. Declare a ` +
+            `region for them (it may live (within ${anchor.name})'s extent) and anchor the ` +
+            `segment to that`);
+        }
+      }
+      const bytes = [];
+      for (; i < (form.length - 1); i++) {
+        const fragment=form[i + 1];
+        if (T(fragment) !== 'string') throw new Error('Data payload must contain string fragments');
+        appendArray(bytes, decodeWatStringBytes(V(fragment), (m) => dataErr(`data string: ${m}`)));
+      }
+      // §4.4: a region-relative segment. The offset is checked against the
+      // region's extent INCLUDING the segment's own length — the bound that an
+      // absolute `(data (i32.const 0x11300) …)` never had, and the reason 171 of
+      // the tree's 221 segments are currently nails holding the map in place. It
+      // emits the identical i32.const the absolute form emits.
+      let offset;
+      if (regionRelative) {
+        offset = regionConstValue(offsetForm, bytes.length, `data segment (${bytes.length} bytes)`);
+      } else {
+        offset = watxParseIntLiteral(
+          watxConstFormToken(offsetForm, 'active data segment offset'), 'active data segment offset');
+        if (!Number.isInteger(offset) || offset < 0) throw new Error('Data offset must be a non-negative integer');
+      }
+      fixedDataSegments.push({ offset, bytes });
     }
-    const bytes = [];
-    for (; i < (form.length - 1); i++) {
-      const fragment=form[i + 1];
-      if (T(fragment) !== 'string') throw new Error('Data payload must contain string fragments');
-      appendArray(bytes, decodeWatStringBytes(V(fragment), (m) => dataErr(`data string: ${m}`)));
-    }
-    // §4.4: a region-relative segment. The offset is checked against the
-    // region's extent INCLUDING the segment's own length — the bound that an
-    // absolute `(data (i32.const 0x11300) …)` never had, and the reason 171 of
-    // the tree's 221 segments are currently nails holding the map in place. It
-    // emits the identical i32.const the absolute form emits.
-    let offset;
-    if (regionRelative) {
-      offset = regionConstValue(offsetForm, bytes.length, `data segment (${bytes.length} bytes)`);
-    } else {
-      offset = watxParseIntLiteral(
-        watxConstFormToken(offsetForm, 'active data segment offset'), 'active data segment offset');
-      if (!Number.isInteger(offset) || offset < 0) throw new Error('Data offset must be a non-negative integer');
-    }
-    fixedDataSegments.push({ offset, bytes });
   }
+  collectFixedData();
   
   // Function declarations are indexed once by the checker and shared with
   // emission. Keep the fallback for callers that invoke generateWasm directly.
@@ -2403,57 +2410,60 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   const funcNameSet = new Set();
   const inlineExportDecls = checkResult?.inlineExportDecls ? checkResult.inlineExportDecls.slice() : [];
   let anonymousFuncId = 0;
-  if (!indexedFuncDecls) {
-    for (let formIndex = 0; formIndex < forms.length; formIndex++) {
-      const form = forms[formIndex];
-      if (Array.isArray(form) && V(form[1]) === 'func') {
-      let cursor = 1;
-      const explicitName = V(form[cursor + 1])?.startsWith('$') ? V(form[(cursor++) + 1]) : null;
-      const name = explicitName || `$__anonymous_${anonymousFuncId++}`;
-      const params = [];
-      const results = [];
-      const locals = [];
-      const body = [];
-      let effectsClause = null;
-      
-      for (let i = cursor; i < (form.length - 1); i++) {
-        const part=form[i + 1];
-        if (Array.isArray(part)) {
-          const kind = V(part[1]);
-          if (kind === 'param') {
-            let pendingName = null;
-            for (let j = 1; j < (part.length - 1); j++) {
-              const v = V(part[j + 1]);
-              if (v?.startsWith('$')) pendingName = v;
-              else if (v) { params.push({ name: pendingName, type: v }); pendingName = null; }
+  function collectFunctions() {
+    if (!indexedFuncDecls) {
+      for (let formIndex = 0; formIndex < forms.length; formIndex++) {
+        const form = forms[formIndex];
+        if (Array.isArray(form) && V(form[1]) === 'func') {
+        let cursor = 1;
+        const explicitName = V(form[cursor + 1])?.startsWith('$') ? V(form[(cursor++) + 1]) : null;
+        const name = explicitName || `$__anonymous_${anonymousFuncId++}`;
+        const params = [];
+        const results = [];
+        const locals = [];
+        const body = [];
+        let effectsClause = null;
+        
+        for (let i = cursor; i < (form.length - 1); i++) {
+          const part=form[i + 1];
+          if (Array.isArray(part)) {
+            const kind = V(part[1]);
+            if (kind === 'param') {
+              let pendingName = null;
+              for (let j = 1; j < (part.length - 1); j++) {
+                const v = V(part[j + 1]);
+                if (v?.startsWith('$')) pendingName = v;
+                else if (v) { params.push({ name: pendingName, type: v }); pendingName = null; }
+              }
+            } else if (kind === 'result') {
+              for (let j = 1; j < (part.length - 1); j++) {
+                results.push(V(part[j + 1]) || 'i32');
+              }
+            } else if (kind === 'effects') {
+              effectsClause = part;
+            } else if (kind === 'export') {
+              inlineExportDecls.push({ exportName: (V(part[2]) || '').replace(/"/g, ''), kind: 'func', ref: name, formIndex });
+            } else {
+              body.push(part);
             }
-          } else if (kind === 'result') {
-            for (let j = 1; j < (part.length - 1); j++) {
-              results.push(V(part[j + 1]) || 'i32');
-            }
-          } else if (kind === 'effects') {
-            effectsClause = part;
-          } else if (kind === 'export') {
-            inlineExportDecls.push({ exportName: (V(part[2]) || '').replace(/"/g, ''), kind: 'func', ref: name, formIndex });
           } else {
             body.push(part);
           }
-        } else {
-          body.push(part);
+        }
+        
+        if (options.strictDeclarations && funcNameSet.has(name)) throw new Error(`Duplicate function '${name}'`);
+        funcNameSet.add(name);
+          funcDecls.push({ name, params, results, locals, body, effectsClause, sigLoc: watxFormLoc(form) });
         }
       }
-      
-      if (options.strictDeclarations && funcNameSet.has(name)) throw new Error(`Duplicate function '${name}'`);
-      funcNameSet.add(name);
-        funcDecls.push({ name, params, results, locals, body, effectsClause, sigLoc: watxFormLoc(form) });
+    } else {
+      for (const fd of funcDecls) {
+        if (options.strictDeclarations && funcNameSet.has(fd.name)) throw new Error(`Duplicate function '${fd.name}'`);
+        funcNameSet.add(fd.name);
       }
     }
-  } else {
-    for (const fd of funcDecls) {
-      if (options.strictDeclarations && funcNameSet.has(fd.name)) throw new Error(`Duplicate function '${fd.name}'`);
-      funcNameSet.add(fd.name);
-    }
   }
+  collectFunctions();
   const funcDeclByName = new Map();
   for (const fd of funcDecls) {
     // Checked HERE rather than beside either `(result …)` parse, because there
@@ -2505,38 +2515,41 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
     globalNameSet.add('$bump_ptr');
     globalNameSet.add('$region_save');
   }
-  for (const form of forms) {
-    if (!Array.isArray(form) || V(form[1]) !== 'global') continue;
-    let i = 1;
-    const name = V(form[i + 1])?.startsWith('$') ? V(form[(i++) + 1]) : `$__global_${globalDecls.length}`;
-    const typeForm = form[(i++) + 1];
-    const mutable = Array.isArray(typeForm) && V(typeForm[1]) === 'mut';
-    const type = mutable ? V(typeForm[2]) : V(typeForm);
-    const init = form[i + 1];
-    if (!['i32','i64','f32','f64'].includes(type)) throw new Error(`Unsupported global type '${type}' for ${name}`);
-    // A global initializer may also be a REGION constant. That is what makes a
-    // `(global $WND_RECORDS i32 …)` mirror follow an allocated region instead of
-    // pinning it: without this the mirror is a literal, the literal is what all
-    // 1000-odd `global.get` sites read, and the map cannot move at all.
-    // (docs/watx-region-safety-design.md §6.) i32 only — an address is an i32
-    // here, and there is no meaning to give the float or i64 cases.
-    const regionInit = Array.isArray(init) && REGION_CONST_HEADS.has(V(init[1]));
-    if (regionInit && type !== 'i32') {
-      const e = new Error(`Global ${name}: (${V(init[1])} ...) yields an address, ` +
-        `which is an i32, not a ${type}`);
-      const loc = watxFormLoc(form);
-      if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
-      throw e;
+  function collectGlobals() {
+    for (const form of forms) {
+      if (!Array.isArray(form) || V(form[1]) !== 'global') continue;
+      let i = 1;
+      const name = V(form[i + 1])?.startsWith('$') ? V(form[(i++) + 1]) : `$__global_${globalDecls.length}`;
+      const typeForm = form[(i++) + 1];
+      const mutable = Array.isArray(typeForm) && V(typeForm[1]) === 'mut';
+      const type = mutable ? V(typeForm[2]) : V(typeForm);
+      const init = form[i + 1];
+      if (!['i32','i64','f32','f64'].includes(type)) throw new Error(`Unsupported global type '${type}' for ${name}`);
+      // A global initializer may also be a REGION constant. That is what makes a
+      // `(global $WND_RECORDS i32 …)` mirror follow an allocated region instead of
+      // pinning it: without this the mirror is a literal, the literal is what all
+      // 1000-odd `global.get` sites read, and the map cannot move at all.
+      // (docs/watx-region-safety-design.md §6.) i32 only — an address is an i32
+      // here, and there is no meaning to give the float or i64 cases.
+      const regionInit = Array.isArray(init) && REGION_CONST_HEADS.has(V(init[1]));
+      if (regionInit && type !== 'i32') {
+        const e = new Error(`Global ${name}: (${V(init[1])} ...) yields an address, ` +
+          `which is an i32, not a ${type}`);
+        const loc = watxFormLoc(form);
+        if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
+        throw e;
+      }
+      if (!regionInit && (!Array.isArray(init) || V(init[1]) !== `${type}.const`)) {
+        throw new Error(`Global ${name} requires a ${type}.const initializer` +
+          (type === 'i32' ? ` or a region constant (region.addr $R OFF), ` +
+            `(region.size $R), (region.end $R)` : ''));
+      }
+      if (globalNameSet.has(name)) throw new Error(`Duplicate global '${name}'`);
+      globalNameSet.add(name);
+      globalDecls.push({ name, type, mutable, init });
     }
-    if (!regionInit && (!Array.isArray(init) || V(init[1]) !== `${type}.const`)) {
-      throw new Error(`Global ${name} requires a ${type}.const initializer` +
-        (type === 'i32' ? ` or a region constant (region.addr $R OFF), ` +
-          `(region.size $R), (region.end $R)` : ''));
-    }
-    if (globalNameSet.has(name)) throw new Error(`Duplicate global '${name}'`);
-    globalNameSet.add(name);
-    globalDecls.push({ name, type, mutable, init });
   }
+  collectGlobals();
   // The global index space, imports first — the same shape as `funcIndexMap`,
   // where imported functions hold 0..n-1 and defined ones start after them. A
   // module with no global imports gets exactly the map it got before, so the
@@ -2575,37 +2588,40 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   const funcSlotMap = new Map();  // func name → table slot index (for func-slot)
   let tableDecl = null;
   const elemSegments = [];
-  for (const form of forms) {
-    if (Array.isArray(form) && V(form[1]) === 'func-table') {
-      for (let i = 1; i < (form.length - 1); i++) {
-        const fn = V(form[i + 1]);
-        if (fn && !funcSlotMap.has(fn)) { funcSlotMap.set(fn, tableEntries.length); tableEntries.push(fn); }
+  function collectTables() {
+    for (const form of forms) {
+      if (Array.isArray(form) && V(form[1]) === 'func-table') {
+        for (let i = 1; i < (form.length - 1); i++) {
+          const fn = V(form[i + 1]);
+          if (fn && !funcSlotMap.has(fn)) { funcSlotMap.set(fn, tableEntries.length); tableEntries.push(fn); }
+        }
+      } else if (Array.isArray(form) && V(form[1]) === 'table') {
+        if (tableDecl) throw new Error('Only one table declaration is supported');
+        let i = 1;
+        const name = V(form[i + 1])?.startsWith('$') ? V(form[(i++) + 1]) : null;
+        const nums = [];
+        for (; i < (form.length - 1); i++) if (T(form[i + 1]) === 'number') nums.push(parseInt(V(form[i + 1])));
+        tableDecl = { name, min: nums[0] ?? 0, max: nums[1] };
+      } else if (Array.isArray(form) && V(form[1]) === 'elem') {
+        let i = 1;
+        let table = 0;
+        if (V(form[i + 1])?.startsWith('$')) i++; // segment name (accepted, not semantically significant)
+        if (Array.isArray(form[i + 1]) && V(form[i + 1][1]) === 'table') { table = V(form[i + 1][2]) || 0; i++; }
+        const offsetForm = form[(i++) + 1];
+        if (!Array.isArray(offsetForm) || V(offsetForm[1]) !== 'i32.const') throw new Error('Active elem requires an i32.const offset');
+        const offset = watxParseIntLiteral(
+          watxConstFormToken(offsetForm, 'active elem segment offset'), 'active elem segment offset');
+        const entries = [];
+        for (; i < (form.length - 1); i++) {
+          if (V(form[i + 1]) === 'func') continue;
+          if (V(form[i + 1])?.startsWith('$')) entries.push(V(form[i + 1]));
+        }
+        elemSegments.push({ table, offset, entries });
+        for (let j = 0; j < entries.length; j++) if (!funcSlotMap.has(entries[j])) funcSlotMap.set(entries[j], offset + j);
       }
-    } else if (Array.isArray(form) && V(form[1]) === 'table') {
-      if (tableDecl) throw new Error('Only one table declaration is supported');
-      let i = 1;
-      const name = V(form[i + 1])?.startsWith('$') ? V(form[(i++) + 1]) : null;
-      const nums = [];
-      for (; i < (form.length - 1); i++) if (T(form[i + 1]) === 'number') nums.push(parseInt(V(form[i + 1])));
-      tableDecl = { name, min: nums[0] ?? 0, max: nums[1] };
-    } else if (Array.isArray(form) && V(form[1]) === 'elem') {
-      let i = 1;
-      let table = 0;
-      if (V(form[i + 1])?.startsWith('$')) i++; // segment name (accepted, not semantically significant)
-      if (Array.isArray(form[i + 1]) && V(form[i + 1][1]) === 'table') { table = V(form[i + 1][2]) || 0; i++; }
-      const offsetForm = form[(i++) + 1];
-      if (!Array.isArray(offsetForm) || V(offsetForm[1]) !== 'i32.const') throw new Error('Active elem requires an i32.const offset');
-      const offset = watxParseIntLiteral(
-        watxConstFormToken(offsetForm, 'active elem segment offset'), 'active elem segment offset');
-      const entries = [];
-      for (; i < (form.length - 1); i++) {
-        if (V(form[i + 1]) === 'func') continue;
-        if (V(form[i + 1])?.startsWith('$')) entries.push(V(form[i + 1]));
-      }
-      elemSegments.push({ table, offset, entries });
-      for (let j = 0; j < entries.length; j++) if (!funcSlotMap.has(entries[j])) funcSlotMap.set(entries[j], offset + j);
     }
   }
+  collectTables();
   if (!tableDecl && tableEntries.length) tableDecl = { name: null, min: tableEntries.length, max: tableEntries.length };
   if (tableEntries.length) elemSegments.unshift({ table: 0, offset: 0, entries: tableEntries });
 
@@ -2672,7 +2688,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   //      region map instead of trusted (see the pool emit in section 11).
   legacyDataBase = Math.max(staticCursor, ...fixedDataSegments.map(seg => seg.offset + seg.bytes.length));
   legacyDataBase = (legacyDataBase + 15) & ~15;
-  {
+  function placeStringPool() {
     const poolForms = forms.filter(f => Array.isArray(f) && V(f[1]) === 'string.pool');
     if (poolForms.length > 1) {
       throw locatedAt(poolForms[1],
@@ -2699,6 +2715,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       stringPoolRegion = { name: rname, base: region.base, size: region.size, form };
     }
   }
+  placeStringPool();
   DATA_BASE = stringPoolRegion ? stringPoolRegion.base : legacyDataBase;
 
   // Build function index map:
@@ -5959,30 +5976,33 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   }
   
   // Section 2: Import section
-  if (moduleImports.length || !standardWat) {
-    const content = new BinaryWriter();
-    content.uleb(moduleImports.length);
-    let funcImportIndex = 0;
-    for (const imp of moduleImports) {
-      content.string(imp.module);
-      content.string(imp.kind === 'memory' ? imp.importName : imp.name);
-      if (imp.kind === 'func') {
-        content.byte(0x00);
-        content.uleb(importTypeIdxs[funcImportIndex++]);
-      } else if (imp.kind === 'global') {
-        content.byte(0x03);
-        content.byte(valtypeOf(imp.type));
-        content.byte(imp.mutable ? 0x01 : 0x00);
-      } else {
-        content.byte(0x02);
-        const flags = imp.shared ? 0x03 : imp.max !== undefined ? 0x01 : 0x00;
-        content.byte(flags);
-        content.uleb(imp.min);
-        if (imp.max !== undefined) content.uleb(imp.max);
+  function writeImportSection() {
+    if (moduleImports.length || !standardWat) {
+      const content = new BinaryWriter();
+      content.uleb(moduleImports.length);
+      let funcImportIndex = 0;
+      for (const imp of moduleImports) {
+        content.string(imp.module);
+        content.string(imp.kind === 'memory' ? imp.importName : imp.name);
+        if (imp.kind === 'func') {
+          content.byte(0x00);
+          content.uleb(importTypeIdxs[funcImportIndex++]);
+        } else if (imp.kind === 'global') {
+          content.byte(0x03);
+          content.byte(valtypeOf(imp.type));
+          content.byte(imp.mutable ? 0x01 : 0x00);
+        } else {
+          content.byte(0x02);
+          const flags = imp.shared ? 0x03 : imp.max !== undefined ? 0x01 : 0x00;
+          content.byte(flags);
+          content.uleb(imp.min);
+          if (imp.max !== undefined) content.uleb(imp.max);
+        }
       }
+      appendSection(allBytes, 2, content);
     }
-    appendSection(allBytes, 2, content);
   }
+  writeImportSection();
   
   // Section 3: Function section (declares type index for each function)
   {
@@ -6024,7 +6044,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   }
   
   // Section 6: Global section
-  {
+  function writeGlobalSection() {
     const content = new BinaryWriter();
     content.uleb(globalDecls.length);
     // $bump_ptr: mut i32 = heap start = after static regions AND the string data
@@ -6075,9 +6095,10 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
     }
     appendSection(allBytes, 6, content);
   }
+  writeGlobalSection();
   
   // Section 7: Export section
-  {
+  function writeExportSection() {
     const content = new BinaryWriter();
     const exports = [];
     emittedExports = exports;
@@ -6111,6 +6132,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
     }
     appendSection(allBytes, 7, content);
   }
+  writeExportSection();
 
   // Section 8: Start section — the function the engine runs at instantiate.
   //
@@ -6127,7 +6149,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   //
   // The index space is the one every other section already uses — imports first,
   // then defined functions — so this is `funcIndexMap` and nothing else.
-  {
+  function writeStartSection() {
     let startDecl = null;
     for (const form of forms) {
       if (!Array.isArray(form) || V(form[1]) !== 'start') continue;
@@ -6165,24 +6187,120 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       appendSection(allBytes, 8, content);
     }
   }
+  writeStartSection();
 
   // Section 9: Element section (populate table 0 with handler func indices at slots 0..n)
-  if (elemSegments.length > 0) {
-    const content = new BinaryWriter();
-    content.uleb(elemSegments.length);
-    for (const seg of elemSegments) {
-      if (seg.table !== 0 && seg.table !== '0' && seg.table !== tableDecl?.name) throw new Error(`Unknown table '${seg.table}' in elem segment`);
-      content.push(0x00, OP.i32_const);
-      content.sleb(seg.offset);
-      content.byte(OP.end);
-      content.uleb(seg.entries.length);
-      for (const fn of seg.entries) {
-        const fidx = funcIndexMap.get(fn);
-        if (fidx === undefined) throw new Error(`Element segment references unknown function '${fn}'`);
-        content.uleb(fidx);
+  function writeElementSection() {
+    if (elemSegments.length > 0) {
+      const content = new BinaryWriter();
+      content.uleb(elemSegments.length);
+      for (const seg of elemSegments) {
+        if (seg.table !== 0 && seg.table !== '0' && seg.table !== tableDecl?.name) throw new Error(`Unknown table '${seg.table}' in elem segment`);
+        content.push(0x00, OP.i32_const);
+        content.sleb(seg.offset);
+        content.byte(OP.end);
+        content.uleb(seg.entries.length);
+        for (const fn of seg.entries) {
+          const fidx = funcIndexMap.get(fn);
+          if (fidx === undefined) throw new Error(`Element segment references unknown function '${fn}'`);
+          content.uleb(fidx);
+        }
+      }
+      appendSection(allBytes, 9, content);
+    }
+  }
+  writeElementSection();
+
+  // The hot loop has its own function: inside generateWasmSteps, V8 optimized
+  // all of that function along with it, which cost ~150 MB.
+  function* emitUserFunctions(content) {
+  for (let functionIndex = 0; functionIndex < funcDecls.length; functionIndex++) {
+    const fd = funcDecls[functionIndex];
+    const retainedBody = fd.body;
+    const loadedBody = options.loadFunctionBody && fd.streamInfo ? options.loadFunctionBody(fd) : null;
+    if (loadedBody) fd.body = loadedBody.body;
+    const ufi = prepareUserFunction(fd, userFuncTypes[functionIndex]);
+    const bodyBytes = new BinaryWriter(256);
+    
+    const isVoidFunc = ufi.results.length === 0;
+    
+    for (let i = 0; i < ufi.body.length; i++) {
+      compileExpr(ufi.body[i], ufi, 0, bodyBytes);
+      const isLast = (i === ufi.body.length - 1);
+      if (!isLast && needsAutoDrop(ufi.body[i], ufi.body[i + 1], ufi)) {
+        // Drop intermediate values — not the return value
+        bodyBytes.push(OP.drop);
+      } else if (isLast && isVoidFunc && exprProducesValue(ufi.body[i], ufi)) {
+        // Void function: drop the last expression's value too
+        bodyBytes.push(OP.drop);
       }
     }
-    appendSection(allBytes, 9, content);
+    
+    // If function has no body, push appropriate default
+    if (ufi.body.length === 0) {
+      if (ufi.results.length > 0) {
+        const rt = ufi.results[0];
+        if (rt === 'f32') {
+          bodyBytes.byte(OP.f32_const);
+          bodyBytes.f32(0);
+        }
+        else if (rt === 'f64') bodyBytes.push(OP.f64_const, 0,0,0,0,0,0,0,0);
+        else bodyBytes.push(OP.i32_const, 0x00);
+      }
+    }
+    
+    bodyBytes.push(OP.end);
+    
+    // Encode locals — MUST preserve declaration order to match localMap indices.
+    // Grouping by type (as before) reorders locals and breaks index assignments.
+    // Use run-length encoding of consecutive same-type locals instead.
+    let localGroupCount = 0;
+    for (let li = 0, previousVt = -1; li < ufi.locals.length; li++) {
+      const vt = valtypeOf(ufi.locals[li].type);
+      if (vt !== previousVt) {
+        localGroupCount++;
+        previousVt = vt;
+      }
+    }
+    const localSection = new BinaryWriter(Math.max(16, localGroupCount * 3));
+    localSection.uleb(localGroupCount);
+    if (localGroupCount > 0) {
+      let currentVt = valtypeOf(ufi.locals[0].type);
+      let count = 1;
+      for (let li = 1; li < ufi.locals.length; li++) {
+        const vt = valtypeOf(ufi.locals[li].type);
+        if (vt === currentVt) {
+          count++;
+        } else {
+          localSection.uleb(count);
+          localSection.byte(currentVt);
+          currentVt = vt;
+          count = 1;
+        }
+      }
+      localSection.uleb(count);
+      localSection.byte(currentVt);
+    }
+    
+    const funcBodyLength = localSection.length + bodyBytes.length;
+    content.uleb(funcBodyLength);
+    content.append(localSection.buffer.subarray(0, localSection.length));
+    content.append(bodyBytes.buffer.subarray(0, bodyBytes.length));
+    fd.body = retainedBody;
+    if (loadedBody) loadedBody.release();
+    // A function body is the smallest useful cooperative boundary. Keeping
+    // compileExpr synchronous avoids thousands of Promises and preserves its
+    // simple recursive emitter, while the async pipeline can return control
+    // to either a browser or Node event loop between independently emitted
+    // functions. The synchronous generateWasm() wrapper below drains these
+    // checkpoints immediately and therefore keeps the historical API.
+    yield {
+      stage: 'EMIT',
+      completed: functionIndex + 1,
+      total: funcDecls.length,
+      functionName: fd.name,
+    };
+  }
   }
 
   // Section 10: Code section
@@ -6240,94 +6358,7 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
     }
     }
     
-    // User functions
-    for (let functionIndex = 0; functionIndex < funcDecls.length; functionIndex++) {
-      const fd = funcDecls[functionIndex];
-      const retainedBody = fd.body;
-      const loadedBody = options.loadFunctionBody && fd.streamInfo ? options.loadFunctionBody(fd) : null;
-      if (loadedBody) fd.body = loadedBody.body;
-      const ufi = prepareUserFunction(fd, userFuncTypes[functionIndex]);
-      const bodyBytes = new BinaryWriter(256);
-      
-      const isVoidFunc = ufi.results.length === 0;
-      
-      for (let i = 0; i < ufi.body.length; i++) {
-        compileExpr(ufi.body[i], ufi, 0, bodyBytes);
-        const isLast = (i === ufi.body.length - 1);
-        if (!isLast && needsAutoDrop(ufi.body[i], ufi.body[i + 1], ufi)) {
-          // Drop intermediate values — not the return value
-          bodyBytes.push(OP.drop);
-        } else if (isLast && isVoidFunc && exprProducesValue(ufi.body[i], ufi)) {
-          // Void function: drop the last expression's value too
-          bodyBytes.push(OP.drop);
-        }
-      }
-      
-      // If function has no body, push appropriate default
-      if (ufi.body.length === 0) {
-        if (ufi.results.length > 0) {
-          const rt = ufi.results[0];
-          if (rt === 'f32') {
-            bodyBytes.byte(OP.f32_const);
-            bodyBytes.f32(0);
-          }
-          else if (rt === 'f64') bodyBytes.push(OP.f64_const, 0,0,0,0,0,0,0,0);
-          else bodyBytes.push(OP.i32_const, 0x00);
-        }
-      }
-      
-      bodyBytes.push(OP.end);
-      
-      // Encode locals — MUST preserve declaration order to match localMap indices.
-      // Grouping by type (as before) reorders locals and breaks index assignments.
-      // Use run-length encoding of consecutive same-type locals instead.
-      let localGroupCount = 0;
-      for (let li = 0, previousVt = -1; li < ufi.locals.length; li++) {
-        const vt = valtypeOf(ufi.locals[li].type);
-        if (vt !== previousVt) {
-          localGroupCount++;
-          previousVt = vt;
-        }
-      }
-      const localSection = new BinaryWriter(Math.max(16, localGroupCount * 3));
-      localSection.uleb(localGroupCount);
-      if (localGroupCount > 0) {
-        let currentVt = valtypeOf(ufi.locals[0].type);
-        let count = 1;
-        for (let li = 1; li < ufi.locals.length; li++) {
-          const vt = valtypeOf(ufi.locals[li].type);
-          if (vt === currentVt) {
-            count++;
-          } else {
-            localSection.uleb(count);
-            localSection.byte(currentVt);
-            currentVt = vt;
-            count = 1;
-          }
-        }
-        localSection.uleb(count);
-        localSection.byte(currentVt);
-      }
-      
-      const funcBodyLength = localSection.length + bodyBytes.length;
-      content.uleb(funcBodyLength);
-      content.append(localSection.buffer.subarray(0, localSection.length));
-      content.append(bodyBytes.buffer.subarray(0, bodyBytes.length));
-      fd.body = retainedBody;
-      if (loadedBody) loadedBody.release();
-      // A function body is the smallest useful cooperative boundary. Keeping
-      // compileExpr synchronous avoids thousands of Promises and preserves its
-      // simple recursive emitter, while the async pipeline can return control
-      // to either a browser or Node event loop between independently emitted
-      // functions. The synchronous generateWasm() wrapper below drains these
-      // checkpoints immediately and therefore keeps the historical API.
-      yield {
-        stage: 'EMIT',
-        completed: functionIndex + 1,
-        total: funcDecls.length,
-        functionName: fd.name,
-      };
-    }
+    yield* emitUserFunctions(content);
     
     appendSection(allBytes, 10, content);
   }
@@ -6335,57 +6366,63 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   // The pool's size is only final now, after every function body has been
   // emitted and every literal interned — so this is the first point at which
   // its extent can be checked at all.
-  if (dataPool.bytes.length > 0) {
-    const poolEnd = DATA_BASE + dataPool.bytes.length;
-    if (stringPoolRegion) {
-      const regionEnd = stringPoolRegion.base + stringPoolRegion.size;
-      if (poolEnd > regionEnd) {
-        throw locatedAt(stringPoolRegion.form,
-          `string pool (${dataPool.bytes.length} bytes of interned string/cstring data) runs past ` +
-          `the ${stringPoolRegion.size} bytes of region ${stringPoolRegion.name} ` +
-          `[0x${stringPoolRegion.base.toString(16).toUpperCase()}, 0x${regionEnd.toString(16).toUpperCase()}) — ` +
-          `grow that region by at least ${poolEnd - regionEnd} bytes`);
-      }
-    } else if (regions.size > 0) {
-      // No `(string.pool ...)`, but this module DOES have an allocated region
-      // map, so the legacy address is a guess about somebody else's memory.
-      // Check it instead of trusting it: a pool that lands inside a region's
-      // storage overwrites live state, and neither the [1024, staticCursor)
-      // guard above nor a segment-vs-segment overlap check can see it.
-      const hit = [...regions.values()].find(
-        r => r.size > 0 && DATA_BASE < r.base + r.size && poolEnd > r.base);
-      if (hit) {
-        throw locatedAt(firstInternFunc ? firstInternFunc.sourceNode : null,
-          `String pool [0x${DATA_BASE.toString(16).toUpperCase()}, 0x${poolEnd.toString(16).toUpperCase()}) ` +
-          `overlaps the storage of region ${hit.name} ` +
-          `[0x${hit.base.toString(16).toUpperCase()}, 0x${(hit.base + hit.size).toString(16).toUpperCase()}). ` +
-          `Interned strings — a bare "text" literal, (string ...) or (cstring ...) — are placed above the ` +
-          `last data segment by default, which is inside the map when regions are allocated rather than ` +
-          `declared static. Declare a region to hold them and name it with (string.pool $REGION).`);
+  function checkDataPool() {
+    if (dataPool.bytes.length > 0) {
+      const poolEnd = DATA_BASE + dataPool.bytes.length;
+      if (stringPoolRegion) {
+        const regionEnd = stringPoolRegion.base + stringPoolRegion.size;
+        if (poolEnd > regionEnd) {
+          throw locatedAt(stringPoolRegion.form,
+            `string pool (${dataPool.bytes.length} bytes of interned string/cstring data) runs past ` +
+            `the ${stringPoolRegion.size} bytes of region ${stringPoolRegion.name} ` +
+            `[0x${stringPoolRegion.base.toString(16).toUpperCase()}, 0x${regionEnd.toString(16).toUpperCase()}) — ` +
+            `grow that region by at least ${poolEnd - regionEnd} bytes`);
+        }
+      } else if (regions.size > 0) {
+        // No `(string.pool ...)`, but this module DOES have an allocated region
+        // map, so the legacy address is a guess about somebody else's memory.
+        // Check it instead of trusting it: a pool that lands inside a region's
+        // storage overwrites live state, and neither the [1024, staticCursor)
+        // guard above nor a segment-vs-segment overlap check can see it.
+        const hit = [...regions.values()].find(
+          r => r.size > 0 && DATA_BASE < r.base + r.size && poolEnd > r.base);
+        if (hit) {
+          throw locatedAt(firstInternFunc ? firstInternFunc.sourceNode : null,
+            `String pool [0x${DATA_BASE.toString(16).toUpperCase()}, 0x${poolEnd.toString(16).toUpperCase()}) ` +
+            `overlaps the storage of region ${hit.name} ` +
+            `[0x${hit.base.toString(16).toUpperCase()}, 0x${(hit.base + hit.size).toString(16).toUpperCase()}). ` +
+            `Interned strings — a bare "text" literal, (string ...) or (cstring ...) — are placed above the ` +
+            `last data segment by default, which is inside the map when regions are allocated rather than ` +
+            `declared static. Declare a region to hold them and name it with (string.pool $REGION).`);
+        }
       }
     }
   }
+  checkDataPool();
 
   // Section 11: explicit WAT data segments plus the WATX string pool.
-  if (fixedDataSegments.length > 0 || dataPool.bytes.length > 0) {
-    const content = new BinaryWriter(Math.max(256, dataPool.bytes.length + 64));
-    content.uleb(fixedDataSegments.length + (dataPool.bytes.length ? 1 : 0));
-    for (const seg of fixedDataSegments) {
-      content.push(0x00, OP.i32_const);
-      content.sleb(seg.offset);
-      content.byte(OP.end);
-      content.uleb(seg.bytes.length);
-      content.append(seg.bytes);
+  function writeDataSection() {
+    if (fixedDataSegments.length > 0 || dataPool.bytes.length > 0) {
+      const content = new BinaryWriter(Math.max(256, dataPool.bytes.length + 64));
+      content.uleb(fixedDataSegments.length + (dataPool.bytes.length ? 1 : 0));
+      for (const seg of fixedDataSegments) {
+        content.push(0x00, OP.i32_const);
+        content.sleb(seg.offset);
+        content.byte(OP.end);
+        content.uleb(seg.bytes.length);
+        content.append(seg.bytes);
+      }
+      if (dataPool.bytes.length) {
+        content.push(0x00, OP.i32_const);
+        content.sleb(DATA_BASE);
+        content.byte(OP.end);
+        content.uleb(dataPool.bytes.length);
+        content.append(dataPool.bytes.buffer.subarray(0, dataPool.bytes.length));
+      }
+      appendSection(allBytes, 11, content);
     }
-    if (dataPool.bytes.length) {
-      content.push(0x00, OP.i32_const);
-      content.sleb(DATA_BASE);
-      content.byte(OP.end);
-      content.uleb(dataPool.bytes.length);
-      content.append(dataPool.bytes.buffer.subarray(0, dataPool.bytes.length));
-    }
-    appendSection(allBytes, 11, content);
   }
+  writeDataSection();
 
   // ── Custom section 0: the "name" section (opt-in) ───────────────────────────
   // What this buys: an instantiation failure or a trap stack reports a FUNCTION
@@ -6406,49 +6443,52 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   // with it today. That is the whole point: a name section built from a
   // reconstruction is a name section that can lie, and a lying one is worse than
   // none, because it names a plausible wrong function with total confidence.
-  if (options.nameSection) {
-    const nameBytes = (w, s) => {
-      const utf8 = WATX_UTF8_ENCODER.encode(s);
-      w.uleb(utf8.length);
-      w.append(utf8);
-    };
-    const content = new BinaryWriter(1024 * 64);
-    content.uleb(4); content.append(WATX_UTF8_ENCODER.encode('name'));
+  function writeNameSection() {
+    if (options.nameSection) {
+      const nameBytes = (w, s) => {
+        const utf8 = WATX_UTF8_ENCODER.encode(s);
+        w.uleb(utf8.length);
+        w.append(utf8);
+      };
+      const content = new BinaryWriter(1024 * 64);
+      content.uleb(4); content.append(WATX_UTF8_ENCODER.encode('name'));
 
-    // Subsection 0: module name.
-    {
-      const sub = new BinaryWriter();
-      nameBytes(sub, typeof options.nameSection === 'string' ? options.nameSection : 'wine-assembly');
-      appendSection(content, 0, sub);
+      // Subsection 0: module name.
+      {
+        const sub = new BinaryWriter();
+        nameBytes(sub, typeof options.nameSection === 'string' ? options.nameSection : 'wine-assembly');
+        appendSection(content, 0, sub);
+      }
+      // Both declaration index spaces come directly from the resolved maps used
+      // by instruction/export emission. Include imports and compiler builtins;
+      // never reconstruct identities from signatures or a second source walk.
+      const identityMap = (kind, map, count, label) => {
+        const entries = [];
+        for (const [name, idx] of map) {
+          // Strip the leading '$'; a wasm name is the identifier, not its sigil.
+          entries.push([idx, name.startsWith('$') ? name.slice(1) : name]);
+        }
+        entries.sort((a, b) => a[0] - b[0]);
+        if (entries.length !== count || new Set(entries.map(e => e[1])).size !== count ||
+            entries.some(([index, name], i) => index !== i || !name)) {
+          throw new Error(`Incomplete or ambiguous ${label} identity map`);
+        }
+        const sub = new BinaryWriter(1024 * 64);
+        sub.uleb(entries.length);
+        for (const [idx, name] of entries) { sub.uleb(idx); nameBytes(sub, name); }
+        appendSection(content, kind, sub);
+      };
+      identityMap(1, funcIndexMap, importDecls.length + (runtimeBuiltins ? 3 : 0) + funcDecls.length, 'function');
+      // Subsection 7 includes imported, runtime and explicitly declared globals,
+      // including an explicit empty map when there are no globals.
+      identityMap(7, globalIndexMap, globalImportDecls.length + globalDecls.length, 'global');
+      // Local names are deliberately skipped: they multiply the section's size for
+      // a payoff a stack trace does not need, and the question this exists to
+      // answer is "which function is #3849".
+      appendSection(allBytes, 0, content);
     }
-    // Both declaration index spaces come directly from the resolved maps used
-    // by instruction/export emission. Include imports and compiler builtins;
-    // never reconstruct identities from signatures or a second source walk.
-    const identityMap = (kind, map, count, label) => {
-      const entries = [];
-      for (const [name, idx] of map) {
-        // Strip the leading '$'; a wasm name is the identifier, not its sigil.
-        entries.push([idx, name.startsWith('$') ? name.slice(1) : name]);
-      }
-      entries.sort((a, b) => a[0] - b[0]);
-      if (entries.length !== count || new Set(entries.map(e => e[1])).size !== count ||
-          entries.some(([index, name], i) => index !== i || !name)) {
-        throw new Error(`Incomplete or ambiguous ${label} identity map`);
-      }
-      const sub = new BinaryWriter(1024 * 64);
-      sub.uleb(entries.length);
-      for (const [idx, name] of entries) { sub.uleb(idx); nameBytes(sub, name); }
-      appendSection(content, kind, sub);
-    };
-    identityMap(1, funcIndexMap, importDecls.length + (runtimeBuiltins ? 3 : 0) + funcDecls.length, 'function');
-    // Subsection 7 includes imported, runtime and explicitly declared globals,
-    // including an explicit empty map when there are no globals.
-    identityMap(7, globalIndexMap, globalImportDecls.length + globalDecls.length, 'global');
-    // Local names are deliberately skipped: they multiply the section's size for
-    // a payoff a stack trace does not need, and the question this exists to
-    // answer is "which function is #3849".
-    appendSection(allBytes, 0, content);
   }
+  writeNameSection();
 
   const binary = allBytes.finish();
 
@@ -6458,77 +6498,80 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
   // (see compile()'s `facts` result and docs/watx-facts.md in the vendoring
   // tree). Index spaces are the ones the binary uses.
   let facts;
-  if (options.facts) {
-    const typeName = (t) => (typeof t === 'number' ? valtypeName(t) : t);
-    const funcSig = new Map();
-    for (const imp of importDecls) {
-      funcSig.set(imp.funcName, { params: imp.params.map(typeName), results: imp.results.map(typeName) });
-    }
-    for (const fd of funcDecls) {
-      funcSig.set(fd.name, {
-        params: fd.params.map(p => (p && typeof p === 'object' ? p.type : typeName(p))),
-        results: fd.results.map(typeName),
-      });
-    }
-    const funcByIndex = new Map();
-    for (const [name, index] of funcIndexMap) if (typeof index === 'number') funcByIndex.set(index, name);
-    const globalByIndex = new Map();
-    for (const [name, index] of globalIndexMap) globalByIndex.set(index, name);
-    const kindName = { 0: 'func', 1: 'table', 2: 'memory', 3: 'global' };
-    const globalInit = (g) => {
-      const where = `initializer of global ${g.name || '(anonymous)'}`;
-      if (g.runtime === 'bump' || g.runtime === 'save') return { kind: 'runtime', runtime: g.runtime };
-      if (g.init && Array.isArray(g.init) && REGION_CONST_HEADS.has(V(g.init[1]))) {
-        return { kind: 'region', op: V(g.init[1]), region: V(g.init[2]), value: regionConstValue(g.init, 0, where) };
+  function collectFacts() {
+    if (options.facts) {
+      const typeName = (t) => (typeof t === 'number' ? valtypeName(t) : t);
+      const funcSig = new Map();
+      for (const imp of importDecls) {
+        funcSig.set(imp.funcName, { params: imp.params.map(typeName), results: imp.results.map(typeName) });
       }
-      const raw = g.init ? watxConstFormToken(g.init, where) : '0';
-      if (g.type === 'i32') return { kind: 'const', value: watxParseIntLiteral(raw, where) };
-      if (g.type === 'i64') return { kind: 'const', value: String(parseI64Literal(raw)) };
-      return { kind: 'const', literal: raw };
-    };
-    facts = {
-      memory: memoryDecl ? {
-        imported: !!memoryDecl.imported, module: memoryDecl.module || null, name: memoryDecl.importName || null,
-        min: memoryDecl.min, max: memoryDecl.max === undefined ? null : memoryDecl.max, shared: !!memoryDecl.shared,
-      } : null,
-      imports: moduleImports.map(imp => imp.kind === 'func'
-        ? { kind: 'func', module: imp.module, name: imp.name, target: imp.funcName, index: funcIndexMap.get(imp.funcName),
-            params: imp.params.map(typeName), results: imp.results.map(typeName) }
-        : imp.kind === 'global'
-          ? { kind: 'global', module: imp.module, name: imp.name, target: imp.globalName,
-              index: globalIndexMap.get(imp.globalName), type: imp.type, mutable: !!imp.mutable }
-          : { kind: imp.kind, module: imp.module, name: imp.importName || imp.name }),
-      exports: (emittedExports || []).map(exp => {
-        const kind = kindName[exp.kind];
-        const out = { name: exp.name, kind, index: exp.idx };
-        if (kind === 'func') {
-          out.target = funcByIndex.get(exp.idx) || null;
-          const sig = out.target ? funcSig.get(out.target) : null;
-          if (sig) { out.params = sig.params; out.results = sig.results; }
-        } else if (kind === 'global') {
-          out.target = globalByIndex.get(exp.idx) || null;
+      for (const fd of funcDecls) {
+        funcSig.set(fd.name, {
+          params: fd.params.map(p => (p && typeof p === 'object' ? p.type : typeName(p))),
+          results: fd.results.map(typeName),
+        });
+      }
+      const funcByIndex = new Map();
+      for (const [name, index] of funcIndexMap) if (typeof index === 'number') funcByIndex.set(index, name);
+      const globalByIndex = new Map();
+      for (const [name, index] of globalIndexMap) globalByIndex.set(index, name);
+      const kindName = { 0: 'func', 1: 'table', 2: 'memory', 3: 'global' };
+      const globalInit = (g) => {
+        const where = `initializer of global ${g.name || '(anonymous)'}`;
+        if (g.runtime === 'bump' || g.runtime === 'save') return { kind: 'runtime', runtime: g.runtime };
+        if (g.init && Array.isArray(g.init) && REGION_CONST_HEADS.has(V(g.init[1]))) {
+          return { kind: 'region', op: V(g.init[1]), region: V(g.init[2]), value: regionConstValue(g.init, 0, where) };
         }
-        return out;
-      }),
-      functions: funcDecls.map(fd => ({
-        name: fd.name, index: funcIndexMap.get(fd.name),
-        params: funcSig.get(fd.name).params,
-        paramNames: fd.params.map(p => (p && typeof p === 'object' ? p.name || null : null)),
-        results: funcSig.get(fd.name).results,
-      })),
-      globals: [
-        ...globalImportDecls.map(g => ({ name: g.globalName, index: globalIndexMap.get(g.globalName), type: g.type,
-          mutable: !!g.mutable, imported: true })),
-        ...globalDecls.map(g => ({ name: g.name, index: globalIndexMap.get(g.name), type: g.type,
-          mutable: !!g.mutable, imported: false, init: globalInit(g) })),
-      ],
-      data: [
-        ...fixedDataSegments.map(seg => ({ offset: seg.offset, size: seg.bytes.length })),
-        ...(dataPool.bytes.length ? [{ offset: DATA_BASE, size: dataPool.bytes.length, stringPool: true }] : []),
-      ],
-      regions: regionLayoutReport,
-    };
+        const raw = g.init ? watxConstFormToken(g.init, where) : '0';
+        if (g.type === 'i32') return { kind: 'const', value: watxParseIntLiteral(raw, where) };
+        if (g.type === 'i64') return { kind: 'const', value: String(parseI64Literal(raw)) };
+        return { kind: 'const', literal: raw };
+      };
+      facts = {
+        memory: memoryDecl ? {
+          imported: !!memoryDecl.imported, module: memoryDecl.module || null, name: memoryDecl.importName || null,
+          min: memoryDecl.min, max: memoryDecl.max === undefined ? null : memoryDecl.max, shared: !!memoryDecl.shared,
+        } : null,
+        imports: moduleImports.map(imp => imp.kind === 'func'
+          ? { kind: 'func', module: imp.module, name: imp.name, target: imp.funcName, index: funcIndexMap.get(imp.funcName),
+              params: imp.params.map(typeName), results: imp.results.map(typeName) }
+          : imp.kind === 'global'
+            ? { kind: 'global', module: imp.module, name: imp.name, target: imp.globalName,
+                index: globalIndexMap.get(imp.globalName), type: imp.type, mutable: !!imp.mutable }
+            : { kind: imp.kind, module: imp.module, name: imp.importName || imp.name }),
+        exports: (emittedExports || []).map(exp => {
+          const kind = kindName[exp.kind];
+          const out = { name: exp.name, kind, index: exp.idx };
+          if (kind === 'func') {
+            out.target = funcByIndex.get(exp.idx) || null;
+            const sig = out.target ? funcSig.get(out.target) : null;
+            if (sig) { out.params = sig.params; out.results = sig.results; }
+          } else if (kind === 'global') {
+            out.target = globalByIndex.get(exp.idx) || null;
+          }
+          return out;
+        }),
+        functions: funcDecls.map(fd => ({
+          name: fd.name, index: funcIndexMap.get(fd.name),
+          params: funcSig.get(fd.name).params,
+          paramNames: fd.params.map(p => (p && typeof p === 'object' ? p.name || null : null)),
+          results: funcSig.get(fd.name).results,
+        })),
+        globals: [
+          ...globalImportDecls.map(g => ({ name: g.globalName, index: globalIndexMap.get(g.globalName), type: g.type,
+            mutable: !!g.mutable, imported: true })),
+          ...globalDecls.map(g => ({ name: g.name, index: globalIndexMap.get(g.name), type: g.type,
+            mutable: !!g.mutable, imported: false, init: globalInit(g) })),
+        ],
+        data: [
+          ...fixedDataSegments.map(seg => ({ offset: seg.offset, size: seg.bytes.length })),
+          ...(dataPool.bytes.length ? [{ offset: DATA_BASE, size: dataPool.bytes.length, stringPool: true }] : []),
+        ],
+        regions: regionLayoutReport,
+      };
+    }
   }
+  collectFacts();
 
   return {
     facts,

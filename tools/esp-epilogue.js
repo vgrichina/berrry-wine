@@ -68,6 +68,10 @@ const PARTIAL = new Map([
 const REDIRECTS = /call \$(crash_unimplemented|host_exit|raise_exception|d3dim_|wnd_send_message|com_|handle_|sub_|com_call_method|dx_handle_method|modal_begin|enter_modal|seh_raise|cpp_operator_|dlg_|win16_|call_guest|invoke_guest|push_guest)/;
 
 function stripNonCode(line) {
+  if (!line.includes('"')) {
+    const at = line.indexOf(';;');
+    return at < 0 ? line : line.slice(0, at);
+  }
   let out = '';
   let inString = false;
   for (let i = 0; i < line.length; i++) {
@@ -97,7 +101,10 @@ function handlersIn(file) {
       if (!m) continue;
       start = i; name = m[1]; depth = 0;
     }
-    for (const c of code) { if (c === '(') depth++; else if (c === ')') depth--; }
+    for (let j = 0; j < code.length; j++) {
+      const c = code.charCodeAt(j);
+      if (c === 40) depth++; else if (c === 41) depth--;   // ( )
+    }
     if (depth !== 0) continue;
     found.push({ name, file, startLine: start, endLine: i });
     start = -1; name = null;

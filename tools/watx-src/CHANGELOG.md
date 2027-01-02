@@ -1,3 +1,19 @@
+## 2027-01-01 — no function too big for V8 to optimize cheaply
+
+No language, diagnostic or output change: the tail-call, compat and
+named-with-facts artifacts and the facts are byte-identical.
+
+- `generateWasmSteps` was 52 KB of bytecode, and optimizing it cost V8 ~150 MB
+  in every process that compiled the runtime. Its declaration scans, region
+  layout, section writers and function-body loop are now named functions inside
+  it, called in the same order; 15 KB remains.
+- `watxLocLine` keeps the newline offsets of the source last asked about, so a
+  gate that asks for many lines scans each file once instead of once per line.
+
+Run: scratch/runs/20270101-test-speed.
+
+Manifest-sha256: 9a5681d6d0c8674c9359a2dd6b6352fb056bb43e110945b9a5ca595b7a798a92
+
 ## 2027-01-01 — compile the runtime in a quarter of the CPU
 
 No language, diagnostic or output change: the tail-call, compat and

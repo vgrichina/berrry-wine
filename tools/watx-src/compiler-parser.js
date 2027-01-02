@@ -216,12 +216,26 @@ function watxLocFile(loc) {
   return WATX_LOCATION_FILES[Math.floor(loc / WATX_LOC_FILE_BASE)] || '<main>';
 }
 
+// Offsets of every newline in the source last asked about, so the many lookups
+// a gate makes in one file scan it once.
+let watxNewlineSource = null;
+let watxNewlines = [];
+
 function watxLocLine(loc) {
   const source = WATX_LOCATION_SOURCES[Math.floor(loc / WATX_LOC_FILE_BASE)] || '';
   const offset = loc % WATX_LOC_FILE_BASE;
-  let line = 1;
-  for (let i = 0; i < offset; i++) if (source.charCodeAt(i) === 10) line++;
-  return line;
+  if (source !== watxNewlineSource) {
+    watxNewlineSource = source;
+    watxNewlines = [];
+    for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1)) watxNewlines.push(at);
+  }
+  let low = 0, high = watxNewlines.length;   // newlines before offset
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (watxNewlines[mid] < offset) low = mid + 1;
+    else high = mid;
+  }
+  return low + 1;
 }
 
 function watxLocCol(loc) {

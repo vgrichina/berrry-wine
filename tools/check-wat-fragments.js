@@ -58,6 +58,11 @@ function structuralLines(lines) {
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex];
+    if (!blockDepth && !inString && !line.includes('"') && !line.includes('(;')) {
+      const at = line.indexOf(';;');
+      result.push(at < 0 ? line : line.slice(0, at) + ' '.repeat(line.length - at));
+      continue;
+    }
     let structural = '';
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
@@ -133,10 +138,10 @@ function checkFragment(relPath) {
   for (let i = 0; i < lines.length; i++) {
     const stripped = structural.lines[i];
     for (let pos = 0; pos < stripped.length; pos++) {
-      const ch = stripped[pos];
-      if (ch === '(') {
+      const ch = stripped.charCodeAt(pos);
+      if (ch === 40) {          // (
         depth++;
-      } else if (ch === ')') {
+      } else if (ch === 41) {   // )
         depth--;
         if (depth < MIN_DEPTH && !reportedDip) {
           reportedDip = true;

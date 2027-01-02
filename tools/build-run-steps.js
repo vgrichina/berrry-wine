@@ -47,14 +47,16 @@
 // interleaved with another's.
 //
 // WINE_BUILD_JOBS=N caps concurrency (1 = the old serial order, for A/B and for
-// reading a failure in the original sequence). The default is HALF the logical
-// CPUs, not all of them: measured on the M1 (4 performance + 4 efficiency
+// reading a failure in the original sequence). The default is every CPU, except
+// on a Mac, where it is HALF of them: measured on the M1 (4 performance + 4 efficiency
 // cores), 4 jobs builds in the same wall time as 8 (the compile is the long
 // pole either way) for ~8% less CPU, because 8 puts gates on the efficiency
-// cores, where the same work costs more CPU time; on an SMT x86 box half is
-// the physical core count.
+// cores, where the same work costs more CPU time. On a 4-vCPU Linux box 4 jobs beat 2
+// by a quarter (15-17 s against 20-22 s) for the same CPU
+// (scratch/runs/20270101-test-speed/boat21).
 function defaultJobs() {
-  return Math.max(2, Math.ceil(os.availableParallelism() / 2));
+  const cpus = os.availableParallelism();
+  return Math.max(2, process.platform === 'darwin' ? Math.ceil(cpus / 2) : cpus);
 }
 //
 // Per-step accounting: each child gets WINE_BUILD_STEP=<id>; the preload
