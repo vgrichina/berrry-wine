@@ -1,5 +1,22 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: direct Shack consequence completed and genuinely saved
+
+The [direct Shack continuation](cave-shack-resume-save-20270102.md) restored
+healthy23571 directly on authenticated80b3/module472a, retaining HP5 and
+genuine553e VFS Profile. Corrected checkpoint/capture composition passed45
+host checks before the single original. Pendant recognition, Sue-gift/keep-it,
+Misery's Toroko abduction and Balrog's actually offered fight completed;
+personally reviewed No led to his departure. Ordinary movement returned to
+Save Point; visible “Game saved.” produced1540B55ea5a5c, byte-identical to
+final disk export. Six genuine fresh-capture checkpoints include completed
+Shack33058 and post-Save34613 (all26 payload hashes/trailer pass; independent
+restore equivalence UNVERIFIED). Ordinary Quit/one awaited finish/CLI0/native0,
+queuePASS,3039 archived exchanges/all tracked PID absences/slot release pass.
+No death/retry/initial Reset/Load, build, WARP, verifier or box. Prior caller,
+fatal Balrog and drowning failures remain unchanged; audio quality is open.
+Evidence: `scratch/runs/P1-cave-shack-resume-save-20270102T1540/`.
+
 ## 2027-01-02: earned Shack checkpoint; caller-ordering failure
 
 The [checkpointed attempt](cave-checkpointed-locket-save-20270102.md) used one
