@@ -1,5 +1,17 @@
 # Little Fighter 2 v1.9
 
+## Earned Stage 2-2 clear and Stage 2-3 (2027-01-02)
+
+The [Stage 2-2 continuation](lf2-earned-stage22-onward-20270102.md) personally
+reviews an actual supported restore of earned13775 on the restored published
+472a module. Forty balanced attacks, four movement pairs and natural CPU
+actions clear Stage2-2 by14329 and visibly reach Stage2-3 at14612, with
+Henry500HP, John482HP and rescued CPU ally45HP. Genuine damage is preserved.
+Quiet14613 is saved and container-verified; its runtime restore and independent
+equivalence remain UNVERIFIED. Ordinary Escape, one awaited maintained finish,
+guest/native0 and complete physical cleanup pass. No code change, build,
+WARP, verifier, box or CPU/FPS measurement ran.
+
 ## Earned Stage 2-1 clear and Stage 2-2 (2027-01-02)
 
 The [Stage 2-1 continuation](lf2-earned-stage21-onward-20270102.md) uses one
