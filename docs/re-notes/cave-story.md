@@ -1,5 +1,19 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: village healing and genuine disk Save/Load; safe Reservoir retained
+
+The [village healing/save continuation](cave-village-heal-save-20270102.md)
+normally loaded authenticated quiet7447, entered Save Point, genuinely saved,
+healed HP3→6 and saved again. Ordinary retry later loaded that new1540B
+`c8be2e28` Profile byte-for-byte with HP6 and Polar Star. A Reservoir excursion
+earned the Silver Locket but ended in drowning after fish damage and a stuck
+submerged return slope; that failed history remains, and the locket is not
+credited as preserved. After ordinary retry, a safe Reservoir arrival at HP6
+was retained at quiet13230 (container PASS; restore equivalence UNVERIFIED).
+Ordinary Quit, one awaited finish, CLI/native0 and all tracked PID absences
+passed. This was one light original, with no new WARP, verifier, build or box.
+Evidence: `scratch/runs/P1-cave-village-heal-save-20270102T1331/`.
+
 ## 2027-01-02: earned save reached Mimiga Village; armed busy replay verified
 
 The [earned-save onward run](cave-earned-weapon-onward-busy-20270102.md) loaded
