@@ -1,5 +1,20 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: dialogue caller gated; bounded continuation unsaved
+
+The [reviewed dialogue continuation](cave-reviewed-dialogue-locket-save-20270102.md)
+passed12 caller,7 operator and11 cancellation host checks before one fresh
+light original on authenticated quiet21177/current a7cf0eeb5/module472a5263.
+One reviewed capture was consumed per balanced confirm; pending/unreviewed
+choices refused in fixtures. Ordinary play reached Toroko pendant/Sue-gift/
+keep-it dialogue and Balrog/Misery arrival, HP6→5. The fixed time bound ended
+the route during Toroko’s Doctor question, before abduction or fight choice.
+No death/retry/new Save/checkpoint occurred; final1540B Profile stayed553e455d.
+Ordinary Quit, one awaited finish, CLI/native0 and all tracked PID absences
+passed. Prior fatal unsaved Balrog combat remains preserved. Full consequence
+→ disk Save remains open; restore equivalence/audio quality unverified.
+Evidence: `scratch/runs/P1-cave-reviewed-dialogue-locket-save-20270102T1450/`.
+
 ## 2027-01-02: genuine locket Load and new Shack consequence; new Save failed
 
 The [locket Load and Shack continuation](cave-locket-load-village-20270102.md)
