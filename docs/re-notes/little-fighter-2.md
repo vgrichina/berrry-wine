@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+## Earned Stage 1-5 clear and Stage 2-1 (2027-01-02)
+
+The [Stage 1-5 continuation](lf2-earned-stage15-onward-20270102.md) authenticates
+the earned10690 container and uses one ordinary supported load. Balanced guest
+movement/attacks clear Stage1-5 and visibly reach Stage2-1 prison combat at12565,
+with Henry/John both500HP. Ordinary Escape, one awaited maintained finish and
+normal native0/null complete without termination/leak. A new earned12566
+checkpoint is container-verified; its runtime restore remains UNVERIFIED.
+This light task performs no independent full restore qualification, WARP or
+build. Earlier losses/failures remain unchanged; audibility is unverified.
+
 ## Verified Stage 1-3 clear restore, Stage 1-4 clear and Stage 1-5 (2027-01-02)
 
 The [earned Stage 1-4 continuation](lf2-earned-stage14-onward-20270102.md)
