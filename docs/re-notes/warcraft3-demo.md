@@ -3667,18 +3667,20 @@ button presses need about 150 batches of hold to be seen reliably.
 
 ## Repeatable gameplay benchmark (2027-01-02)
 
-`warcraft3_steps` in `tools/perf-release-workloads.json` boots a fresh install,
+`warcraft3` in `tools/perf-release-workloads.json` boots a fresh install,
 creates a profile, enters Prologue chapter one, skips the cinematic, selects
-Thrall and orders him around; the measured window is 120 drawn frames, counted
-at the return of `wglSwapLayerBuffers` (0x6230fa). It is `extra`: run it with
-`--workloads=warcraft3_steps`. A job takes five to six minutes, nearly all boot
-and mission load.
+Thrall and orders him around; the measured window is batches 20000..21500 (about
+150 drawn frames; one `wglSwapLayerBuffers` return, 0x6230fa, per frame). It is
+`extra`: run it with `--workloads=warcraft3`. A job takes about four minutes,
+nearly all boot and mission load.
 
 - The briefing is dismissed by a mouse click, not by a key; Esc then skips the
   cinematic (Escape is ignored until the picture is up).
-- Clock: 100000 blocks/s is right for boot and loading, but in the mission one
-  drawn frame then spans seconds of simulation, so the route raises the rate to
-  5M with `cpu-rate` before the click.
+- Clock: 100000 blocks/s gets through boot quickly, but then one drawn frame
+  spans seconds of guest time: a menu click can press and release between two
+  frames and is never seen (Create did nothing once the scheduler timing moved).
+  The route raises the rate to 5M with `cpu-rate` at batch 1900, before the first
+  click.
 - **Boot and loading were slow because of our clock-poll detector**, not the
   game: two threads poll QPC/timeGetTime near the top of their stacks, the
   detector hashed 256 bytes that ran off the mapping, and every dword scanned
@@ -3688,3 +3690,8 @@ and mission load.
   `GetQueuedCompletionStatus(INFINITE)` were retried every slice. The service
   clock only skips idle time when nothing ran, so the main thread's Sleep(50)
   crept along at a millisecond per ~75 batches. Fixed in b36fa8cc3.
+
+First result (2027-01-02, main 1f2b575e2 against b36fa8cc3, which have the same
+emulator code; 4 vCPU AMD EPYC box, 4 jobs at once, null GPU): 281.8 G
+instructions and 21.0 s CPU for the window, about 140 ms of CPU per drawn frame.
+Four runs: identical API calls and final frame, instructions within 0.03%.

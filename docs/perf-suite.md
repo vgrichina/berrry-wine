@@ -343,4 +343,4 @@ Read with care:
   suite looks for a `perf` binary that really counts on the box's kernel. Before
   that, perf-history commit 4b016f940 was published with 56 of 68 jobs void; the
   next entry replaces it.
-- `warcraft3_steps` is an `extra` workload: see docs/re-notes/warcraft3-demo.md.
+- `warcraft3` is an `extra` workload: see docs/re-notes/warcraft3-demo.md.
