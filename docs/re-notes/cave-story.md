@@ -1,5 +1,21 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: earned save reached Mimiga Village; armed busy replay verified
+
+The [earned-save onward run](cave-earned-weapon-onward-busy-20270102.md) loaded
+the unchanged1540B ced1e104 disk Profile, crossed First Cave with Polar Star,
+fought critters and the red-eyed door encounter, then completed the computer
+scene and arrival dialogue into playable Mimiga Village. Actual HP5→3 is
+preserved. Quiet checkpoint7447 completed; its runtime restore is UNVERIFIED.
+No new ordinary disk save was made, and final Profile export stayed ced1e104.
+The authentic2500..3000 combat capture spans10000 guest ms with499 presentation
+events. Maintained Node24 strict FULL replay matched both entire-memory/all-global
+endpoints and the original END hash. The candidate stays in its own run for
+ROOT's quiet-host multi-game batch; canonical corpus and final perf/listening
+claims remain untouched. Ordinary Quit, one awaited finish, CLI0/native0 and
+all tracked PID absences passed. Evidence:
+`scratch/runs/P1-cave-earned-weapon-onward-busy-20270102T1248/`.
+
 ## 2027-01-02: atomic caller fixed; Polar Star genuinely saved and reloaded
 
 The [atomic caller and ordinary disk route](cave-atomic-polarstar-save-20270102.md)
