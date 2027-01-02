@@ -1,5 +1,17 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 bounded recording follow-up: [corrected small-step caller and fresh
+earned-city consequence](simcity-small-step-busy-20270102.md). One fresh original
+loads the exact July1906 `3f449046…` city, advances to August and constructs a
+new road ($16,063 → $16,053). Actual control history proves steps≤100 before
+recording and steps=1 during recording, without diagnostic eval or changed ACK
+limits. WARP reaches SNAP8000 and acknowledged8003; the next **single-batch**
+step exceeds the unchanged30-second deadline. Queue TERM/KILL closes the CLI;
+native1/no leak/all four PIDs absent. Capture is incomplete, strict replay is
+UNRUN and ordinary Exit/finish FAIL. No retry or further original occurs.
+Sound remains independently OPEN; Music=No and all43 nonmusic originals remain
+unchanged.
+
 January 2 fresh-process follow-up: [earned-city Load, actual SFX gate and normal
 Exit](simcity-earned-city-sfx-20270102.md). Fresh `1215` uses pinned Node24.18.1
 and unchanged runtime472a. A malformed launch mount remains a failed setup
