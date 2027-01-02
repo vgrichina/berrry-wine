@@ -12,7 +12,7 @@ const {
   encodeBinaryBytes,
 } = require('../tools/deploy-berrry');
 
-assert.strictEqual(SERVER_MAX_FILE_SIZE, 20 * 1024 * 1024);
+assert.strictEqual(SERVER_MAX_FILE_SIZE, 18 * 1024 * 1024);
 assert.strictEqual(ASSET_PART_SIZE, 10 * 1024 * 1024);
 
 function decoded(files) {

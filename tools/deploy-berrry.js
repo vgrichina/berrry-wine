@@ -52,7 +52,9 @@ const BUILD_OUTPUTS = ['build/wine-assembly.wasm', 'build/wine-assembly.compat.w
 // berrry rejects any single file over this with HTTP 400. Oversized binary
 // assets are therefore published as name.part000, name.part001, ...; the web
 // loader tries that convention only when the unsplit name returns 404.
-const SERVER_MAX_FILE_SIZE = 20 * 1024 * 1024;
+// The stated limit is 20MiB, but a 19.8MiB file got HTTP 500 three times
+// (2027-01-01, Diablo II's d2char.mpq), so split a little earlier.
+const SERVER_MAX_FILE_SIZE = 18 * 1024 * 1024;
 const ASSET_PART_SIZE = 10 * 1024 * 1024;
 
 // Skip individual large files (>500KB) that aren't essential
