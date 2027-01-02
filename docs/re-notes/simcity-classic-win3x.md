@@ -1,5 +1,14 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 explicit damage-origin candidate: [withdrawn source repair and single affected recording failure](simcity-menu-damage-origin-repair-20270102.md).
+Per-operation provenance passes actual nested/public-write pixel tests and exact
+full-memory/global/crossing snapshot restore and rollback; fresh ownership reviews
+and normal locked Node24 FULL pass. The one newly built fresh original loads the
+exact genuine city, reaches ACK8002, then ctl168 step1 exceeds the unchanged30s
+deadline. END/scanner rows/joins/replay/normal Exit remain unproved. No retry;
+CLI SIGKILL/native1/no leak/all PIDs absent. Candidate runtime/test/review withdrawn
+and owned source restored; no source adoption or CPU claim. Sound remains separate.
+
 January 2 four-scanner follow-up: [bounded configuration capture failure](simcity-four-scanner-busy-20270102.md).
 One fresh solo original uses the exact earned city and existing
 `--replay-scan-threads=4`, removing P2's diagnostic preload. Accepted step1
