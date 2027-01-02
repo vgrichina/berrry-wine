@@ -1,5 +1,15 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 native geometry follow-up: [actual callers and withdrawn narrow candidate](simcity-gdi-window-origin-20270102.md).
+Current-Wasm/public-GDI fixtures identify redundant top-level descriptor origins
+(240→48 queries per24 operations), but the ONE affected original still stops
+UNKNOWN afterACK8032/ctl193/30s. Its1,008 actual rectangle calls retain native
+caller stacks and HWND/RECT arguments, including recursive child origins and
+RectVisible paths. Exact deadline substage remains UNKNOWN within11ms. Candidate
+and test retained as patches and withdrawn; normal lockedFULL restored472a-aa89
+with all168 inputs equal to Git. END/normalQuit/strictreplay unproved; no retry
+or CPU claim. Sound remains separate.
+
 January 2 restored-main diagnostic: [durable four-scanner attribution](simcity-four-progress-attribution-20270102.md).
 One fresh original ordinarily loads the exact genuine city, reaches accepted
 ACK8013 and closes UNKNOWN at ctl180 step1/30seconds. The complete independent
