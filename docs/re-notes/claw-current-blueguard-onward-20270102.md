@@ -1,5 +1,9 @@
 # Claw current-main upper flag and blue guard: route incomplete
 
+The [fresh1212 follow-up](claw-directsound-rat-checkpoint-20270102.md) now
+establishes DirectSound effects PCM, the next checkpoint and normal awaited
+closure. This report remains the earlier incomplete1118 outcome.
+
 Run `P1-claw-current-blueguard-onward-20270102T1118` used one fresh local
 maintained CLI original. It visibly reached the upper skull flag and removed
 the blue guard with pistol fire, but did **not** reach the onward rat or next

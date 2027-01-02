@@ -1,5 +1,19 @@
 # Captain Claw Demo
 
+## DirectSound effects and next checkpoint (2027-01-02)
+
+[Fresh original1212](claw-directsound-rat-checkpoint-20270102.md) establishes
+nonzero original DirectSound effects PCM with nonzero gain (headless listening
+quality unverified), reaches the onward rat and next unfurled skull flag, and
+passes full restore equivalence of the earned quiet2522 checkpoint. A lower
+explosion death and ordinary flag respawn are retained. Ordinary Quit/Yes and
+promotional dismissal inputs lead to guestExit1, awaited maintained finish,
+CLI/native0 and no termination/leak. Only one distinct promotion was visually
+established. Menu closure follows a supported live service-clock rate change;
+no causal emulator fix or performance result is claimed. No runtime source,
+game/save edit or remote box. Earlier waveOut-only PCM0 does not diagnose
+DirectSound effects.
+
 ## Current-main local upper flag and blue guard (2027-01-02)
 
 [Fresh local original 1118](claw-current-blueguard-onward-20270102.md) reaches
