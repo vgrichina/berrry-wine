@@ -1,5 +1,30 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: atomic caller fixed; Polar Star genuinely saved and reloaded
+
+The [atomic caller and ordinary disk route](cave-atomic-polarstar-save-20270102.md)
+completed one fresh original on unchanged module472a5263: genuine Load,
+Gunsmith/Polar Star, real critter hit/defeat, Life Capsule HP5, both return spikes,
+ordinary Start Point door transition, disk Save, F2 Reset/Load with weapon2/level1,
+and ordinary Quit/awaited maintained finish/normal native0 closure. The1540B
+Profile changed from9e1cfbb2 toced1e104 and matched after reload and final export.
+A supported quiet checkpoint at9532 passed container integrity; its runtime
+restore remains UNVERIFIED and did not substitute for disk Save/Load.
+
+The predecessor1135 failed at11:54:49.941 when its direct final-path request
+write became visible before complete JSON; native failed11:54:50. Its exact
+interrupted completion stays UNKNOWN, separately from the later11:56:10 model
+low-RAM stop. Historical death/misnamed capture and earlier failures remain.
+The fresh caller reuses maintained atomic exclusive publication for both
+requests and responses. Forced-partial baseline/fixed visibility, concurrent
+and sequential duplicate refusal, committed malformed refusal, inherited
+AbortController controls and final pinnedNode24 normal locked FULL pass.
+Evidence: `scratch/runs/P1-cave-atomic-polarstar-save-20270102T1210/`.
+
+## 2027-01-02: requested save/reload remains open after interrupted CLI scope
+
+The [current Polar Star save/reload attempt](cave-current-polarstar-save-20270102.md) loaded the genuine1540B Profile on source8bfc61a9f/module472a5263 and reached the Life Capsule shelf with HP2/weapon0. Incoming supervisorSIGTERM closed the original before Gunsmith or a new disk save; sender/cause remain unknown, and neither resource guard fired. The Profile export was unchanged; no weapon/combat/save/reload/ordinaryQuit/normalclosure credit is added. A secondary run-local caller error handler used nonexistent `client.cancel`; the supported AbortController correction passed11 focused host-only checks. Original execution evidence is preserved, all775 completed exchanges/three tracked PID absences/EOFgzipfsync were verified, and the original was not retried. ROOT directed report and stop below the fresh-run capacity threshold. The requested missing save/reload outcome remains open.
+
 ## 2027-01-01: local CLI reached Gunsmith, Polar Star and real enemy damage
 
 Run `scratch/runs/P1-cave-current-cli-polar-star-20261231T2350/` used one ordinary original through registered `cave_story_en`, maintained `bounded-control-queue.cjs` / `bounded-control-driver.cjs`, and `native-supervise.cjs`. ROOT's exact finite local grant admitted the launch at23:54:27Z; the original closed normally at00:30:27Z, before runtime00:35:40Z and whole00:38:10Z. No browser, API, remote box, native fixture campaign, snapshot, reload or guest/save patch ran. Input and read-only original PE state observations served emulated Windows compatibility, with no real-user capture or Wine reference.
