@@ -905,15 +905,40 @@
       (call $spin_park_reaches_host)))
 
   ;; FNV-1a over the dwords at [ESP, ESP + $bytes): an API's own frame
-  ;; (return address and arguments) and the frames of its callers. Reads go
-  ;; through $gl32, so a span that runs off the mapped stack reads the NULL
-  ;; sentinel rather than trapping. The empty-peek detector hashes
-  ;; $peek_spin_stack_bytes, the clock detector $spin_poll_stack_bytes.
+  ;; (return address and arguments) and the frames of its callers. The
+  ;; empty-peek detector hashes $peek_spin_stack_bytes, the clock detector
+  ;; $spin_poll_stack_bytes. Bytes past the mapped stack hash as zero. They
+  ;; are common -- a thread polling near the top of its stack -- so each page
+  ;; is translated once and an unmapped one is not read: a read there costs
+  ;; $g2w_miss and its reservation scan per dword, which was 45% of Warcraft
+  ;; III's mission load (two worker threads in a QPC/timeGetTime loop).
   (func $spin_stack_hash (param $bytes i32) (result i32)
-    (local $p i32) (local $end i32) (local $h i32)
+    (local $p i32) (local $end i32) (local $h i32) (local $stop i32) (local $wa i32)
     (local.set $p (i32.load offset=16 (global.get $reg_base)))
     (local.set $end (i32.add (local.get $p) (local.get $bytes)))
     (local.set $h (i32.const 0x811c9dc5))
+    ;; Dword-aligned (every compiled stack): a dword never crosses a page.
+    (if (i32.eqz (i32.and (local.get $p) (i32.const 3))) (then
+      (block $pages_done (loop $page
+        (br_if $pages_done (i32.ge_u (local.get $p) (local.get $end)))
+        (local.set $stop (i32.add (i32.or (local.get $p) (i32.const 0xFFF)) (i32.const 1)))
+        (if (i32.gt_u (local.get $stop) (local.get $end))
+          (then (local.set $stop (local.get $end))))
+        (local.set $wa (call $g2w_affine_span (local.get $p)
+          (i32.sub (local.get $stop) (local.get $p))))
+        (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+          (then (loop $zero
+            (local.set $h (i32.mul (local.get $h) (i32.const 0x01000193)))
+            (local.set $p (i32.add (local.get $p) (i32.const 4)))
+            (br_if $zero (i32.lt_u (local.get $p) (local.get $stop)))))
+          (else (loop $word
+            (local.set $h (i32.mul (i32.xor (local.get $h) (i32.load (local.get $wa)))
+                                   (i32.const 0x01000193)))
+            (local.set $wa (i32.add (local.get $wa) (i32.const 4)))
+            (local.set $p (i32.add (local.get $p) (i32.const 4)))
+            (br_if $word (i32.lt_u (local.get $p) (local.get $stop))))))
+        (br $page)))
+      (return (local.get $h))))
     (block $done
       (loop $next
         (br_if $done (i32.ge_u (local.get $p) (local.get $end)))
