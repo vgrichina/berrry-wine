@@ -2092,23 +2092,23 @@
             "diablo2_demo_installer"
           ],
           "status": "playable",
-          "statusDate": "2026-10-13",
-          "works": "The demo installs, creates a Barbarian and reaches the Rogue Encampment, where clicking the ground moves the hero, in the browser with both the WebGL and software renderers; the Glide version's menu music plays continuously.",
+          "statusDate": "2027-01-01",
+          "works": "Create a Barbarian, explore the Rogue Encampment and the wilderness outside it, and fight monsters, with sound. It holds close to the game’s own 25 frames per second on an M1 Mac. Save and Exit keeps your hero after a page reload.",
           "issues": null,
-          "notTested": "Sound in town, combat and longer sessions have not been checked.",
+          "notTested": "Real phones, and finishing the demo.",
           "source": "Blizzard 2000 Barbarian demo",
           "testedOn": {
-            "build": "22ab7c6c0 + patch",
-            "browser": null,
-            "device": "CLI headless (M1 Mac)",
+            "build": "b4e5a6033",
+            "browser": "Chrome",
+            "device": "M1 Mac",
             "os": "macOS",
-            "date": "2026-11-16",
-            "evidence": "scratch/runs/20261116-d2-glide"
+            "date": "2027-01-01",
+            "evidence": "scratch/runs/20270101-d2-release"
           },
           "facts": {
             "installs": true,
             "audio": true,
-            "saves": null,
+            "saves": true,
             "multiplayer": null,
             "touchPlayable": null,
             "phoneFps": null
