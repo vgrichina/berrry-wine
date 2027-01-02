@@ -12,6 +12,7 @@ This list replaces all older priority notes. Keep it under 60 lines and update i
   [LF2 consumer-event diagnostics](docs/re-notes/lf2-consumer-p0-20261225.md) pass final focused tests and normal locked FULL; default-off, qualified remains zero.
   Keep owner-stopped/review-held work closed.
 - 2027-01-02 [daily normal Node24 locked FULL](docs/re-notes/p0-daily-20270102.md) passes on `454d7dc5f` (`P0-daily-20270102T0001`): all 53 steps normal0; 169 compiler inputs, 196 canonical files and 2602 extended source files remain exact. Modules `85a7f90e` / `6f41da30` and facts `b13d5e6e` are unchanged. The prior nine focused checks were retained, not rerun; held scopes remain unchanged. No new gameplay or performance qualification.
+- 2027-01-02 [current-main owner1091 build](docs/re-notes/p0-owner1091-current-build-20270102.md) passes on `1cc752536`: normal Node24 locked FULL53 plus four fresh Glide direct/endpoint checks; tail `1cb89f24`, compatibility `187073f7`. Held scopes unchanged; Warcraft III gameplay/null-GL measurement remains pending.
 - Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running; it cleans `scratch/runs` daily.
   If it is dead, restart it. Do not spend workers on recovering disk by hand.
 
