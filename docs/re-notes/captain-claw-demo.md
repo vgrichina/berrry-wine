@@ -1,5 +1,17 @@
 # Captain Claw Demo
 
+## Serial recorder and authentic busy clip (2027-01-02)
+
+[Serial capture](claw-serial-recorder-20270102.md) exposes the existing full-memory
+serial scanner in the ordinary CLI, preserving default 4. Focused byte-identical
+serial/parallel replay tests and normal locked FULL pass. A fresh earned 2525
+original records 9,718 guest ms / 63 presentation events with zero scanner Workers;
+strict replay matches both 512 MiB boundaries and all 6,312 mutable globals in each
+of 2 instances. Ordinary Quit/all six promotional pages/awaited finish/native0
+pass without termination or leaks. Guard/rat combat causes HP 90 to 40; no kill or
+new checkpoint is earned. Quiet CPU/FPS, audibility, formal suite qualification
+and independent seed restore qualification remain open; no improvement claim.
+
 ## Earned flag continuation and fresh output bindings (2027-01-02)
 
 [Continuation1245](claw-earned-onward-busy-replay-20270102.md) restores the
@@ -9,7 +21,7 @@ promotional pages reviewed, awaited finish and native0/no termination/leak.
 Shared fix `5e50c0ab4` removes exact host output paths/receipt nonce from both
 historical and current fingerprint comparison; focused regressions and normal
 locked FULL pass with unchanged wasm. A new quiet2525 checkpoint carries the
-declared supported500000-block/s gameplay model; its runtime restore remains
+declared supported500,000-block/s gameplay model; its runtime restore remains
 unverified. WARP recording was refused before allocation on the declared RAM
 floor, so no presentation denominator, replay endpoint proof or suite candidate
 was produced. The task closes through its allowed fix plus original consequence
@@ -23,7 +35,7 @@ quality unverified), reaches the onward rat and next unfurled skull flag, and
 passes full restore equivalence of the earned quiet2522 checkpoint. A lower
 explosion death and ordinary flag respawn are retained. Ordinary Quit/Yes and
 promotional dismissal inputs lead to guestExit1, awaited maintained finish,
-CLI/native0 and no termination/leak. Only one distinct promotion was visually
+CLI/native 0 and no termination/leak. Only one distinct promotion was visually
 established. Menu closure follows a supported live service-clock rate change;
 no causal emulator fix or performance result is claimed. No runtime source,
 game/save edit or remote box. Earlier waveOut-only PCM0 does not diagnose
