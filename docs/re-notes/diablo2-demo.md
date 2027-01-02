@@ -2685,3 +2685,17 @@ The game caps itself at 25 fps, a 40 ms frame.
 The lower rows coincide with other work on the laptop, so they do not show that
 the scene costs more. No large pack was met; the December pack rows stand.
 `explore.cjs` pauses the page (WineFrozen) when it ends: unpause before reuse.
+
+### 2027-01-01: published on berrry.wine
+
+The owner approved publishing. Build `18f24bf5e` is the previous live build plus
+this demo only. Chrome checks, run `scratch/runs/20270101-d2-release/`:
+
+- **Release copy:** town at 25 fps with sound, and a saved hero. On a simulated
+  phone, touch menus, naming, the Map button and Save and Exit work, and the
+  hero is listed after a page reload. The Items button was not confirmed.
+- **Live site:** menus, naming and town at 24.8 fps with sound. The page was not
+  cross-origin isolated (laptop load 240), so this ran single-threaded.
+- **Upload:** `d2char.mpq` (19.8 MiB) got HTTP 500 as one file, so files over
+  18 MiB are now split.
+- **Not tested:** real phones.
