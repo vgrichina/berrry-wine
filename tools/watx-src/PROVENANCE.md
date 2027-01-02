@@ -79,7 +79,7 @@ add a CHANGELOG entry in the same commit — that pairing is enforced by the sea
 at the bottom of this file, not left to whoever is editing.
 
 ```sha256
-b7ec50819d3be5f66ecfd97f38aba3ef6cacac09691fb0c86aac888ec301773b  tools/watx.js
+87e42c2ca15d4c87b3f098163b90a6dfc95fcea02b3900a9fadbb2d4dc567631  tools/watx.js
 fc018ce6eb0fd3067c0788eb0ebb27627b664a611f0559ec7b9a4d246b3a7dc0  tools/watx-src/compiler-parser.js
 c2129e5780454b99911f9c941e1dc022a70191628389de9ab70c693720968196  tools/watx-src/compiler-stages.js
 38e0c698d450e9aef6acd11f78ffc2f411527a72abf9f90e4704ae20509f5bc1  tools/watx-src/compiler-codegen.js
@@ -146,6 +146,6 @@ without re-sealing. Both lines are rewritten together by
 CHANGELOG already names the new digest.
 
 ```seal
-manifest-sha256   260936b211fc71b2dbccd95639c8b7c9dfda16fc8e6a8a414d708efd46470c21
-changelog-sha256  67858490babbc4065158e0e806215e685a6bb15cea00550afdd85f22f55ca662
+manifest-sha256   8e17bb360f19fcb17f6075e24568286980175f6cf17b904fa99277fa9015fbbc
+changelog-sha256  b74e1c13e4f7590511f6d72513077882a8de43ec7246165a453675a85ceab523
 ```

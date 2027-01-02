@@ -19,7 +19,7 @@ before, 2.9-3.3 s CPU / 1.7-2.0 s wall after; peak RSS 277-294 MB -> 230-236 MB.
 
 Run: scratch/runs/20270101-test-speed.
 
-Manifest-sha256: 260936b211fc71b2dbccd95639c8b7c9dfda16fc8e6a8a414d708efd46470c21
+Manifest-sha256: 8e17bb360f19fcb17f6075e24568286980175f6cf17b904fa99277fa9015fbbc
 
 ## 2026-12-13 — streaming compile drops the header forms before EMIT
 

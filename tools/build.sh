@@ -647,7 +647,12 @@ COMPILE_AFTER=manifest,fragments,watx-provenance,region-decls,api-table,api-tabl
 # `instr`: the runner reads the instructions this compile retires (darwin
 # /usr/bin/time -l, linux perf stat when available) from the same run; that,
 # not CPU time, is what the budget judges where the baseline has a count.
-step compile after=$COMPILE_AFTER early kill instr -- node --max-old-space-size=384 --max-semi-space-size=8 tools/build-compile-wat.js
+# --max-optimized-bytecode-size: TurboFan spent ~150 MB optimizing the one huge
+# generateWasmSteps. Skipping functions that size took the compile's peak RSS
+# from 373-421 to 227-237 MB with no CPU cost (5 runs each, linux-x64,
+# scratch/runs/20270101-test-speed/boat13).
+step compile after=$COMPILE_AFTER early kill instr -- node --max-old-space-size=384 --max-semi-space-size=8 \
+  --max-optimized-bytecode-size=12000 tools/build-compile-wat.js
 # The budget gate's yardstick: a fixed CPU workload measured in the same minute
 # as the compile, so compile CPU can be judged in units that a loaded box does
 # not move. `last`: it waits for every gate and runs beside the compile's

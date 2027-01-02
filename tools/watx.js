@@ -31,9 +31,11 @@ const EXPORTS = [
   'createFrontendReuse', 'compile', 'compileAsync', 'tokenize', 'parseSexpr',
   'parseSource', 'watxSourceTextFromBytes', 'watxNodeFile', 'watxNodeLine', 'watxNodeCol',
 ];
+// A bundle may omit a name (test fixtures do); it then exports undefined.
+const optionalExport = (name) => `${name}: typeof ${name} === 'undefined' ? undefined : ${name}`;
 const bundle = FILES.map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
 const ctx = vm.runInThisContext(
-  `(function (console) {${bundle}\nreturn { ${EXPORTS.join(', ')} };\n})`,
+  `(function (console) {${bundle}\nreturn { ${EXPORTS.map(optionalExport).join(', ')} };\n})`,
   { filename: 'watx-src-bundle.js' })(quietConsole);
 
 module.exports = {
