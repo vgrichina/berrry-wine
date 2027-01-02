@@ -34,7 +34,7 @@ This file is the index. Rules are one line each; the detail lives in the linked 
 | Tracing, breakpoints, watchpoints | [docs/tracing.md](docs/tracing.md) |
 | A specific game | [docs/re-notes/](docs/re-notes/README.md) `<app>.md` |
 | A DOS program on the desktop (toy VM) | [docs/dos-on-desktop.md](docs/dos-on-desktop.md) |
-| Performance work, benchmarks, snapshots | [docs/perf-method.md](docs/perf-method.md), [docs/snapshot.md](docs/snapshot.md) |
+| Performance work, benchmarks, snapshots | [docs/perf-method.md](docs/perf-method.md), [docs/snapshot.md](docs/snapshot.md), daily numbers: [docs/perf-log.md](docs/perf-log.md) |
 | Browser perf, iPhone | [docs/browser-perf.md](docs/browser-perf.md) |
 | JS libraries, rendering surfaces | [docs/js-libraries.md](docs/js-libraries.md) |
 | Evidence, dashboard, board, storage | [docs/agent-workflow.md](docs/agent-workflow.md), [ops/README.md](ops/README.md) |

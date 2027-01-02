@@ -349,14 +349,19 @@ Read with care:
 
 `tools/perf-daily.js` runs once a day at 11:00 UTC from the `wine-perf-daily`
 systemd user timer on the Boat box. It compares origin/main with the last build
-recorded on perf-history, on a temporary box it creates and deletes, and publishes.
+recorded on perf-history, on a temporary box it creates and stops (no snapshot is kept), and publishes.
+The first run took 7.3 minutes.
 A day on which no measured file changed is skipped.
 
 - Short on purpose: games run once per build, micro and startup twice, and only a
-  workload flagged regressed or improved is run again (`--game-reps=1 --confirm`).
+  workload flagged regressed or improved is run twice more (`--game-reps=1 --confirm`).
+- `noisePct` on a workload raises its threshold: Heroes III lands on one of two
+  instruction counts 2.5% apart on any build.
 - starcraft, jazz2 and moorhuhn are measured through their step-pinned twins only.
-- Results: a line on the message board, `scratch/runs/<day>-perf-daily-<commit>/` on
-  Boat, and the perf-history branch. It does not commit PROJECT_STORY.md on main;
+- Results on main: [perf-log.md](perf-log.md), one row per run, and the chart data
+  `docs/stats/perf-history.json`, committed by the run itself. Full results: the
+  perf-history branch; raw evidence: `scratch/runs/<day>-perf-daily-<commit>/` on Boat.
+  `--record-only` rebuilds the log. It does not touch PROJECT_STORY.md;
   `node tools/perf-suite.js --republish` refreshes that.
 - Logs: `journalctl --user -u wine-perf-daily`. Run now: `systemctl --user start wine-perf-daily`.
   Stop: `systemctl --user disable --now wine-perf-daily.timer`.

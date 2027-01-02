@@ -201,10 +201,16 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.equal(count(planJobs(wl, B, 2), 'g'), 4);
   const rows = [{ workload: 'g', rep: 0 }, { workload: 'm', rep: 1 }];
   const flagged = [{ workload: 'g', verdict: 'same' }, { workload: 'm', verdict: 'regressed' }, { workload: 'm', verdict: 'improved' }, { workload: 'g', verdict: 'void' }];
-  assert.deepEqual(confirmJobs(flagged, rows, B), [{ build: 'baseline', workload: 'm', rep: 2 }, { build: 'candidate', workload: 'm', rep: 2 }]);
-  const { lastRecorded, WORKLOADS } = require('../tools/perf-daily');
+  assert.deepEqual(confirmJobs(flagged, rows, B), 
+    [2, 3].flatMap(rep => ['baseline', 'candidate'].map(build => ({ build, workload: 'm', rep }))));
+  const { lastRecorded, perfLog, WORKLOADS } = require('../tools/perf-daily');
   const r = (finishedAt, commit, rows) => ({ finishedAt, rows, builds: { candidate: { commit } } });
   assert.equal(lastRecorded([r('2027-01-01', 'old', [{}]), r('2027-01-03', 'void', [{ error: 'x' }]), r('2027-01-02', 'good', [{}])]), 'good');
+  const one = (finishedAt, rows) => ({ finishedAt, rows, builds: { baseline: { label: 'A' }, candidate: { label: 'B' } },
+    series: [{ id: 'heroes3', verdict: 'regressed', primary: 'instructions', compare: { instructions: { deltaPct: 4.25 } }, builds: { candidate: { metrics: { instructions: { median: 52e9 } } } } }] });
+  const logRows = perfLog([one('2027-01-01T10:00:00Z', [{}]), one('2027-01-02T10:00:00Z', [{ error: 'x' }])]).split('\n').filter(l => l.startsWith('| 20'));
+  assert.match(logRows[0], /2027-01-02 10:00 .*run failed \(1 of 1 jobs\)/);
+  assert.match(logRows[1], /heroes3 \+4\.3% .*52\.0 G/);
   const ids = new Set(JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'tools', 'perf-release-workloads.json'), 'utf8')).workloads.map(w => w.id));
   assert.deepEqual(WORKLOADS.filter(id => !ids.has(id)), []);
 }

@@ -10,7 +10,7 @@
 // Options:
 //   --reps=2            reps per (build, workload); instructions need 1-2
 //   --game-reps=N       reps for the game workloads only (default: --reps)
-//   --confirm           rerun every series flagged regressed or improved once more,
+//   --confirm           rerun every series flagged regressed or improved twice more,
 //                       on the same box, before judging it
 //   --lanes=4           parallel jobs on the box (instruction counts do not care)
 //   --workloads=a,b     subset of tools/perf-release-workloads.json ids
@@ -22,6 +22,7 @@
 //   --ssh-key=F         private key for the box (F.pub is authorized on it)
 //   --no-perf           skip hardware counters (CPU and emulator counters only)
 //   --publish           commit results to perf-history, refresh the story data
+//   --no-story          with --publish: leave PROJECT_STORY.md and story.html alone
 //   --issues            with --publish: open a GitHub issue per regression (off by default)
 //   --report-only=DIR   re-analyse an existing evidence dir (results.json)
 //   --republish         re-render perf-history's index.html/history.json and the story
@@ -208,11 +209,11 @@ function planJobs(workloads, builds, reps, gameReps = reps) {
   return jobs.sort((a, b) => (COST_HINT[b.workload] || 3) - (COST_HINT[a.workload] || 3) || a.rep - b.rep || a.order - b.order);
 }
 
-// One more rep per build for every workload with a flagged series.
+// Two more reps per build for every workload with a flagged series.
 function confirmJobs(series, rows, builds) {
   const ids = [...new Set(series.filter(s => s.verdict === 'regressed' || s.verdict === 'improved').map(s => s.workload))];
-  return ids.flatMap(id => builds.map(b => ({ build: b.role, workload: id,
-    rep: Math.max(...rows.filter(x => x.workload === id).map(x => x.rep)) + 1 })));
+  return ids.flatMap(id => [1, 2].flatMap(n => builds.map(b => ({ build: b.role, workload: id,
+    rep: Math.max(...rows.filter(x => x.workload === id).map(x => x.rep)) + n }))));
 }
 
 // ---------------------------------------------------------------- publish --
@@ -277,7 +278,7 @@ function publish(result, outDir, { issues }) {
     // Story data + block: written into THIS checkout for the operator to commit.
     fs.mkdirSync(path.join(ROOT, 'docs', 'stats'), { recursive: true });
     fs.writeFileSync(path.join(ROOT, 'docs', 'stats', 'perf-history.json'), `${JSON.stringify(data, null, 1)}\n`);
-    updateStory(data);
+    if (!flag('no-story')) updateStory(data);
     if (outDir) fs.copyFileSync(path.join(wt, 'index.html'), path.join(outDir, 'perf-history-index.html'));
     if (issues && result) openIssues(result);
   } finally {
