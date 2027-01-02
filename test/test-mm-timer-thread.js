@@ -40,12 +40,15 @@ const extraWat = String.raw`
     (i32.store offset=4 (global.get $MM_TIMER_THREAD) (local.get $owned))
     (i32.store offset=8 (global.get $MM_TIMER_THREAD) (i32.const 0x00402000))
     (i32.store offset=12 (global.get $MM_TIMER_THREAD) (i32.const 0))
+    (i32.store offset=16 (global.get $MM_TIMER_THREAD) (i32.const 0))
     (i32.store (global.get $THUNK_BASE) (i32.const 0xCACA003B))
     (i32.store offset=4 (global.get $THUNK_BASE) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00500000))
     (global.set $eip (i32.const 0x00402000))
     (global.set $sleep_yielded (i32.const 0))
     (global.set $sleep_timeout (i32.const 0)))
+  (func (export "t_set_wake") (param $v i32)
+    (i32.store offset=16 (global.get $MM_TIMER_THREAD) (local.get $v)))
   (func (export "t_set_esp") (param $v i32)
     (i32.store offset=16 (global.get $reg_base) (local.get $v)))
   (func (export "t_dispatch")
@@ -122,7 +125,24 @@ const extraWat = String.raw`
   wat.t_clear_timers();
   wat.t_set_esp(0x00500000);
   wat.t_dispatch();
-  assert.strictEqual(wat.t_sleep_timeout(), 50, 'an idle timer thread sleeps 50ms at a time');
+  assert.strictEqual(wat.t_sleep_timeout(), 50, 'without a wake event an idle timer thread polls every 50ms');
+  wat.clear_yield();
+
+  // --- with its wake event: an INFINITE wait framed to resume at the thunk ---
+  wat.t_set_wake(0xE0010);
+  wat.t_set_esp(0x00500000);
+  wat.t_dispatch();
+  assert.strictEqual(wat.get_yield_reason(), 1, 'an idle timer thread waits for its wake event');
+  assert.strictEqual(wat.get_wait_handle() >>> 0, 0xE0010);
+  assert.strictEqual(wat.get_wait_timeout() >>> 0, 0xFFFFFFFF, 'for as long as no timer is armed');
+  assert.strictEqual(wat.get_wait_stack_bytes(), 12);
+  assert.strictEqual(wat.get_esp() >>> 0, 0x00500000 - 12);
+  assert.strictEqual(wat.guest_read32(wat.get_esp() >>> 0) >>> 0, 0x00402000, 'and returns to the loop');
+  wat.clear_yield();
+  wat.t_set_timer(5, 2);
+  wat.t_set_esp(0x00500000);
+  wat.t_dispatch();
+  assert.ok(wat.t_sleep_timeout() <= 3, 'an armed timer is still slept out');
   wat.clear_yield();
 
   console.log('PASS  winmm timer thread owns timeSetEvent callbacks');

@@ -496,7 +496,15 @@
   (func $mm_timer_thread_ensure
     (local $thunk i32) (local $handle i32)
     (if (i32.ne (i32.load (global.get $MM_TIMER_THREAD)) (i32.const 1)) (then (return)))
-    (if (call $mm_timer_thread_owned) (then (return)))
+    (if (call $mm_timer_thread_owned)
+      (then
+        ;; The caller has just armed a timer. An idle timer thread is waiting
+        ;; for exactly that; any other state makes the signal a spare turn.
+        (local.set $handle (i32.load offset=16 (global.get $MM_TIMER_THREAD)))
+        (if (local.get $handle) (then (drop (call $host_set_event (local.get $handle)))))
+        (return)))
+    (i32.store offset=16 (global.get $MM_TIMER_THREAD)
+      (call $host_create_event (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
     (local.set $thunk (call $com_cont_thunk (i32.const 0xCACA003B)))
     (i32.store offset=8 (global.get $MM_TIMER_THREAD) (local.get $thunk))
     (i32.store offset=12 (global.get $MM_TIMER_THREAD) (i32.const 0))
@@ -547,15 +555,37 @@
         (global.set $yield_flag (i32.const 1))
         (return)))
     ;; Nothing due: Sleep until the next deadline, re-entering here. With no
-    ;; timer at all the thread idles in 50ms sleeps, as winmm's does.
+    ;; timer at all, wait for $mm_timer_thread_ensure to announce one: a timer
+    ;; armed during a blind sleep is served late by whatever was left of it.
+    ;; GameMaker:Studio 1.4 paces each frame with a fresh one-shot waitable timer,
+    ;; so a 50ms idle sleep locked those games to 20 fps.
     (local.set $wait (call $mm_timer_ms_until_due))
-    (if (i32.le_s (local.get $wait) (i32.const 0))
-      (then (local.set $wait
-        (if (result i32) (i32.lt_s (local.get $wait) (i32.const 0))
-          (then (i32.const 50)) (else (i32.const 1))))))
     ;; Re-entering the same thunk: opt out of the run loop's auto-pop.
     (global.set $eip (local.get $thunk))
     (global.set $handler_set_eip (i32.const 1))
+    (if (i32.and (i32.lt_s (local.get $wait) (i32.const 0))
+          (i32.ne (i32.load offset=16 (global.get $MM_TIMER_THREAD)) (i32.const 0)))
+      (then
+        ;; WaitForSingleObject(event, INFINITE) called from the loop thunk. The
+        ;; scheduler pops this frame and resumes at the thunk; $dbg_prev_eip
+        ;; names the thunk too, or a return address outside the EXE's code
+        ;; would be "recovered" from the last callback's call site.
+        (call $io_apc_push (i32.const -1))
+        (call $io_apc_push (i32.load offset=16 (global.get $MM_TIMER_THREAD)))
+        (call $io_apc_push (local.get $thunk))
+        (global.set $dbg_prev_eip (local.get $thunk))
+        (global.set $yield_reason (i32.const 1))
+        (global.set $wait_handle (i32.load offset=16 (global.get $MM_TIMER_THREAD)))
+        (global.set $wait_handles_ptr (i32.const 0))
+        (global.set $wait_msg_mask (i32.const 0))
+        (global.set $wait_timeout (i32.const -1))
+        (global.set $wait_stack_bytes (i32.const 12))
+        (return)))
+    (if (i32.le_s (local.get $wait) (i32.const 0))
+      (then (local.set $wait
+        (if (result i32) (i32.lt_s (local.get $wait) (i32.const 0))
+          (then (i32.const 50)) ;; no wake event: poll, as before
+          (else (i32.const 1))))))
     (global.set $yield_flag (i32.const 1))
     (global.set $sleep_yielded (i32.const 1))
     (global.set $sleep_timeout (local.get $wait)))

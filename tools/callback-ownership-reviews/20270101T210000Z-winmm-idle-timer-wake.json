@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a-handlers.wat",
+      "name": "$mm_timer_thread_step",
+      "baseSHA256": "fe7964b7e114ee0a0b7112758fb56516b2f95b8d72f28cc0715e4f37b94a15e8",
+      "sha256": "9d329f01d18e0b2bfa6f97365d49bba666ddf435153ea2cdff84e0618f8ef15f",
+      "reason": "With no timer armed the thread parks in an INFINITE wait on its own wake event instead of Sleep(50). Same two EIP targets and the same pinned loop ESP; no callback is entered or retired on this path, and $mm_timer_thread_check still rejects a live CACA000A frame first."
+    }
+  ]
+}

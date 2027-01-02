@@ -777,8 +777,8 @@
   ;; FILE_FLAG_OVERLAPPED handles and 64 in-flight requests.
   (region.declare $OVL_TABLE (size 0x00001000) (align 0x00000100)
     (owner "01-header.wat:$OVL_TABLE"))
-  ;; +0x50..0x5F: the winmm timer thread (09a-handlers.wat $MM_TIMER_THREAD).
-  (region.declare $TIMER_SHARED (size 0x00000060) (align 0x00000100)
+  ;; +0x50..0x63: the winmm timer thread (09a-handlers.wat $MM_TIMER_THREAD).
+  (region.declare $TIMER_SHARED (size 0x00000070) (align 0x00000100)
     (owner "09a-handlers.wat:$timer_set_id"))
   (region.declare $EXTRA_CMDLINE_BUFFER (size 0x00000100) (align 0x00000100)
     (owner "10-helpers.wat:$EXTRA_CMDLINE_BUFFER"))
