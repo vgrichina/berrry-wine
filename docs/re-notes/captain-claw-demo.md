@@ -1,5 +1,17 @@
 # Captain Claw Demo
 
+## Attestation wait passes; fresh original fails before restore (2027-01-02)
+
+[Fresh1545](claw-attestation-onward-20270102.md) passes eleven actual host
+controls and reaches operator readiness with validated Node24/native-zstd
+attestation. Its single original then exits1 on desktop bootstrap timeout,
+before RAW or restore. A host-only Worker reproduces inherited preload EEXIST;
+a separate main-thread-only preload passes the Worker control but has no game
+validation. One automatic awaited finish submission after child disappearance
+is a lifecycle defect, not successful finish/native0. All PIDs are absent;
+Quit/promotions/gameplay remain unproved. No retry, source edit, build or box.
+The1445 CLOSEDFAIL and unchanged earned2525 seed remain preserved.
+
 ## Guarded onward: caller ordering failure (2027-01-02)
 
 [Fresh1445](claw-guarded-onward-20270102.md) passes actual Node24/native-zstd
