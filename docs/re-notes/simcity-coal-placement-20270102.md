@@ -24,7 +24,8 @@ exit zero and all 168 compiler inputs exact on module
 `472a52633ee24583676bb2dbb5be0b1dbd1d31b48e9f247a12ab31e671a588bf`.
 Fresh preflight on `89bd818eacab5bbcf3ba4b984498d7d5effaabe5` again verified
 those 168 inputs, that module and an empty relevant runtime diff. The newer
-HEAD contains documentation changes. All 43 nonmusic originals passed
+HEAD also imports CI/performance tooling and test changes; its runtime source
+remains unchanged, as ROOT subsequently confirmed. All 43 nonmusic originals passed
 verification before and after the scope; Music=No remained configured and no
 music asset was fetched. Input/read-only observation here serves Windows 98
 game compatibility only. No Wine reference or guest/save patch was used.
