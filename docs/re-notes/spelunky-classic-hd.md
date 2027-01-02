@@ -1417,3 +1417,38 @@ receipt are null.
 ## Owner closeout, 2026-12-20
 
 The later [CPU7992 bounded attempt](spelunky-named-gameplay-cpu-7992-20261218.md) did not establish a real-game fixed-work gain. The owner has stopped further fold qualification and custody tooling. P0 review leaves the associated source/tooling proposals uncommitted; passing component tests do not supply the missing game acceptance. These older preparation logs are historical, not authorization to reopen the attempt.
+
+## 2027-01-01: two limits, a late frame timer and the CPU
+
+Evidence: `scratch/runs/20270101-spelunky-hd-perf/` on the development laptop.
+
+**Frame timer.** After each Present the runner creates a one-shot waitable
+timer for the rest of the frame, waits on it and closes it (around
+`0x4bf3a0`). The winmm timer thread slept in blind 50 ms steps while no timer
+was armed, so that wait ended up to 50 ms late. Every frame that had any time
+to spare took about 50 ms: 18-20 fps with the main thread 65-85% idle. A
+frame with no time left skipped the wait and could run faster (22-24 fps).
+The idle thread now waits on an event that `SetWaitableTimer` and
+`timeSetEvent` signal.
+
+| Check | Before | After |
+|---|---|---|
+| 17 ms waits, test clock (`test/test-mm-timer-idle-wake.js`) | 50 ms | 18 ms |
+| HD Presents in 40 s of fixed guest clock, headless from boot | 754 | 1122 |
+| Real Chrome | not measured | not measured |
+
+Of the GameMaker binaries we hold, only HD and The Curse of Issyos name
+`CreateWaitableTimer`. Issyos already ran at 55-59 fps and was not re-measured.
+
+**CPU.** In level 1-1 the main thread is busy 963 ms/s (one Chrome run before
+either change, laptop load 22-29: 15.8 fps median, 14.6 p10; about 87% of it
+in the x86 engine). Two folds for the runner's event pass and collision scan
+(`src/10-helpers-gms-scan-fold.wat`, `--gm-fold` bits 12 and 13) keep guest
+state, blocks (59,563,012), Presents and API calls identical and cut executed
+uops from 223.2 M to 141.6 M in a fixed 34-Present window. CPU time on the
+shared Boat box did not settle it: over ten pairs the median was 11% worse,
+the minimum 11% better, and the folds won 6 of 10. They are on branch
+`spelunky-hd-perf` only.
+
+Level 1-1 costs about 56 ms of CPU per frame against a 33 ms budget, so the
+timer fix alone cannot bring it to 30 fps.
