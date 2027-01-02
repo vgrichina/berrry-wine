@@ -203,7 +203,7 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   const flagged = [{ workload: 'g', verdict: 'same' }, { workload: 'm', verdict: 'regressed' }, { workload: 'm', verdict: 'improved' }, { workload: 'g', verdict: 'void' }];
   assert.deepEqual(confirmJobs(flagged, rows, B), 
     [2, 3].flatMap(rep => ['baseline', 'candidate'].map(build => ({ build, workload: 'm', rep }))));
-  const { lastRecorded, perfLog, WORKLOADS } = require('../tools/perf-daily');
+  const { lastRecorded, perfLog, perfChart, WORKLOADS } = require('../tools/perf-daily');
   const r = (finishedAt, commit, rows) => ({ finishedAt, rows, builds: { candidate: { commit } } });
   assert.equal(lastRecorded([r('2027-01-01', 'old', [{}]), r('2027-01-03', 'void', [{ error: 'x' }]), r('2027-01-02', 'good', [{}])]), 'good');
   const one = (finishedAt, rows) => ({ finishedAt, rows, builds: { baseline: { label: 'A' }, candidate: { label: 'B' } },
@@ -211,6 +211,12 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   const logRows = perfLog([one('2027-01-01T10:00:00Z', [{}]), one('2027-01-02T10:00:00Z', [{ error: 'x' }])]).split('\n').filter(l => l.startsWith('| 20'));
   assert.match(logRows[0], /2027-01-02 10:00 .*run failed \(1 of 1 jobs\)/);
   assert.match(logRows[1], /heroes3 \+4\.3% .*52\.0 G/);
+  const P = (date, value) => ({ date, value });
+  const svg = perfChart({ series: [{ id: 'heroes3', points: [P('2027-01-03T09:00:00Z', 60), P('2027-01-01T09:00:00Z', 200), P('2027-01-02T09:00:00Z', 100), P('2027-01-03T10:00:00Z', 50)] },
+    { id: 'warcraft3', points: [P('2027-01-03T09:00:00Z', 5)] }] });
+  assert.equal((svg.match(/<circle/g) || []).length, 3); // one point a day
+  assert.match(svg, />25%<\/text>/); // the day's last build, against the first
+  assert(!svg.includes('Warcraft III'));
   const ids = new Set(JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'tools', 'perf-release-workloads.json'), 'utf8')).workloads.map(w => w.id));
   assert.deepEqual(WORKLOADS.filter(id => !ids.has(id)), []);
 }
