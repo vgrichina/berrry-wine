@@ -1,5 +1,17 @@
 # Little Fighter 2 v1.9
 
+## Verified earned restore and Stage 1-4 onward attempt (2027-01-02)
+
+The [earned Stage 1-2 continuation](lf2-earned-stage12-onward-20270102.md)
+passes the production full-memory/all-global/all-host continuation and round-trip
+restore checks for the batch6263 capsule. Ordinary play clears Stage 1-2 and
+Stage 1-3, reaches Stage 1-4, then ends with both allies Lose (Dead). Stage 1-5
+is unreached. Ordinary Escape earns guest Exit0 and natural client/native0.
+A healthy Stage 1-3 clear capsule at8759 is retained and container-checked;
+that new capsule has not itself been runtime-restored. Original PCM rings are
+nonzero and advance; headless audibility remains unverified. Prior caller
+failures retain their failed outcomes.
+
 ## Earned Stage 1-1 clear and Stage 1-2 (2027-01-02)
 
 The [current-main original Stage run](lf2-current-stage-wave-20270102.md)
@@ -8,7 +20,8 @@ through ordinary movement, with Henry/P3 and one John CPU, Team 1, Easy.
 Ordinary Escape earned guest exit 0 and successful maintained client/native
 finish. Stage 1-5 remains unreached. Original PCM rings are nonzero; headless
 audible output is unverified. A current earned Stage 1-2 production snapshot
-is saved and container-integrity checked, with runtime restore unverified.
+is saved and container-integrity checked; its actual restore is verified by
+the later continuation above.
 The earlier malformed-caller scope remains failed and is preserved separately.
 
 ## Earned current-module CLI menu snapshot inspection (2026-12-31)
