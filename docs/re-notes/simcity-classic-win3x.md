@@ -1,5 +1,12 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 Coal-placement follow-up: [fresh caller failure before gameplay](simcity-coal-placement-20270102.md).
+The `1135` original closed at batch zero after the author's nonpersistent-stdin
+client invocation triggered cancellation. It establishes no map/tool consumption,
+construction, Save/reload or ordinary Exit; no emulator defect or unchanged
+retry is claimed. Both `1112` failures and the preparation-only `1125` stop
+remain preserved. Current Coal diagnosis and powered commercial growth remain open.
+
 Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup, complete-MOUSE and complete KEY modifier/side-state observation repairs are published through `3a130fd4`. Fresh current-source original15732 passes ordinary uppercase filename entry, loads RIVER in December1901 with funds19,390, and visibly advances to May1902. After an ordinary power-tool click, the next capture fails closed on `mouse settlement deadline`. Original15732, prior18116 and prior35525 remain **CLOSED FAIL**; power selection/placement, powered growth, Save/reload, normal Exit/two full RAW censuses/one actual awaited finish remain unproved. Sound7940 and busy/perf remain open.
 
 The current caller passes the existing236 observation controls and61 mandatory-field controls. Actual filename entry now consumes the maintained modifier release and complete side-state operands without editing the queue or changing target identity. This is actual progress beyond prior18116, not powered-city completion. No new native/bootstrap qualification campaign or production/source mutation was made in this task.
