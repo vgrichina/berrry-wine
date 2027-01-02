@@ -1,5 +1,17 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 restored-main diagnostic: [durable four-scanner attribution](simcity-four-progress-attribution-20270102.md).
+One fresh original ordinarily loads the exact genuine city, reaches accepted
+ACK8013 and closes UNKNOWN at ctl180 step1/30seconds. The complete independent
+MARK8013..8014 progress interval proves2,181 full-memory searches,2,026 beneath
+`run` (500 `get_window_rect` calls and repeated `svc_flush`); no exported
+`menu_paint_bar` crossing occurs in that interval. Four actual scanner lane/online
+identities persist. The deadline is bracketed by11ms between getter and service
+flush scan waits; exact-instant substage remains unknown. Earlier42event loss
+is explicit and outside the complete attributed interval. Native1/no leak/all
+PIDs absent/locks free; END/normal scanner joins/Exit/finish unproved. Shared
+runtime remains restored472a-aa89; no candidate cache or CPU comparison claim.
+
 January 2 explicit damage-origin candidate: [withdrawn source repair and single affected recording failure](simcity-menu-damage-origin-repair-20270102.md).
 Per-operation provenance passes actual nested/public-write pixel tests and exact
 full-memory/global/crossing snapshot restore and rollback; fresh ownership reviews
