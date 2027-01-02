@@ -1,5 +1,16 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 smaller-quantum follow-up: [full busy-window attempt](simcity-small-quantum-window-20270102.md).
+ONE fresh original on restored472a-aa89 uses supported7999:set-batch-size:100,
+window8000..8500/four scanners/full512MiB and unchanged30s/exactACKs.
+Accepted8499 then the fixed20min native deadline closes8500 UNKNOWN.
+Late8500/finalMark remains UNACCEPTED despite10000guest-ms/50000retired blocks
+and7 GDI changes. Native1/CLI1/noLeak/all4PIDs absent/EOFgzipfsync; queuedQuit
+zero dispatch, finish0, strict replay UNRUN, no checkpoint or retry. Progress
+299rawlost/35unavailable/298unique missing explicit. No qualification, shorter
+clip, source candidate adoption or CPU improvement claim; prior candidates stay withdrawn.
+
+
 January 2 RectVisible follow-up: [single-operation descriptor reuse, tested then withdrawn](simcity-rectvisible-resolution-20270102.md).
 Public-native tail/compat223-call checks reduce steady window RectVisible
 geometry queries20→5 while preserving mapping, clips and full Wasm continuation.
