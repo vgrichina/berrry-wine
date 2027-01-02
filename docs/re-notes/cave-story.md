@@ -1,5 +1,18 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: Silver Locket returned alive and genuinely saved
+
+The [living locket return](cave-locket-return-save-20270102.md) authenticated
+quiet13230 and used one light original with one ordinary retry. The first
+locket excursion drowned near shore; that failed history is retained. The
+retry loaded genuine healed `c8be2e28`, earned the locket again, surfaced
+with AIR100/HP6, completed the shore and village scenes, and returned alive
+to dry Save Point. Ordinary Save visibly confirmed and produced1540B
+`553e455d`, identical to the final disk export. Quiet21177 was retained
+(container PASS; restore equivalence UNVERIFIED). Ordinary Quit, one awaited
+finish, CLI/native0 and all tracked PID absences passed. No WARP, verifier,
+build or box ran. Evidence: `scratch/runs/P1-cave-locket-return-save-20270102T1355/`.
+
 ## 2027-01-02: village healing and genuine disk Save/Load; safe Reservoir retained
 
 The [village healing/save continuation](cave-village-heal-save-20270102.md)
