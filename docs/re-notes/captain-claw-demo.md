@@ -1,5 +1,15 @@
 # Captain Claw Demo
 
+## Fresh onward attempt: host prerequisite failure (2027-01-02)
+
+[Fresh1405](claw-earned-room-onward-20270102.md) consumes its single original
+but fails before restoring earned2525: the reused launcher runs Node20.20.2,
+which cannot decode the seed's zstd chunks. CLI/native exit1 without termination
+or leaks; complete EOF/gzip/fsync and tracked-PID absence pass. No gameplay,
+new flag, death/respawn, ordinary Quit or promotion is established. No retry,
+source change, WARP, verifier, build or box follows. The missed host prerequisite
+is a caller failure, not a game compatibility regression; prior success stands.
+
 ## Serial recorder and authentic busy clip (2027-01-02)
 
 [Serial capture](claw-serial-recorder-20270102.md) exposes the existing full-memory
