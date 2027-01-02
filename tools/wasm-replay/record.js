@@ -1072,4 +1072,13 @@ function createRecorder(opts, ownConstructionResource) {
   return recorder;
 }
 
-module.exports = { create };
+// CLI policy only: zero selects the existing complete serial chunk search.
+// Omitting the option preserves the recorder's default worker count.
+function parseScanThreads(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !/^[0-4]$/.test(value))
+    throw new Error('replay scanner threads must be an integer in 0..4');
+  return Number(value);
+}
+
+module.exports = { create, parseScanThreads };

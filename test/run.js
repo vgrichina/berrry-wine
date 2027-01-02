@@ -39,6 +39,11 @@ const getArgs = name => {
     .flatMap(value => value.slice(prefix.length).split(','))
     .map(value => value.trim()).filter(Boolean);
 };
+// Validate before auto-build or guest allocation; ordinary runs do not load
+// the recorder just to select its unchanged default.
+const REPLAY_SCAN_THREADS_ARG = getArg('replay-scan-threads', null);
+const REPLAY_SCAN_THREADS = REPLAY_SCAN_THREADS_ARG === null ? undefined
+  : require('../tools/wasm-replay/record.js').parseScanThreads(REPLAY_SCAN_THREADS_ARG);
 // Validate file transport before host imports, auto-build or any guest work.
 const { loadInputSpec } = require('../lib/cli-input-spec.cjs');
 const INPUT_SPEC = loadInputSpec(args);
@@ -6192,6 +6197,7 @@ async function main() {
     completeEffectsSerializedWriters: !cliObservation && !WORKER_THREADS && !D3D_WORKER && !process.env.WA_RASTER_TILES_HELPERS,
     boundaryGlobals: getArg('replay-record', null) + '.globals.jsonl',
     sync: getArg('replay-sync', 'exports'),
+    scanThreads: REPLAY_SCAN_THREADS,
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
     heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
     // --replay-pure=imp,...: more imports trusted not to write guest memory

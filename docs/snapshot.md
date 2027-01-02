@@ -347,6 +347,13 @@ that starts at the restored batch. `tools/wasm-replay.js` replays it like
 any other window, so a game state reached after minutes of boot can be
 benchmarked from a few seconds of replay.
 
+`--replay-scan-threads=0` uses the recorder's existing serial full-memory
+chunk search instead of scanner Workers. Values 1 through 4 select that many
+Workers; omission preserves the default of 4. This changes recorder resources,
+not the compared memory, synchronization policy or replay checks. It does not
+remove the memory shadow or establish a CPU/FPS improvement. Invalid values
+are rejected before auto-build or guest allocation.
+
 ## How it works
 
 **Restore over boot.** A loading process boots exactly like the saving one
