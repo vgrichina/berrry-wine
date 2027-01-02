@@ -257,6 +257,52 @@ const ALL = 0x4000 | 0x100 | 0x400;
     assert.strictEqual(r.gp.e.gl_gps_active(), 1, 'the arm stays on');
     console.log(`PASS grown drawable: 16x16 then 32x32 on the executor (worst=${r.cmp.worst})`);
   }
+  // 6. A scissored clear over the whole target is a full clear: it puts the
+  //    depths back in step after CPU depth writes. Warcraft III scissors
+  //    every clear to its window, and used to stay in software for the whole
+  //    run ("depth not in sync"). One pixel less stays partial, and a clear
+  //    under glDepthMask(0) leaves both depths alone.
+  {
+    const scene = box => g => {
+      const q = (z, c) => g.prim(7, [{ x: -1, y: -1, z }, { x: 1, y: -1, z }, { x: 1, y: 1, z }, { x: -1, y: 1, z }], c);
+      const pat = g.e.guest_alloc(128) >>> 0;
+      new Uint8Array(g.memory.buffer, g.wa(pat), 128).fill(255);
+      g.call('glPolygonStipple', [pat]);
+      g.call('glEnable', [GL_DEPTH_TEST]);
+      g.clear([0, 0, 0, 1], ALL);
+      g.call('glEnable', [GL_POLYGON_STIPPLE]);
+      q(-0.5, [1, 0, 0, 1]);                       // CPU depth is now ahead
+      g.call('glDisable', [GL_POLYGON_STIPPLE]);
+      g.swap();
+      g.call('glEnable', [0xc11]);
+      g.call('glScissor', [0, 0, box(g.size), g.size]);
+      for (let i = 0; i < 4; i++) {
+        g.clear([0, 0, 0.5, 1], 0x4100);
+        q(0.5, [0, 1, 0, 1]);
+        g.swap();
+      }
+      return g.stats();
+    };
+    const full = await bothArms(scene(n => n)), part = await bothArms(scene(n => n - 1));
+    for (const [name, r] of [['full', full], ['partial', part]])
+      assert.ok(r.cmp.ok, `${name} scissored clear matches software: ${JSON.stringify(r.cmp)}`);
+    assert.ok(full.gpOut.gpuFrames >= 3, `covering scissor returns to the GPU: ${JSON.stringify(full.gpOut)}`);
+    assert.strictEqual(part.gpOut.gpuFrames, 0, `partial scissor keeps the CPU depth: ${JSON.stringify(part.gpOut)}`);
+    const masked = await bothArms(g => {
+      const q = (z, c) => g.prim(7, [{ x: -1, y: -1, z }, { x: 0, y: -1, z }, { x: 0, y: 1, z }, { x: -1, y: 1, z }], c);
+      g.call('glEnable', [GL_DEPTH_TEST]);
+      g.clear([0, 0, 0, 1], ALL);
+      q(-0.5, [1, 0, 0, 1]);
+      g.call('glDepthMask', [0]);
+      g.clear([0, 0, 0.5, 1], 0x4100);             // colour only
+      g.call('glDepthMask', [1]);
+      q(0.5, [0, 1, 0, 1]);                        // still hidden
+      g.swap();
+    });
+    assert.ok(masked.cmp.ok, `masked depth clear matches software: ${JSON.stringify(masked.cmp)}`);
+    assert.strictEqual(new Set(masked.gpPic.px).size, 1, 'the far quad stays hidden');
+    console.log(`PASS scissored clears: full box gpu=${full.gpOut.gpuFrames}, one short gpu=0; masked depth clear kept`);
+  }
   // 4. Unit 0's executor texture survives the cache eviction unit 1's makes.
   {
     const TEX2D = 0xde1, T0 = 0x84c0, T1 = 0x84c1, N = 96, BASE = 100;

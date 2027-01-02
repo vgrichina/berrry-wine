@@ -2167,8 +2167,10 @@
       (i32.ne (local.get $mode) (i32.const 0))))
     (local.set $cm (select (i32.and (call $gl_color_mask) (i32.const 15)) (i32.const 0) (local.get $color)))
     (if (i32.eqz (local.get $cm)) (then (local.set $color (i32.const 0))))
+    ;; glDepthMask(0) makes a depth clear a no-op, so it syncs nothing.
     (local.set $depth (i32.and (i32.ne (i32.and (local.get $mask) (i32.const 0x100)) (i32.const 0))
-      (i32.ne (global.get $gl_sw_zbuf) (i32.const 0))))
+      (i32.and (i32.ne (global.get $gl_sw_zbuf) (i32.const 0))
+        (i32.ne (i32.load offset=24 (local.get $st)) (i32.const 0)))))
     (block $ok
       (local.set $why (i32.const 7)) (br_if $ok (global.get $gl_sw_bitmap))
       (local.set $why (i32.const 8)) (br_if $ok (i32.eqz (global.get $gl_sw_rt_obj)))
@@ -2190,11 +2192,15 @@
       (local.set $view (call $gl_sw_scissor_view))
       (if (i32.eqz (local.get $view)) (then (return (i32.const 0))))
       (if (i32.ne (local.get $view) (global.get $gl_sw_rt)) (then
-        (local.set $full (i32.const 0))
         (local.set $l (global.get $gl_sw_sc_x))
         (local.set $t (global.get $gl_sw_sc_y))
         (local.set $r (i32.add (local.get $l) (load.field DxObject width (local.get $view))))
-        (local.set $b (i32.add (local.get $t) (load.field DxObject height (local.get $view))))))))
+        (local.set $b (i32.add (local.get $t) (load.field DxObject height (local.get $view))))
+        ;; The view is clipped to the target, so a box over all of it is a
+        ;; full clear (Warcraft III scissors every clear to the window).
+        (local.set $full (i32.and
+          (i32.eqz (i32.or (local.get $l) (local.get $t)))
+          (i32.and (i32.eq (local.get $r) (global.get $glg_w)) (i32.eq (local.get $b) (global.get $glg_hh)))))))))
     ;; Stencil: a full clear of all eight bits on both sides puts the two
     ;; stencils in step; the first one after a stencil draw asked for it
     ;; also turns a D16 executor depth target into D24S8 (only when depth is
