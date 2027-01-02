@@ -15,6 +15,7 @@ const BOOL_OPS = new Set([
 
 function stripComments(source) {
   source = source.replace(/;;[^\n]*/g, match => ' '.repeat(match.length));
+  if (!source.includes('(;')) return source;
   let depth = 0;
   let out = '';
   for (let i = 0; i < source.length; i++) {
@@ -35,6 +36,9 @@ function stripComments(source) {
   return out;
 }
 
+const isSpace = code => code === 32 || (code >= 9 && code <= 13) ||
+  (code > 127 && /\s/.test(String.fromCharCode(code)));
+
 function parse(source) {
   const clean = stripComments(source);
   const roots = [];
@@ -43,7 +47,7 @@ function parse(source) {
   for (let i = 0; i < clean.length;) {
     const ch = clean[i];
     if (ch === '\n') { line++; i++; continue; }
-    if (/\s/.test(ch)) { i++; continue; }
+    if (isSpace(clean.charCodeAt(i))) { i++; continue; }
     if (ch === '(') {
       const node = { items: [], line, parent: stack.at(-1) || null };
       if (node.parent) node.parent.items.push(node); else roots.push(node);
@@ -69,7 +73,11 @@ function parse(source) {
       continue;
     }
     let end = i + 1;
-    while (end < clean.length && !/[\s()]/.test(clean[end])) end++;
+    while (end < clean.length) {
+      const code = clean.charCodeAt(end);
+      if (code === 40 || code === 41 || isSpace(code)) break;   // ( )
+      end++;
+    }
     if (stack.length) stack.at(-1).items.push(clean.slice(i, end));
     i = end;
   }
