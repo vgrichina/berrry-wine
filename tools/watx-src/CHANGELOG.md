@@ -1,3 +1,26 @@
+## 2027-01-01 — compile the runtime in a quarter of the CPU
+
+No language, diagnostic or output change: the tail-call, compat and
+named-with-facts artifacts are byte-identical to the previous compiler's.
+One full runtime compile on the ops box: 12.1-14.6 s CPU / 8.6-10.6 s wall
+before, 2.9-3.3 s CPU / 1.7-2.0 s wall after; peak RSS 277-294 MB -> 230-236 MB.
+
+- `tools/watx.js` evaluates the stages in one ordinary function scope instead
+  of a `vm.createContext` sandbox, whose intercepted global made every
+  cross-function call a slow lookup.
+- `compileExpr` was one 51 KB-bytecode function that V8 kept optimizing and
+  deoptimizing. Each instruction family is now its own `emit*` handler, tested
+  in the same order and remembered by head. The arity helpers are shared
+  functions instead of closures built for every node.
+- Function bodies that call no macro skip macro expansion, and functions whose
+  text cannot contain a `type` annotation skip the scan for one.
+- List recycling no longer runs `delete` on lists that lack the property, and
+  the header scanner compares character codes.
+
+Run: scratch/runs/20270101-test-speed.
+
+Manifest-sha256: 260936b211fc71b2dbccd95639c8b7c9dfda16fc8e6a8a414d708efd46470c21
+
 ## 2026-12-13 — streaming compile drops the header forms before EMIT
 
 Memory only, no output change. In the streaming (production) pipeline,

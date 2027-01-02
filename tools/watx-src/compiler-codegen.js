@@ -3077,6 +3077,2172 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
     return true;
   }
 
+  // Folded instructions must consume the WHOLE form. Emitting
+  // only expr[2]/expr[3] is not validation: before this check
+  // `(i32.or A B C D)` compiled A|B and silently discarded C and D. The
+  // resulting wasm validates, so neither the engine nor the type pass can
+  // recover the author's intent. Keep these helpers at the common dispatch
+  // point and use them for every fixed-form family below, including direct
+  // emitters and memarg forms whose exact count is known only after parsing
+  // offset=/align= tokens.
+  function arityError(expr, func, head, expected, got) {
+    const e = new Error(`${head} in function ${func.name}: expected ${expected}, got ${got}`);
+    const loc = watxFormLoc(expr);
+    if (loc !== undefined) {
+      e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc);
+    }
+    throw e;
+  }
+  function requireArity(expr, func, head, expected) {
+    const got = watxFormLength(expr) - 1;
+    if (got === expected) return;
+    arityError(expr, func, head, `exactly ${expected} operand(s)`, got);
+  }
+  function requireArityOneOf(expr, func, head, ...expected) {
+    const got = watxFormLength(expr) - 1;
+    if (expected.includes(got)) return;
+    const words = expected.length === 2
+      ? `${expected[0]} or ${expected[1]}`
+      : `${expected.slice(0, -1).join(', ')}, or ${expected[expected.length - 1]}`;
+    arityError(expr, func, head, `${words} operand(s)`, got);
+  }
+  function requireMinArity(expr, func, head, expected) {
+    const got = watxFormLength(expr) - 1;
+    if (got >= expected) return;
+    arityError(expr, func, head, `at least ${expected} operand(s)`, got);
+  }
+
+  // Parse a compile-time integer immediate that WATX writers spell either as a bare
+  // number literal (`5`) OR as an `(i32.const 5)` subform. Lane indices, shuffle
+  // lane maps, and v128.const byte values are all in this shape. Silent-fail here
+  // was the ROOT of B->SIMD 2026-08-12: `(i64x2.extract_lane $res (i32.const 1))`
+  // read `expr.value` on the ARRAY, got undefined, fell back to 0, and both the
+  // low and high lanes extracted from lane 0 -- looked EXACTLY like v128.load
+  // splatting the low 64 bits (which was the wrong diagnosis; v128.load itself
+  // is correct). Any WATX form written in the natural WAT-style (i32.const N)
+  // must yield N here, not 0.
+  function immVal(tok, dflt) {
+    if (tok == null) return dflt;
+    // (i32.const N) subform: array with head 'i32.const' and a number/symbol arg.
+    if (Array.isArray(tok) && (V(tok[1]) === 'i32.const' || V(tok[1]) === 'i64.const')) {
+      const inner = tok[2];
+      if (V(inner) != null) return parseInt(V(inner));
+      return dflt;
+    }
+    // Bare number / symbol token. Deliberately NOT strict: immVal is also
+    // handed shape tokens like the `i32x4` of a (v128.const i32x4 ...), and it
+    // is expected to fall through to the default on those. Lane immediates,
+    // which are the positions where a truncated literal would be silently
+    // wrong, go through laneImm below and ARE strict.
+    if (V(tok) != null) return parseInt(V(tok));
+    return dflt;
+  }
+
+  // ── Lane immediates (migration gaps G6 + G7) ────────────────────────────────
+  // Standard WAT puts the lane immediate FIRST, straight after the opcode:
+  //     (i32x4.replace_lane 3 VEC VAL)   (i64x2.extract_lane 1 VEC)
+  //     (i8x16.shuffle l0 l1 ... l15 A B)
+  // WATX historically wrote the vector operands first and the lane(s) after. BOTH
+  // orders are accepted, unconditionally and with no flag: standard WAT is what the
+  // real source trees are written in (all 88 lane sites in Wine-Assembly are
+  // lane-first), and the WATX order is what the existing arm-simd / raster trees use.
+  // Telling them apart is unambiguous — a lane immediate is always a bare number or an
+  // (iNN.const N) form, and a v128 operand can never be either.
+  function isLaneToken(tok) {
+    if (tok == null) return false;
+    if (Array.isArray(tok)) return V(tok[1]) === 'i32.const' || V(tok[1]) === 'i64.const';
+    return T(tok) === 'number';
+  }
+
+  // Strict lane immediate. `immVal` above defaults an unreadable immediate to 0 — and
+  // that default is how the 2026-08-12 "every lane reads lane 0" bug survived both
+  // compilation AND wasm validation, where it was misdiagnosed as a broken v128.load
+  // (see immVal's own comment). A lane index is never optional and is never a runtime
+  // value, so this throws instead of guessing, and range-checks the result.
+  function laneImm(tok, opName, laneCount, what) {
+    if (tok == null) {
+      throw new Error(`${opName}: missing its ${what} immediate (expected a constant 0..${laneCount - 1})`);
+    }
+    let n;
+    if (Array.isArray(tok)) {
+      const inner = V(tok[1]);
+      if (inner !== 'i32.const' && inner !== 'i64.const') {
+        throw new Error(`${opName}: ${what} immediate must be a compile-time constant, got a '${inner}' form`);
+      }
+      n = watxParseIntLiteral(V(tok[2]), `${opName} ${what} immediate`);
+    } else if (T(tok) === 'number') {
+      n = watxParseIntLiteral(V(tok), `${opName} ${what} immediate`);
+    } else {
+      throw new Error(`${opName}: ${what} immediate must be a compile-time constant, got '${V(tok)}'`);
+    }
+    if (!Number.isInteger(n) || n < 0 || n >= laneCount) {
+      throw new Error(`${opName}: ${what} immediate '${V(tok)}' is out of range 0..${laneCount - 1}`);
+    }
+    return n;
+  }
+
+  function lanesOfShape(shapeHead) {
+    if (shapeHead.indexOf('i8x16.') === 0) return 16;
+    if (shapeHead.indexOf('i16x8.') === 0) return 8;
+    if (shapeHead.indexOf('i32x4.') === 0 || shapeHead.indexOf('f32x4.') === 0) return 4;
+    return 2; // i64x2 / f64x2
+  }
+
+  // ── (string "text") → pointer to interned [i32 len][bytes] blob ──
+  // (cstring "...") is a DEPRECATED alias of (string ...) kept working for
+  // back-compat. NOTE: despite its name it is length-prefixed, NOT a C string
+  // — a bare "text" literal is the real (NUL-terminated) C string now.
+  // TODO(watjs): migrate watjs's ~3500 (cstring ...) call sites to (string ...)
+  // and add (string ...) to watjs's own compiler copy.
+  function emitString(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'string' || head === 'cstring') {
+      requireArity(expr, func, head, 1);
+      const raw = V(expr[2]) || '""';
+      if (!firstInternFunc) firstInternFunc = func;
+      const ptr = internPString(raw);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(ptr);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── Numeric constants ──
+  // The operand of a `.const` is a single literal TOKEN, never a sub-expression
+  // and never two tokens. Checking the arity here is what catches junk that the
+  // tokenizer split off into a second atom instead of keeping inside the number:
+  // `(i64.const 0x10zz)` reads as `0x10` plus a stray symbol `zz`, and the extra
+  // child used to be dropped on the floor, leaving a silently wrong 16.
+  function emitI32Const(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'i32.const' || head === 'i64.const' || head === 'f32.const' || head === 'f64.const') {
+      const where = `${head} in function ${func.name}`;
+      if (watxFormLength(expr) !== 2 || Array.isArray(expr[2]) || T(expr[2]) === 'string') {
+        const e = new Error(
+          `${where}: expected exactly one literal operand, got ` +
+          `${watxFormLength(expr) - 1} argument(s) — a constant takes a single complete ` +
+          `numeric token (an extra token here is usually trailing junk on the literal)`);
+        const loc = watxFormLoc(expr);
+        if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
+        throw e;
+      }
+      const raw = V(expr[2]);
+      try {
+        if (head === 'i32.const') {
+          bytes.byte(OP.i32_const);
+          bytes.sleb(watxParseIntLiteral(raw, where));
+        } else if (head === 'i64.const') {
+          bytes.byte(OP.i64_const);
+          bytes.slebBig(parseI64Literal(raw));
+        } else if (head === 'f32.const') {
+          bytes.byte(OP.f32_const);
+          bytes.append(watxFloatLiteralBytes(raw, where, 4));
+        } else {
+          bytes.byte(OP.f64_const);
+          bytes.append(watxFloatLiteralBytes(raw, where, 8));
+        }
+      } catch (err) {
+        const loc = watxFormLoc(expr);
+        if (loc !== undefined && err.line === undefined) {
+          err.line = watxNodeLine(loc); err.col = watxNodeCol(loc); err.file = watxNodeFile(loc);
+        }
+        if (!/ in /.test(err.message)) err.message = `${err.message} in ${where}`;
+        throw err;
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── Arithmetic / comparison ops ──
+  function emitBinaryOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const binaryOps = WATX_BINARY_OPS || (WATX_BINARY_OPS = {
+      'i32.add': OP.i32_add, 'i32.sub': OP.i32_sub, 'i32.mul': OP.i32_mul,
+      'i32.div_s': OP.i32_div_s, 'i32.div_u': OP.i32_div_u,
+      'i32.rem_s': OP.i32_rem_s, 'i32.rem_u': OP.i32_rem_u,
+      'i32.and': OP.i32_and, 'i32.or': OP.i32_or, 'i32.xor': OP.i32_xor,
+      'i32.shl': OP.i32_shl, 'i32.shr_s': OP.i32_shr_s, 'i32.shr_u': OP.i32_shr_u,
+      'i32.eq': OP.i32_eq, 'i32.ne': OP.i32_ne,
+      'i32.lt_s': OP.i32_lt_s, 'i32.lt_u': OP.i32_lt_u,
+      'i32.gt_s': OP.i32_gt_s, 'i32.gt_u': OP.i32_gt_u,
+      'i32.le_s': OP.i32_le_s, 'i32.le_u': OP.i32_le_u,
+      'i32.ge_s': OP.i32_ge_s, 'i32.ge_u': OP.i32_ge_u,
+      'f32.add': OP.f32_add, 'f32.sub': OP.f32_sub,
+      'f32.mul': OP.f32_mul, 'f32.div': OP.f32_div,
+      'f32.min': OP.f32_min, 'f32.max': OP.f32_max, 'f32.copysign': OP.f32_copysign,
+      'f32.eq': OP.f32_eq, 'f32.ne': OP.f32_ne,
+      'f32.lt': OP.f32_lt, 'f32.gt': OP.f32_gt,
+      'f32.le': OP.f32_le, 'f32.ge': OP.f32_ge,
+      'f64.add': OP.f64_add, 'f64.sub': OP.f64_sub,
+      'f64.mul': OP.f64_mul, 'f64.div': OP.f64_div,
+      'f64.eq': OP.f64_eq, 'f64.ne': OP.f64_ne, 'f64.lt': OP.f64_lt,
+      'f64.gt': OP.f64_gt, 'f64.le': OP.f64_le, 'f64.ge': OP.f64_ge,
+      'f64.min': OP.f64_min, 'f64.max': OP.f64_max, 'f64.copysign': OP.f64_copysign,
+      'i32.rotl': OP.i32_rotl, 'i32.rotr': OP.i32_rotr,
+      'i64.add': OP.i64_add, 'i64.sub': OP.i64_sub, 'i64.mul': OP.i64_mul,
+      'i64.div_s': OP.i64_div_s, 'i64.div_u': OP.i64_div_u,
+      'i64.rem_s': OP.i64_rem_s, 'i64.rem_u': OP.i64_rem_u,
+      'i64.and': OP.i64_and, 'i64.or': OP.i64_or, 'i64.xor': OP.i64_xor,
+      'i64.shl': OP.i64_shl, 'i64.shr_s': OP.i64_shr_s, 'i64.shr_u': OP.i64_shr_u,
+      'i64.rotl': OP.i64_rotl, 'i64.rotr': OP.i64_rotr,
+      'i64.eq': OP.i64_eq, 'i64.ne': OP.i64_ne,
+      'i64.lt_s': OP.i64_lt_s, 'i64.lt_u': OP.i64_lt_u,
+      'i64.gt_s': OP.i64_gt_s, 'i64.gt_u': OP.i64_gt_u,
+      'i64.le_s': OP.i64_le_s, 'i64.le_u': OP.i64_le_u,
+      'i64.ge_s': OP.i64_ge_s, 'i64.ge_u': OP.i64_ge_u,
+    });
+
+    if (binaryOps[head]) {
+      requireArity(expr, func, head, 2);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.push(binaryOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── Unary ops ──
+  function emitUnaryOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const unaryOps = WATX_UNARY_OPS || (WATX_UNARY_OPS = {
+      'i32.eqz': OP.i32_eqz, 'i64.eqz': OP.i64_eqz,
+      'i32.clz': OP.i32_clz, 'i32.ctz': OP.i32_ctz, 'i32.popcnt': OP.i32_popcnt,
+      'i64.clz': OP.i64_clz, 'i64.ctz': OP.i64_ctz, 'i64.popcnt': OP.i64_popcnt,
+      'f32.neg': OP.f32_neg, 'f32.abs': OP.f32_abs,
+      'f32.ceil': OP.f32_ceil, 'f32.floor': OP.f32_floor, 'f32.sqrt': OP.f32_sqrt,
+      'f32.trunc': OP.f32_trunc, 'f32.nearest': OP.f32_nearest,
+      'f64.abs': OP.f64_abs, 'f64.neg': OP.f64_neg, 'f64.ceil': OP.f64_ceil,
+      'f64.floor': OP.f64_floor, 'f64.trunc': OP.f64_trunc, 'f64.nearest': OP.f64_nearest,
+      'f64.sqrt': OP.f64_sqrt,
+    });
+    
+    if (unaryOps[head]) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.push(unaryOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── Type conversions ──
+  function emitConvOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const convOps = WATX_CONV_OPS || (WATX_CONV_OPS = {
+      'i32.trunc_f32_s': OP.i32_trunc_f32_s, 'i32.trunc_f32_u': OP.i32_trunc_f32_u,
+      'f32.convert_i32_s': OP.f32_convert_i32_s, 'f32.convert_i32_u': OP.f32_convert_i32_u,
+      'f64.promote_f32': OP.f64_promote_f32, 'f32.demote_f64': OP.f32_demote_f64,
+      'i32.wrap_i64': OP.i32_wrap_i64, 'i64.extend_i32_s': OP.i64_extend_i32_s,
+      'f64.convert_i32_s': OP.f64_convert_i32_s,
+      'i32.reinterpret_f32': OP.i32_reinterpret_f32, 'f32.reinterpret_i32': OP.f32_reinterpret_i32,
+      'i32.trunc_f64_s': OP.i32_trunc_f64_s, 'i32.trunc_f64_u': OP.i32_trunc_f64_u,
+      'i64.extend_i32_u': OP.i64_extend_i32_u,
+      'i64.trunc_f32_s': OP.i64_trunc_f32_s, 'i64.trunc_f32_u': OP.i64_trunc_f32_u,
+      'i64.trunc_f64_s': OP.i64_trunc_f64_s, 'i64.trunc_f64_u': OP.i64_trunc_f64_u,
+      'f32.convert_i64_s': OP.f32_convert_i64_s, 'f32.convert_i64_u': OP.f32_convert_i64_u,
+      'f64.convert_i32_u': OP.f64_convert_i32_u,
+      'f64.convert_i64_s': OP.f64_convert_i64_s, 'f64.convert_i64_u': OP.f64_convert_i64_u,
+      'i64.reinterpret_f64': OP.i64_reinterpret_f64, 'f64.reinterpret_i64': OP.f64_reinterpret_i64,
+      'i32.extend8_s': OP.i32_extend8_s, 'i32.extend16_s': OP.i32_extend16_s,
+      'i64.extend8_s': OP.i64_extend8_s, 'i64.extend16_s': OP.i64_extend16_s, 'i64.extend32_s': OP.i64_extend32_s,
+    });
+    
+    if (convOps[head]) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.push(convOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // Saturating float->int conversions: 0xFC prefix + opcode index (ULEB, single byte for 0-7).
+  function emitSatConvOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const satConvOps = WATX_SAT_CONV_OPS || (WATX_SAT_CONV_OPS = {
+      'i32.trunc_sat_f32_s': 0, 'i32.trunc_sat_f32_u': 1, 'i32.trunc_sat_f64_s': 2, 'i32.trunc_sat_f64_u': 3,
+      'i64.trunc_sat_f32_s': 4, 'i64.trunc_sat_f32_u': 5, 'i64.trunc_sat_f64_s': 6, 'i64.trunc_sat_f64_u': 7,
+    });
+    if (satConvOps[head] !== undefined) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.push(0xFC, satConvOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // Bulk-memory ops (WebAssembly bulk-memory proposal, baseline in modern Node/Chrome/Safari):
+  //   memory.copy = 0xFC 0x0A + dst_memidx + src_memidx  -- pops (dst i32, src i32, len i32), pushes nothing
+  //   memory.fill = 0xFC 0x0B + memidx                    -- pops (dst i32, val i32, len i32), pushes nothing
+  // WATX form: (memory.copy $dst $src $len) / (memory.fill $dst $val $len). Both are VOID (see the
+  // exprProducesValue table below) -- callers that want a value should wrap with a following i32.const.
+  // We hard-code memidx 0x00 (module has a single memory); no runtime flag, baseline emit.
+  function emitMemoryCopy(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'memory.copy') {
+      requireArity(expr, func, head, 3);
+      compileExpr(expr[2], func, depth, bytes);   // dst
+      compileExpr(expr[3], func, depth, bytes);   // src
+      compileExpr(expr[4], func, depth, bytes);   // len
+      bytes.push(0xFC, 0x0A, 0x00, 0x00);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitMemoryFill(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'memory.fill') {
+      requireArity(expr, func, head, 3);
+      compileExpr(expr[2], func, depth, bytes);   // dst
+      compileExpr(expr[3], func, depth, bytes);   // val
+      compileExpr(expr[4], func, depth, bytes);   // len
+      bytes.push(0xFC, 0x0B, 0x00);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── WASM SIMD (0xFD prefix) — shared v128 host layer (SIMD track, 2026-08-12) ──
+  // Two consumers: (1) guest ARM NEON emulation in src/arm-simd.watx (B-owned; host
+  // v128 collapses per-lane loops to ~3 instrs on the mappable subset); (2) raster /
+  // alpha-blend inner loops in framework-drawpass + graphics-canvas (RES-owned; 4x
+  // i32 pixels per iteration). Kernel migrations are O-gated for BIT-EXACTNESS vs the
+  // existing scalar reference and keep a scalar fallback for ops with no host
+  // equivalent (saturating/rounding variants, pairwise/reductions, PMULL, TBL/TBX).
+  //
+  // Prefix encoding: 0xFD + ULEB128(subop). Subops <128 fit in one byte; higher subops
+  // (e.g. i16x8.add=0x8E, f64x2.add=0xF0) take two bytes — encodeULEB128 handles both.
+
+  // Binary ops (v128, v128) -> v128. Includes lane cmp (each yields a v128 lane mask
+  // of all-ones / all-zeros per lane, WASM SIMD spec) and lane-narrowing.
+  function emitSimdBinOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdBinOps = WATX_SIMD_BINARY_OPS || (WATX_SIMD_BINARY_OPS = {
+      // Bitwise logic — v128.andnot = A AND NOT B (maps to NEON BIC).
+      'v128.and': 0x4E, 'v128.andnot': 0x4F, 'v128.or': 0x50, 'v128.xor': 0x51,
+      // Lane arithmetic
+      'i8x16.add': 0x6E, 'i8x16.sub': 0x71,
+      'i16x8.add': 0x8E, 'i16x8.sub': 0x91, 'i16x8.mul': 0x95,
+      'i32x4.add': 0xAE, 'i32x4.sub': 0xB1, 'i32x4.mul': 0xB5,
+      'i64x2.add': 0xCE, 'i64x2.sub': 0xD1, 'i64x2.mul': 0xD5,
+      'f32x4.add': 0xE4, 'f32x4.sub': 0xE5, 'f32x4.mul': 0xE6, 'f32x4.div': 0xE7,
+      'f32x4.min': 0xE8, 'f32x4.max': 0xE9, 'f32x4.pmin': 0xEA, 'f32x4.pmax': 0xEB,
+      'f64x2.add': 0xF0, 'f64x2.sub': 0xF1, 'f64x2.mul': 0xF2, 'f64x2.div': 0xF3,
+      'f64x2.min': 0xF4, 'f64x2.max': 0xF5, 'f64x2.pmin': 0xF6, 'f64x2.pmax': 0xF7,
+      // Integer min/max (signed + unsigned)
+      'i8x16.min_s': 0x76, 'i8x16.min_u': 0x77, 'i8x16.max_s': 0x78, 'i8x16.max_u': 0x79,
+      'i16x8.min_s': 0x96, 'i16x8.min_u': 0x97, 'i16x8.max_s': 0x98, 'i16x8.max_u': 0x99,
+      'i32x4.min_s': 0xB6, 'i32x4.min_u': 0xB7, 'i32x4.max_s': 0xB8, 'i32x4.max_u': 0xB9,
+      // Lane comparisons (produce v128 masks)
+      'i8x16.eq':   0x23, 'i8x16.ne':   0x24,
+      'i8x16.lt_s': 0x25, 'i8x16.lt_u': 0x26, 'i8x16.gt_s': 0x27, 'i8x16.gt_u': 0x28,
+      'i8x16.le_s': 0x29, 'i8x16.le_u': 0x2A, 'i8x16.ge_s': 0x2B, 'i8x16.ge_u': 0x2C,
+      'i16x8.eq':   0x2D, 'i16x8.ne':   0x2E,
+      'i16x8.lt_s': 0x2F, 'i16x8.lt_u': 0x30, 'i16x8.gt_s': 0x31, 'i16x8.gt_u': 0x32,
+      'i16x8.le_s': 0x33, 'i16x8.le_u': 0x34, 'i16x8.ge_s': 0x35, 'i16x8.ge_u': 0x36,
+      'i32x4.eq':   0x37, 'i32x4.ne':   0x38,
+      'i32x4.lt_s': 0x39, 'i32x4.lt_u': 0x3A, 'i32x4.gt_s': 0x3B, 'i32x4.gt_u': 0x3C,
+      'i32x4.le_s': 0x3D, 'i32x4.le_u': 0x3E, 'i32x4.ge_s': 0x3F, 'i32x4.ge_u': 0x40,
+      'f32x4.eq':   0x41, 'f32x4.ne':   0x42,
+      'f32x4.lt':   0x43, 'f32x4.gt':   0x44, 'f32x4.le':   0x45, 'f32x4.ge':   0x46,
+      'f64x2.eq':   0x47, 'f64x2.ne':   0x48,
+      'f64x2.lt':   0x49, 'f64x2.gt':   0x4A, 'f64x2.le':   0x4B, 'f64x2.ge':   0x4C,
+      // Lane-narrowing (pairs of narrow-source lanes -> destination lanes)
+      'i8x16.narrow_i16x8_s': 0x65, 'i8x16.narrow_i16x8_u': 0x66,
+      'i16x8.narrow_i32x4_s': 0x85, 'i16x8.narrow_i32x4_u': 0x86,
+      // ── Migration gap G2: standard fixed-width SIMD ops that were absent ──
+      // Saturating add/sub. These are the reason the class matters: the unsaturated
+      // twin computes a DIFFERENT number for the same inputs (0xF0 + 0x30 is 0xFF here
+      // and 0x20 for i8x16.add), so a missing entry cannot be papered over.
+      'i8x16.add_sat_s': 0x6F, 'i8x16.add_sat_u': 0x70,
+      'i8x16.sub_sat_s': 0x72, 'i8x16.sub_sat_u': 0x73,
+      'i16x8.add_sat_s': 0x8F, 'i16x8.add_sat_u': 0x90,
+      'i16x8.sub_sat_s': 0x92, 'i16x8.sub_sat_u': 0x93,
+      // Rounding average (NEON URHADD) and the Q15 fixed-point multiply.
+      'i8x16.avgr_u': 0x7B, 'i16x8.avgr_u': 0x9B, 'i16x8.q15mulr_sat_s': 0x82,
+      // Widening multiply of one half of each source, and the i16 pairwise dot product.
+      'i16x8.extmul_low_i8x16_s':  0x9C, 'i16x8.extmul_high_i8x16_s': 0x9D,
+      'i16x8.extmul_low_i8x16_u':  0x9E, 'i16x8.extmul_high_i8x16_u': 0x9F,
+      'i32x4.extmul_low_i16x8_s':  0xBC, 'i32x4.extmul_high_i16x8_s': 0xBD,
+      'i32x4.extmul_low_i16x8_u':  0xBE, 'i32x4.extmul_high_i16x8_u': 0xBF,
+      'i64x2.extmul_low_i32x4_s':  0xDC, 'i64x2.extmul_high_i32x4_s': 0xDD,
+      'i64x2.extmul_low_i32x4_u':  0xDE, 'i64x2.extmul_high_i32x4_u': 0xDF,
+      'i32x4.dot_i16x8_s': 0xBA,
+      // i64x2 comparisons (signed only — the proposal defines no unsigned i64 compares).
+      'i64x2.eq':   0xD6, 'i64x2.ne':   0xD7,
+      'i64x2.lt_s': 0xD8, 'i64x2.gt_s': 0xD9, 'i64x2.le_s': 0xDA, 'i64x2.ge_s': 0xDB,
+    });
+    if (simdBinOps[head] !== undefined) {
+      requireArity(expr, func, head, 2);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdBinOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // Unary ops (v128) -> v128 (includes widening extends — one operand, no lane imm).
+  function emitSimdUnaryOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdUnaryOps = WATX_SIMD_UNARY_OPS || (WATX_SIMD_UNARY_OPS = {
+      'v128.not':  0x4D,
+      'i8x16.abs': 0x60, 'i8x16.neg': 0x61, 'i8x16.popcnt': 0x62,
+      'i16x8.abs': 0x80, 'i16x8.neg': 0x81,
+      'i32x4.abs': 0xA0, 'i32x4.neg': 0xA1,
+      'i64x2.abs': 0xC0, 'i64x2.neg': 0xC1,
+      'f32x4.abs': 0xE0, 'f32x4.neg': 0xE1, 'f32x4.sqrt': 0xE3,
+      'f64x2.abs': 0xEC, 'f64x2.neg': 0xED, 'f64x2.sqrt': 0xEF,
+      // Widening extends (Nx2 -> N/2x4 lanes)
+      'i16x8.extend_low_i8x16_s':  0x87, 'i16x8.extend_high_i8x16_s': 0x88,
+      'i16x8.extend_low_i8x16_u':  0x89, 'i16x8.extend_high_i8x16_u': 0x8A,
+      'i32x4.extend_low_i16x8_s':  0xA7, 'i32x4.extend_high_i16x8_s': 0xA8,
+      'i32x4.extend_low_i16x8_u':  0xA9, 'i32x4.extend_high_i16x8_u': 0xAA,
+      // ── Migration gap G2 ──
+      'i64x2.extend_low_i32x4_s':  0xC7, 'i64x2.extend_high_i32x4_s': 0xC8,
+      'i64x2.extend_low_i32x4_u':  0xC9, 'i64x2.extend_high_i32x4_u': 0xCA,
+      // Pairwise widening add (NEON [SU]ADDLP).
+      'i16x8.extadd_pairwise_i8x16_s': 0x7C, 'i16x8.extadd_pairwise_i8x16_u': 0x7D,
+      'i32x4.extadd_pairwise_i16x8_s': 0x7E, 'i32x4.extadd_pairwise_i16x8_u': 0x7F,
+      // Float rounding.
+      'f32x4.ceil': 0x67, 'f32x4.floor': 0x68, 'f32x4.trunc': 0x69, 'f32x4.nearest': 0x6A,
+      'f64x2.ceil': 0x74, 'f64x2.floor': 0x75, 'f64x2.trunc': 0x7A, 'f64x2.nearest': 0x94,
+      // Width changes between the float shapes.
+      'f32x4.demote_f64x2_zero': 0x5E, 'f64x2.promote_low_f32x4': 0x5F,
+      // int <-> float converts. The _s / _u pair is a real behavioural fork: the same
+      // 0xFFFFFFFF lane is -1.0 signed and 4294967296.0 unsigned, so a table entry
+      // pointing at the wrong one of the pair is silent until the numbers are read.
+      'i32x4.trunc_sat_f32x4_s': 0xF8, 'i32x4.trunc_sat_f32x4_u': 0xF9,
+      'f32x4.convert_i32x4_s':   0xFA, 'f32x4.convert_i32x4_u':   0xFB,
+      'i32x4.trunc_sat_f64x2_s_zero': 0xFC, 'i32x4.trunc_sat_f64x2_u_zero': 0xFD,
+      'f64x2.convert_low_i32x4_s':    0xFE, 'f64x2.convert_low_i32x4_u':    0xFF,
+    });
+    if (simdUnaryOps[head] !== undefined) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdUnaryOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // bitmask — (v128) -> i32. Structurally a unary op, but its RESULT is a scalar, so
+  // it lives in its own table: the shape-prefix return-type inference below must not
+  // type it as v128 (that would sink an i32 into a v128 local and fail validation).
+  function emitSimdBitmaskOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdBitmaskOps = WATX_SIMD_BITMASK_OPS || (WATX_SIMD_BITMASK_OPS = {
+      'i8x16.bitmask': 0x64, 'i16x8.bitmask': 0x84,
+      'i32x4.bitmask': 0xA4, 'i64x2.bitmask': 0xC4,
+    });
+    if (simdBitmaskOps[head] !== undefined) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdBitmaskOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // Shift ops (v128, i32) -> v128. Shift amount is a scalar i32, not a lane immediate.
+  function emitSimdShiftOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdShiftOps = WATX_SIMD_SHIFT_OPS || (WATX_SIMD_SHIFT_OPS = {
+      'i8x16.shl': 0x6B, 'i8x16.shr_s': 0x6C, 'i8x16.shr_u': 0x6D,
+      'i16x8.shl': 0x8B, 'i16x8.shr_s': 0x8C, 'i16x8.shr_u': 0x8D,
+      'i32x4.shl': 0xAB, 'i32x4.shr_s': 0xAC, 'i32x4.shr_u': 0xAD,
+      'i64x2.shl': 0xCB, 'i64x2.shr_s': 0xCC, 'i64x2.shr_u': 0xCD,
+    });
+    if (simdShiftOps[head] !== undefined) {
+      requireArity(expr, func, head, 2);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdShiftOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // Splats (scalar) -> v128. Operand's WASM type is fixed per shape: i32 for the
+  // integer lane splats (WASM auto-truncates for narrow widths), f32 for f32x4, i64
+  // for i64x2, f64 for f64x2.
+  function emitSimdSplatOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdSplatOps = WATX_SIMD_SPLAT_OPS || (WATX_SIMD_SPLAT_OPS = {
+      'i8x16.splat': 0x0F, 'i16x8.splat': 0x10, 'i32x4.splat': 0x11,
+      'i64x2.splat': 0x12, 'f32x4.splat': 0x13, 'f64x2.splat': 0x14,
+    });
+    if (simdSplatOps[head] !== undefined) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdSplatOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // extract_lane: (v128) + lane -> scalar. Encoded 0xFD subop LaneIdx.
+  function emitSimdExtractOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdExtractOps = {
+      'i8x16.extract_lane_s': 0x15, 'i8x16.extract_lane_u': 0x16,
+      'i16x8.extract_lane_s': 0x18, 'i16x8.extract_lane_u': 0x19,
+      'i32x4.extract_lane':   0x1B, 'i64x2.extract_lane':   0x1D,
+      'f32x4.extract_lane':   0x1F, 'f64x2.extract_lane':   0x21,
+    };
+    if (simdExtractOps[head] !== undefined) {
+      requireArity(expr, func, head, 2);
+      const laneFirst = isLaneToken(expr[2]);
+      const vecExpr = laneFirst ? expr[3] : expr[2];
+      const laneTok = laneFirst ? expr[2] : expr[3];
+      const lane = laneImm(laneTok, head, lanesOfShape(head), 'lane');
+      if (!vecExpr) throw new Error(`${head} is missing its vector operand`);
+      compileExpr(vecExpr, func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdExtractOps[head]);
+      bytes.byte(lane);
+      return bytes;
+    }
+    return null;
+  }
+
+  // replace_lane: (v128, scalar) + lane -> v128.
+  function emitSimdReplaceOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdReplaceOps = {
+      'i8x16.replace_lane': 0x17, 'i16x8.replace_lane': 0x1A,
+      'i32x4.replace_lane': 0x1C, 'i64x2.replace_lane': 0x1E,
+      'f32x4.replace_lane': 0x20, 'f64x2.replace_lane': 0x22,
+    };
+    if (simdReplaceOps[head] !== undefined) {
+      requireArity(expr, func, head, 3);
+      const laneFirst = isLaneToken(expr[2]);
+      const vecExpr = laneFirst ? expr[3] : expr[2];
+      const laneTok = laneFirst ? expr[2] : expr[3];
+      const valExpr = expr[4];
+      const lane = laneImm(laneTok, head, lanesOfShape(head), 'lane');
+      if (!vecExpr) throw new Error(`${head} is missing its vector operand`);
+      if (!valExpr) throw new Error(`${head} is missing its replacement value operand`);
+      compileExpr(vecExpr, func, depth, bytes);
+      compileExpr(valExpr, func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdReplaceOps[head]);
+      bytes.byte(lane);
+      return bytes;
+    }
+    return null;
+  }
+
+  // i8x16.shuffle — two vectors and 16 lane bytes, each 0..31 (0..15 = lanes of A,
+  // 16..31 = lanes of B). Standard WAT writes the lanes first; the WATX order put the
+  // vectors first. Both are accepted (gap G7), and a short or out-of-range lane list is
+  // a hard error rather than a silent pad with zeros.
+  function emitI8x16Shuffle(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'i8x16.shuffle') {
+      requireArity(expr, func, head, 18);
+      const laneFirst = isLaneToken(expr[2]);
+      const aExpr = laneFirst ? expr[18] : expr[2];
+      const bExpr = laneFirst ? expr[19] : expr[3];
+      const laneBase = laneFirst ? 2 : 4;
+      const lanes = [];
+      for (let i = 0; i < 16; i++) lanes.push(laneImm(expr[laneBase + i], head, 32, `lane ${i}`));
+      if (!aExpr || !bExpr) throw new Error(`${head} needs two vector operands alongside its 16 lane bytes`);
+      compileExpr(aExpr, func, depth, bytes);
+      compileExpr(bExpr, func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(0x0D);
+      for (const l of lanes) bytes.push(l);
+      return bytes;
+    }
+    return null;
+  }
+
+  // i8x16.swizzle (v128 vec, v128 idx) -> v128 — dynamic per-lane byte pick.
+  function emitI8x16Swizzle(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'i8x16.swizzle') {
+      requireArity(expr, func, head, 2);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(0x0E);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── v128 memory operations (migration gap G3) ───────────────────────────────
+  // These used to hard-code `align=4 offset=0` and reject a memarg outright
+  // ("Unknown symbol 'offset=16'"), so `(v128.load offset=16 …)` — ordinary standard
+  // WAT — could not be compiled at all. They now go through the same parseMemarg used
+  // by the scalar loads/stores. The whole v128 memory family is here, not just the
+  // plain load/store: the splat and widening loads, the zero-extending loads, and the
+  // per-lane load/store forms which carry a memarg AND a lane immediate.
+  //
+  // align= is a HINT on these (unlike the atomics), so a non-natural value is accepted
+  // and encoded as given; only a non-power-of-two is an error.
+  function emitSimdMemOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdMemOps = WATX_SIMD_MEM_OPS || (WATX_SIMD_MEM_OPS = {
+      // name: [subop, natural align log2, isStore]
+      'v128.load':         [0x00, 4, false],
+      'v128.load8x8_s':    [0x01, 3, false], 'v128.load8x8_u':   [0x02, 3, false],
+      'v128.load16x4_s':   [0x03, 3, false], 'v128.load16x4_u':  [0x04, 3, false],
+      'v128.load32x2_s':   [0x05, 3, false], 'v128.load32x2_u':  [0x06, 3, false],
+      'v128.load8_splat':  [0x07, 0, false], 'v128.load16_splat':[0x08, 1, false],
+      'v128.load32_splat': [0x09, 2, false], 'v128.load64_splat':[0x0A, 3, false],
+      'v128.load32_zero':  [0x5C, 2, false], 'v128.load64_zero': [0x5D, 3, false],
+      'v128.store':        [0x0B, 4, true],
+    });
+    if (simdMemOps[head] !== undefined) {
+      const [subop, natural, isStore] = simdMemOps[head];
+      const ma = parseMemarg(expr, 1, head, natural, false);
+      requireArity(expr, func, head, ma.next + (isStore ? 1 : 0));
+      let operand = ma.next;
+      if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
+      compileExpr(expr[(operand++) + 1], func, depth, bytes);
+      if (isStore) {
+        if (!expr[operand + 1]) throw new Error(`${head} is missing its value operand`);
+        compileExpr(expr[operand + 1], func, depth, bytes);
+      }
+      bytes.byte(0xFD);
+      bytes.uleb(subop);
+      bytes.uleb(ma.align);
+      bytes.uleb(ma.offset);
+      // Legacy WATX convention: stores yield i32 0 so expression trees compose. Standard
+      // WAT mode leaves the stack alone, matching the scalar stores.
+      if (isStore && !standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // Per-lane memory ops: memarg, then a lane immediate, then (addr) or (addr, vec).
+  //   (v128.load32_lane offset=4 3 ADDR VEC)  /  (v128.store32_lane offset=4 3 ADDR VEC)
+  function emitSimdLaneMemOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdLaneMemOps = WATX_SIMD_LANE_MEM_OPS || (WATX_SIMD_LANE_MEM_OPS = {
+      // name: [subop, natural align log2, lane count, isStore]
+      'v128.load8_lane':   [0x54, 0, 16, false], 'v128.load16_lane':  [0x55, 1, 8, false],
+      'v128.load32_lane':  [0x56, 2,  4, false], 'v128.load64_lane':  [0x57, 3, 2, false],
+      'v128.store8_lane':  [0x58, 0, 16, true],  'v128.store16_lane': [0x59, 1, 8, true],
+      'v128.store32_lane': [0x5A, 2,  4, true],  'v128.store64_lane': [0x5B, 3, 2, true],
+    });
+    if (simdLaneMemOps[head] !== undefined) {
+      const [subop, natural, laneCount, isStore] = simdLaneMemOps[head];
+      const ma = parseMemarg(expr, 1, head, natural, false);
+      requireArity(expr, func, head, ma.next + 2);
+      let operand = ma.next;
+      const lane = laneImm(expr[operand + 1], head, laneCount, 'lane');
+      operand++;
+      if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
+      compileExpr(expr[(operand++) + 1], func, depth, bytes);
+      if (!expr[operand + 1]) throw new Error(`${head} is missing its vector operand`);
+      compileExpr(expr[operand + 1], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(subop);
+      bytes.uleb(ma.align);
+      bytes.uleb(ma.offset);
+      bytes.byte(lane);
+      if (isStore && !standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // v128.const — the 16 immediate bytes of a SIMD constant, in TWO spellings.
+  //
+  //   WATX byte-wise:  (v128.const b0 b1 ... b15)          -- 16 bytes, as written
+  //   standard WAT:    (v128.const i32x4 0x80000000 ... )  -- a SHAPE token, then
+  //                                                           one literal per lane
+  //
+  // The shape spelling used to be a SILENT MISCOMPILE (found 2026-08-31 by the
+  // wabt differential oracle; reproducer tools/watx-repro/v128-const-shape.js).
+  // This branch read exactly 16 operands and wrote each one `& 0xff`, with no
+  // idea a shape token could be there: the token itself landed in lane 0 as a
+  // 0 (immVal ran parseInt('i8x16') -> NaN -> the default), every later lane
+  // shifted one position, the 16th was DROPPED, and under a shape wider than
+  // i8x16 each lane was truncated to a single byte — so `i32x4 ... 0xffffffff`
+  // put one 0xff byte where four belong and the other three bytes of that lane
+  // came from the neighbouring operands. It compiled, it validated, it ran; it
+  // just computed with a constant nobody wrote.
+  //
+  // Both spellings are accepted, and they are unambiguous: a shape token is a
+  // symbol atom, and a byte-wise operand is always a number (or an (i32.const N)
+  // subform). Anything else in the first position — a misspelled shape such as
+  // `i16x4`, or any other symbol — is a LOCATED error rather than a guess.
+  function emitV128Const(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'v128.const') {
+      const where = `v128.const in function ${func.name}`;
+      // lanes, and bytes per lane; the product is always 16.
+      const V128_SHAPES = {
+        i8x16: [16, 1], i16x8: [8, 2], i32x4: [4, 4], i64x2: [2, 8],
+        f32x4: [4, 4], f64x2: [2, 8],
+      };
+      const v128Fail = (msg) => {
+        const e = new Error(`${where}: ${msg}`);
+        const loc = watxFormLoc(expr);
+        if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
+        return e;
+      };
+      const first = expr[2];
+      const shapeName = (!Array.isArray(first) && T(first) === 'symbol') ? V(first) : null;
+      const nOperands = watxFormLength(expr) - 1;
+
+      let lanes;
+      if (shapeName !== null) {
+        const shape = V128_SHAPES[shapeName];
+        if (shape === undefined) {
+          throw v128Fail(
+            `'${shapeName}' is not a v128 shape — expected one of ` +
+            `${Object.keys(V128_SHAPES).join(', ')} (or the WATX byte-wise form, ` +
+            `16 bare byte values with no shape token)`);
+        }
+        const [count, width] = shape;
+        if (nOperands - 1 !== count) {
+          throw v128Fail(
+            `shape ${shapeName} takes exactly ${count} lane value(s), got ${nOperands - 1}`);
+        }
+        lanes = [];
+        const isFloat = shapeName.charCodeAt(0) === 102; // 'f'
+        for (let i = 0; i < count; i++) {
+          const raw = V(expr[3 + i]);
+          if (Array.isArray(expr[3 + i]) || raw == null || T(expr[3 + i]) === 'string') {
+            throw v128Fail(`lane ${i} of ${shapeName} is not a numeric literal`);
+          }
+          if (isFloat) {
+            // Same encoder as a scalar `f32.const`, so a lane may be written
+            // `inf`, `nan:0x1` or a hex float exactly like a scalar can — and a
+            // NaN lane keeps its payload instead of being normalized by a store
+            // through a DataView.
+            const encoded = watxFloatLiteralBytes(raw, `lane ${i} of ${shapeName} in ${where}`, width);
+            for (let b = 0; b < width; b++) lanes.push(encoded[b]);
+          } else {
+            // Every integer shape goes through the i64 literal path, so a lane
+            // written 0x80000000 or -1 lands as the two's-complement bit pattern
+            // rather than a JS Number that has already lost the sign bit.
+            const v = BigInt.asUintN(64, parseI64Literal(raw));
+            for (let b = 0; b < width; b++) lanes.push(Number((v >> BigInt(8 * b)) & 0xffn));
+          }
+        }
+      } else {
+        // WATX byte-wise form. Strict on arity for the same reason every other
+        // literal position here is: a missing operand used to zero-pad and an
+        // extra one used to be dropped, both silently.
+        if (nOperands !== 16) {
+          throw v128Fail(
+            `the byte-wise form takes exactly 16 byte values, got ${nOperands} ` +
+            `(a standard-WAT constant starts with a shape token: i8x16, i32x4, …)`);
+        }
+        lanes = [];
+        for (let i = 0; i < 16; i++) lanes.push(immVal(expr[2 + i], 0) & 0xff);
+      }
+
+      bytes.byte(0xFD);
+      bytes.uleb(0x0C);
+      for (let i = 0; i < 16; i++) bytes.push(lanes[i]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // any_true / all_true — reductions (v128) -> i32.
+  function emitV128AnyTrue(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'v128.any_true') {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(0x53);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitSimdAllTrueOp(expr, func, depth, bytes, head, layoutMemarg) {
+    const simdAllTrueOps = {
+      'i8x16.all_true': 0x63, 'i16x8.all_true': 0x83,
+      'i32x4.all_true': 0xA3, 'i64x2.all_true': 0xC3,
+    };
+    if (simdAllTrueOps[head] !== undefined) {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(simdAllTrueOps[head]);
+      return bytes;
+    }
+    return null;
+  }
+
+  // bitselect (a b mask) -> v128
+  function emitV128Bitselect(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'v128.bitselect') {
+      requireArity(expr, func, head, 3);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      compileExpr(expr[4], func, depth, bytes);
+      bytes.byte(0xFD);
+      bytes.uleb(0x52);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── local.get / local.set / local.tee ──
+  function emitLocalGet(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'local.get') {
+      requireArity(expr, func, head, 1);
+      const name = V(expr[2]);
+      const numeric = /^\d+$/.test(name || '') ? parseInt(name) : undefined;
+      const localIdx = numeric ?? func.activeLocal.get(name) ?? func.localMap.get(name);
+      if (localIdx === undefined || localIdx >= func.params.length + func.locals.length) throw new Error(`Unknown local '${name}' in ${func.name}`);
+      bytes.byte(OP.local_get);
+      bytes.uleb(localIdx);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitLocalSet(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'local.set' || head === 'local.tee' || head === 'set!') {
+      requireArity(expr, func, head, 2);
+      const name = V(expr[2]);
+      const numeric = /^\d+$/.test(name || '') ? parseInt(name) : undefined;
+      const localIdx = numeric ?? func.activeLocal.get(name) ?? func.localMap.get(name);
+      if (localIdx === undefined || localIdx >= func.params.length + func.locals.length) throw new Error(`Unknown local '${name}' in ${func.name}`);
+      if (!expr[3]) throw new Error(`${head} for '${name}' is missing a value`);
+      ptrCheck(expr[3], localPtrType(func, name), func, `${head} ${name}`, expr);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(head === 'local.tee' ? OP.local_tee : OP.local_set);
+      bytes.uleb(localIdx);
+      if (!standardWat && head !== 'local.tee') {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── (local $x type) — WAT-style declaration ──
+  // Pure declaration: the slot is already allocated by collectLocals, so this
+  // emits nothing. Without this handler the generic fallback would try to
+  // "compile" the bare type symbol (e.g. `i32`) as an expression.
+  function emitLocal(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'local') {
+      requireArity(expr, func, head, 2);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── let — local variable binding ──
+  function emitLet(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'let') {
+      const name = V(expr[2]);
+      let initExpr, declaredType;
+      
+      // (let $name type init) or (let $name init)
+      if ((expr.length - 1) >= 4 && T(expr[3]) === 'symbol' && isLocalValueType(V(expr[3]))) {
+        requireArity(expr, func, head, 3);
+        declaredType = V(expr[3]);
+        initExpr = expr[4];
+      } else {
+        requireArity(expr, func, head, 2);
+        initExpr = expr[3];
+      }
+      const declaredPointee = declaredType ? watxPtrLayoutName(declaredType) : null;
+      // This let is a new binding, not an assignment to whichever same-named
+      // binding collectLocals visited last. An explicit ptr<L> supplies its own
+      // expectation; an untyped/i32 let deliberately has none.
+      ptrCheck(initExpr, declaredPointee, func, `let ${name}`, expr);
+      const boundPointee = declaredType === undefined
+        ? ptrTypeOf(initExpr, func)
+        : declaredPointee;
+
+      if (name && func.localMap.has(name) && initExpr) {
+        // Pick the physical slot matching THIS let's type. For a name declared
+        // with one type everywhere this is just localMap; for a name reused with
+        // different types in sibling scopes (collision), select the slot of the
+        // matching type and make it the active binding for subsequent refs.
+        let slotType = declaredType;
+        if (!slotType) {
+          // Resolve bare-symbol inits against the function's known local/param
+          // types so the chosen slot matches the value type (same fix as
+          // collectLocals — keeps declaration and emit in agreement).
+          const symT = new Map();
+          for (const [nm, arr] of func.localSlots) if (arr && arr.length) symT.set(nm, arr[0].type);
+          slotType = inferExprType(initExpr, symT);
+        }
+        slotType = physicalLocalType(slotType);
+        const slots = func.localSlots.get(name) || [];
+        const match = slots.find(s => s.type === slotType);
+        const localIdx = match ? match.index : func.localMap.get(name);
+        func.activeLocal.set(name, localIdx);
+        compileExpr(initExpr, func, depth, bytes);
+        bytes.byte(OP.local_tee);
+        bytes.uleb(localIdx);
+        func.activePtrTypes.set(name, boundPointee);
+      } else {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── call ──
+  function emitCall(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'call') {
+      const funcName = V(expr[2]);
+      const callIdx = funcIndexMap.get(funcName);
+      if (callIdx !== undefined) {
+        const expected = expectedParamCount(funcName);
+        if (expected !== undefined && (expr.length - 1) - 2 !== expected) throw new Error(`call ${funcName}: expected ${expected} args, got ${(expr.length - 1) - 2}`);
+        // Typed-pointer arguments (design doc §2.3 site 3). Imports are skipped:
+        // an import's signature carries valtypes only, so there is no pointee to
+        // check against and every argument is UNKNOWN by construction.
+        const calleeDecl = funcDeclByName.get(funcName);
+        for (let i = 2; i < (expr.length - 1); i++) {
+          if (calleeDecl) {
+            const p = calleeDecl.params[i - 2];
+            if (p) ptrCheck(expr[i + 1], watxPtrLayoutName(p.type) || null, func,
+              `call ${funcName} arg ${i - 2}${p.name ? ` (${p.name})` : ''}`, expr);
+          }
+          compileExpr(expr[i + 1], func, depth, bytes);
+        }
+        bytes.byte(OP.call);
+        bytes.uleb(callIdx);
+      } else {
+        // Unknown function — a call to an undeclared function is a typo or a
+        // missing definition. The old behavior (warn + unreachable) produced a
+        // binary that silently traps only when that path executes; make it a
+        // hard compile error instead.
+        const e = new Error(
+          `Unknown function '${funcName}' called in ${func.name}: ` +
+          `no such import, builtin, or user function (typo or missing definition?).`);
+        e.line = watxNodeLine(expr);
+        e.col = watxNodeCol(expr);
+        e.file = watxNodeFile(expr);
+        throw e;
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── call_indirect / return_call_indirect (threaded-code dispatch) ──
+  //   (call_indirect (type (param ...) (result ...)) idxExpr arg0 ... argN)
+  // Stack discipline: push args, then the table index on top, then the op.
+  function emitCallIndirect(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'call_indirect' || head === 'return_call_indirect') {
+      const sig = parseIndirectSig(expr[2]);
+      const typeIdx = getTypeIdx(sig.params, sig.results);
+      if ((expr.length - 1) - 3 !== sig.params.length) throw new Error(`${head}: expected ${sig.params.length} args, got ${(expr.length - 1) - 3}`);
+      if (standardWat) {
+        // Standard folded WAT orders operands as args..., table-index.
+        for (let i = 2; i < (expr.length - 1) - 1; i++) compileExpr(expr[i + 1], func, depth, bytes);
+        compileExpr(expr[expr.length - 1], func, depth, bytes);
+      } else {
+        // Historical WATX spelling orders table-index first, then args.
+        for (let i = 3; i < (expr.length - 1); i++) compileExpr(expr[i + 1], func, depth, bytes);
+        compileExpr(expr[3], func, depth, bytes);
+      }
+      bytes.push(head === 'call_indirect' || !tailCalls ? OP.call_indirect : OP.return_call_indirect);
+      bytes.uleb(typeIdx);
+      bytes.uleb(0); // table 0
+      if (head === 'return_call_indirect' && !tailCalls) bytes.push(OP.return_);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── return_call (direct tail call) ──  (return_call $fn arg0 ... argN)
+  function emitReturnCall(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'return_call') {
+      const callIdx = funcIndexMap.get(V(expr[2]));
+      if (callIdx !== undefined) {
+        const expected = expectedParamCount(V(expr[2]));
+        if (expected !== undefined && (expr.length - 1) - 2 !== expected) throw new Error(`return_call ${V(expr[2])}: expected ${expected} args, got ${(expr.length - 1) - 2}`);
+        // A tail call passes arguments and produces this function's result just
+        // as `call` + `return` does, so it gets the same two checks. Reported by
+        // review of 1fe7824c: they were checked on `call` and on an explicit
+        // `(return ...)` and skipped here, in both the tail-call and the
+        // compat lowering.
+        const tailDecl = funcDeclByName.get(V(expr[2]));
+        for (let i = 2; i < (expr.length - 1); i++) {
+          if (tailDecl) {
+            const p = tailDecl.params[i - 2];
+            if (p) ptrCheck(expr[i + 1], watxPtrLayoutName(p.type) || null, func,
+                            `return_call ${V(expr[2])} arg ${i - 2}`, expr);
+          }
+        }
+        if (tailDecl && tailDecl.results && tailDecl.results.length === 1 && func.resultPtr) {
+          const got = watxPtrLayoutName(tailDecl.results[0]);
+          if (got && !ptrCompatible(got, func.resultPtr))
+            ptrError(`return_call ${V(expr[2])}: it returns ptr<${got}>, but ${func.name} is ` +
+              `declared (result ptr<${func.resultPtr}>). A tail call IS this function's result.`, expr);
+        }
+        for (let i = 2; i < (expr.length - 1); i++) compileExpr(expr[i + 1], func, depth, bytes);
+        bytes.byte(tailCalls ? OP.return_call : OP.call);
+        bytes.uleb(callIdx);
+        if (!tailCalls) bytes.push(OP.return_);
+      } else {
+        const e = new Error(
+          `Unknown function '${V(expr[2])}' in return_call in ${func.name}: ` +
+          `no such import, builtin, or user function (typo or missing definition?).`);
+        e.line = watxNodeLine(expr);
+        e.col = watxNodeCol(expr);
+        e.file = watxNodeFile(expr);
+        throw e;
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── func-slot — the table slot index of a handler, as an i32 const ──
+  function emitFuncSlot(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'func-slot') {
+      requireArity(expr, func, head, 1);
+      const fn = V(expr[2]);
+      const slot = funcSlotMap.get(fn);
+      if (slot === undefined) throw new Error(`Function '${fn}' is not present in any element segment/func-table`);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(slot);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── if ──
+  function emitIf(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'if') {
+      // (if cond then) or (if cond then else alt) or (if type cond then else alt)
+      let explicitResultType = null;
+      let condIdx = 1;
+      
+      // Check for explicit type annotation, two accepted forms:
+      //   (if f32 cond then else alt)            — bare valtype symbol (incl. v128)
+      //   (if (result i32) cond then else alt)   — wasm-style (result T) clause
+      if (T(expr[2]) === 'symbol' && ['i32','i64','f32','f64','v128'].includes(V(expr[2]))) {
+        explicitResultType = V(expr[2]);
+        condIdx = 2;
+      } else if (Array.isArray(expr[2]) && V(expr[2][1]) === 'result') {
+        // (result T) — take the first declared valtype as the if's block type.
+        // "First" is only ever "only": a second one is a multivalue if, which
+        // the single-byte block type below cannot express.
+        watxRejectMultivalue('if', watxFormSlice(expr[2], 1).map(V), expr[2]);
+        const t = V(expr[2][2]);
+        explicitResultType = ['i32','i64','f32','f64','v128'].includes(t) ? t : 'i32';
+        condIdx = 2;
+      }
+      
+      const condExpr = expr[condIdx + 1];
+      
+      // Find then/else branches
+      let thenExpr = null, elseExpr = null;
+      let restIdx = condIdx + 1;
+      
+      // Look for then branch
+      let sawThenForm = false;
+      if (restIdx < (expr.length - 1)) {
+        if (Array.isArray(expr[restIdx + 1]) && V(expr[restIdx + 1][1]) === 'then') {
+          sawThenForm = true;
+          thenExpr = expr[restIdx + 1].length === 3 ? expr[restIdx + 1][2] : { _multi: expr[restIdx + 1].slice(2) };
+        } else {
+          thenExpr = expr[restIdx + 1];
+        }
+        restIdx++;
+      }
+      
+      // Look for else branch
+      if (restIdx < (expr.length - 1)) {
+        if (V(expr[restIdx + 1]) === 'else' || T(expr[restIdx + 1]) === 'symbol' && V(expr[restIdx + 1]) === 'else') {
+          // bare 'else' keyword — next expr is the else body
+          restIdx++;
+          if (restIdx < (expr.length - 1)) {
+            elseExpr = expr[restIdx + 1];
+            restIdx++;
+          }
+        } else if (Array.isArray(expr[restIdx + 1]) && V(expr[restIdx + 1][1]) === 'else') {
+          elseExpr = expr[restIdx + 1].length === 3 ? expr[restIdx + 1][2] : { _multi: expr[restIdx + 1].slice(2) };
+          restIdx++;
+        } else {
+          // Positional: 4th element (after cond, then) is the else.
+          // NOT standard WAT — the spec form is (else ...) — and REFUSED since
+          // 2026-08-31, the promotion the old warning promised once the closure
+          // had no sites left. It has none.
+          // Only when the then arm was written in the standard (then ...) form:
+          // WATX's own `(if COND A B)` shorthand has no (then ...) either and is a
+          // deliberate, documented WATX spelling, not a mistake to refuse.
+          if (sawThenForm) failPositionalElse(expr, func);
+          elseExpr = expr[restIdx + 1];
+          restIdx++;
+        }
+      }
+
+      // The branches above deliberately accept several spellings, but every
+      // accepted spelling still has to consume the whole form. Before this
+      // check an expression after the recognized else arm simply vanished.
+      if (restIdx !== watxFormLength(expr)) requireArity(expr, func, head, restIdx - 1);
+      
+      // Determine block type by checking if branches actually produce values
+      let blockType = VALTYPE.void;
+      if (explicitResultType) {
+        blockType = VALTYPE[explicitResultType] || VALTYPE.i32;
+      } else if (thenExpr && elseExpr) {
+        // Check if branches produce values — only then use i32 block type
+        const thenLastExpr = thenExpr._multi ? thenExpr._multi[thenExpr._multi.length - 1] : thenExpr;
+        const elseLastExpr = elseExpr._multi ? elseExpr._multi[elseExpr._multi.length - 1] : elseExpr;
+        const thenProduces = exprProducesValue(thenLastExpr, func);
+        const elseProduces = exprProducesValue(elseLastExpr, func);
+        if (thenProduces && elseProduces) {
+          blockType = VALTYPE.i32; // both branches produce values — treat as i32 expression
+        }
+        // else: one or both branches are void — keep blockType as void
+      }
+      
+      const isVoidIf = (blockType === VALTYPE.void);
+      
+      // Emit: condition, if, then-body, [else, else-body], end
+      compileExpr(condExpr, func, depth, bytes);
+      bytes.push(OP.if_, blockType);
+      
+      // Push a sentinel label for the if-block scope so that br/br_if
+      // depth calculations correctly count through intervening if blocks
+      func.blockLabels.push('__if__');
+      
+      if (thenExpr) {
+        if (thenExpr._multi) {
+          const multi = thenExpr._multi;
+          for (let mi = 0; mi < multi.length; mi++) {
+            compileExpr(multi[mi], func, depth + 1, bytes);
+            // Drop intermediate values (only keep last if non-void block)
+            if (mi < multi.length - 1 && needsAutoDrop(multi[mi], multi[mi + 1], func)) {
+              bytes.push(OP.drop);
+            } else if (mi === multi.length - 1 && isVoidIf && exprProducesValue(multi[mi], func)) {
+              bytes.push(OP.drop);
+            }
+          }
+        } else {
+          compileExpr(thenExpr, func, depth + 1, bytes);
+          if (isVoidIf && exprProducesValue(thenExpr, func)) {
+            bytes.push(OP.drop);
+          }
+        }
+      }
+      
+      if (elseExpr) {
+        bytes.push(OP.else_);
+        if (elseExpr._multi) {
+          const multi = elseExpr._multi;
+          for (let mi = 0; mi < multi.length; mi++) {
+            compileExpr(multi[mi], func, depth + 1, bytes);
+            // Drop intermediate values (only keep last if non-void block)
+            if (mi < multi.length - 1 && needsAutoDrop(multi[mi], multi[mi + 1], func)) {
+              bytes.push(OP.drop);
+            } else if (mi === multi.length - 1 && isVoidIf && exprProducesValue(multi[mi], func)) {
+              bytes.push(OP.drop);
+            }
+          }
+        } else {
+          compileExpr(elseExpr, func, depth + 1, bytes);
+          if (isVoidIf && exprProducesValue(elseExpr, func)) {
+            bytes.push(OP.drop);
+          }
+        }
+      } else if (!isVoidIf) {
+        // Typed one-armed if: (if i32 cond (then X)) / (if (result i32) cond (then X))
+        // with no else. Wasm requires both arms of a value-typed if to yield the
+        // declared type, so a missing else is an arity error. Synthesize an else
+        // that pushes a typed zero default — the predictable "cond false" value.
+        bytes.push(OP.else_);
+        const rt = explicitResultType || 'i32';
+        if (rt === 'f32') {
+          bytes.byte(OP.f32_const);
+          bytes.f32(0);
+        }
+        else if (rt === 'f64') bytes.push(OP.f64_const, 0, 0, 0, 0, 0, 0, 0, 0);
+        else if (rt === 'i64') {
+          bytes.byte(OP.i64_const);
+          bytes.slebBig(0n);
+        } else {
+          bytes.byte(OP.i32_const);
+          bytes.sleb(0);
+        }
+      }
+
+      func.blockLabels.pop();
+      bytes.push(OP.end);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── block ──
+  function emitBlock(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'block') {
+      const label = V(expr[2])?.startsWith('$') ? V(expr[2]) : null;
+      let bodyStart = label ? 2 : 1;
+      // Migration gap G4: a standard `(block $l (result T) …)` signature. This used to
+      // be unparsed and every LABELED block was forced to void on purpose ("its br
+      // targets do not carry a result value"), which rejected core WAT that `if` had
+      // accepted all along. Both the folded `(result T)` form and the bare-valtype form
+      // `if` takes are honoured here.
+      const declared = blockSignature(expr[bodyStart + 1], head);
+      if (declared !== null) bodyStart++;
+
+      const lastExpr = expr[expr.length - 1];
+      // Without a declared signature the old rule stands: an UNLABELED block yields the
+      // value of its last expression (so it can be used as an if-arm), a LABELED one
+      // stays void.
+      const producesValue = declared !== null
+        || (!label && (expr.length - 1) > bodyStart && exprProducesValue(lastExpr, func));
+      let resultType = VALTYPE.void;
+      if (declared !== null) {
+        resultType = VALTYPE[declared];
+      } else if (producesValue) {
+        const symT = new Map();
+        for (const [nm, arr] of func.localSlots) if (arr && arr.length) symT.set(nm, arr[0].type);
+        resultType = VALTYPE[inferExprType(lastExpr, symT)] || VALTYPE.i32;
+      }
+
+      // Every block opens a wasm label scope, named or not. An unnamed one pushes a
+      // sentinel (as `if` does) so a `$name` branch from inside counts it; skipping it
+      // made `(block $out (block (br $out)))` branch one scope short (2026-12-13).
+      func.blockLabels.push(label || '__block__');
+
+      bytes.push(OP.block, resultType);
+      for (let i = bodyStart; i < (expr.length - 1); i++) {
+        compileExpr(expr[i + 1], func, depth + 1, bytes);
+        const isLast = (i === (expr.length - 1) - 1);
+        // Drop each statement's value; keep only the last one, and only for a
+        // value-producing block.
+        if (needsAutoDrop(expr[i + 1], expr[i + 2], func) && !(isLast && producesValue)) {
+          bytes.push(OP.drop);
+        }
+      }
+      bytes.push(OP.end);
+
+      func.blockLabels.pop();
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── loop ──
+  function emitLoop(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'loop') {
+      const label = V(expr[2])?.startsWith('$') ? V(expr[2]) : null;
+      let bodyStart = label ? 2 : 1;
+      // A loop's result is what falls out of the BOTTOM of its body — a `br` to a loop
+      // label jumps to the top and carries the loop's parameters, not its result.
+      const declared = blockSignature(expr[bodyStart + 1], head);
+      if (declared !== null) bodyStart++;
+
+      func.blockLabels.push(label || '__loop__');   // unnamed scopes count too, see block
+
+      bytes.push(OP.loop, declared !== null ? VALTYPE[declared] : VALTYPE.void);
+      for (let i = bodyStart; i < (expr.length - 1); i++) {
+        compileExpr(expr[i + 1], func, depth + 1, bytes);
+        const isLast = (i === (expr.length - 1) - 1);
+        // Drop every statement's value; keep the last one only for a typed loop.
+        if (needsAutoDrop(expr[i + 1], expr[i + 2], func) && !(isLast && declared !== null)) {
+          bytes.push(OP.drop);
+        }
+      }
+      bytes.push(OP.end);
+
+      func.blockLabels.pop();
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── br / br_if ──
+  function emitBr(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'br') {
+      requireArityOneOf(expr, func, head, 1, 2);
+      const label = V(expr[2]);
+      let labelDepth = 0;
+      if (label?.startsWith('$')) {
+        const idx = func.blockLabels.lastIndexOf(label);
+        if (idx < 0) throw new Error(`Unknown branch label '${label}' in ${func.name}`);
+        labelDepth = func.blockLabels.length - 1 - idx;
+      } else {
+        labelDepth = parseInt(label);
+        if (!Number.isInteger(labelDepth) || labelDepth < 0 || labelDepth >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${label}' in ${func.name}`);
+      }
+      // Standard folded WAT allows a value operand when the target block is typed:
+      // `(br $l VALUE)` (migration gap G4). Without a target signature there is no
+      // operand and nothing is emitted here.
+      if (expr[3] !== undefined) compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(OP.br);
+      bytes.uleb(labelDepth);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitBrIf(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'br_if') {
+      // `(br_if $l COND)` is the historical WATX/WAT spelling; `(br_if $l VALUE COND)`
+      // is the standard folded form for a typed target block — the CONDITION is always
+      // the last operand (migration gap G4).
+      let label, condExpr, valueExpr = null;
+      if (T(expr[2]) === 'symbol' && V(expr[2])?.startsWith('$') && (expr.length - 1) > 2) {
+        requireArityOneOf(expr, func, head, 2, 3);
+        label = V(expr[2]);
+        if ((expr.length - 1) > 3) { valueExpr = expr[3]; condExpr = expr[4]; }
+        else condExpr = expr[3];
+      } else {
+        requireArity(expr, func, head, 1);
+        label = '0';
+        condExpr = expr[2];
+      }
+
+      let labelDepth = 0;
+      if (label?.startsWith('$')) {
+        const idx = func.blockLabels.lastIndexOf(label);
+        if (idx < 0) throw new Error(`Unknown branch label '${label}' in ${func.name}`);
+        labelDepth = func.blockLabels.length - 1 - idx;
+      } else {
+        labelDepth = parseInt(label);
+        if (!Number.isInteger(labelDepth) || labelDepth < 0 || labelDepth >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${label}' in ${func.name}`);
+      }
+      
+      if (valueExpr !== null) compileExpr(valueExpr, func, depth, bytes);
+      compileExpr(condExpr, func, depth, bytes);
+      bytes.byte(OP.br_if);
+      bytes.uleb(labelDepth);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── br_table ── ORCH GO 2026-08-12, BULK track (COMPILER-REQUESTS.md).
+  // Accepted forms (unconditionally):
+  //   standard folded WAT: (br_table $l0 $l1 ... $default <idx-expr>)
+  //   explicit WATX:       (br_table (labels $l0 $l1 ...) $default <idx-expr>)
+  // Encoding:   0x0E + vec(labelIdx)*N + defaultLabelIdx + <idx on stack>
+  // Semantics:  pop i32 index; if 0<=index<N branch to labels[index], else branch to default.
+  // Reuses the br/br_if label-resolution machinery (blockLabels stack + $name lastIndexOf).
+  // Terminal like br (leaves nothing on stack) -- see exprProducesValue above.
+  function emitBrTable(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'br_table') {
+      const firstArg = expr[2];
+      const grouped = Array.isArray(firstArg) && V(firstArg[1]) === 'labels';
+      // The ordinary spelling consumes every operand before its last two as a
+      // target label. The grouped spelling has exactly three operands, so an
+      // expression after its index has no possible meaning and must not vanish.
+      if (grouped) requireArity(expr, func, head, 3);
+      else requireMinArity(expr, func, head, 2);
+      const labelNodes = grouped ? firstArg.slice(2) : expr.slice(2, -2);
+      const defaultLabel = V(grouped ? expr[3] : expr[expr.length - 2]);
+      const idxExpr = grouped ? expr[4] : expr[expr.length - 1];
+      if (!defaultLabel) {
+        const e = new Error(`br_table: missing default label`);
+        e.line = watxNodeLine(expr); e.col = watxNodeCol(expr); e.file = watxNodeFile(expr);
+        throw e;
+      }
+      if (!idxExpr) {
+        const e = new Error(`br_table: missing index expression (position 3 in the form)`);
+        e.line = watxNodeLine(expr); e.col = watxNodeCol(expr); e.file = watxNodeFile(expr);
+        throw e;
+      }
+      // Label -> depth resolver, same rules and errors as br/br_if. It used to
+      // return depth 0 for a `$name` no open scope carries and for a numeric depth
+      // that does not parse or is out of range, so a typo branched to the
+      // innermost scope instead of failing (2026-12-13).
+      function resolveDepth(lab) {
+        if (typeof lab === 'string' && lab.startsWith('$')) {
+          const idx = func.blockLabels.lastIndexOf(lab);
+          if (idx < 0) throw new Error(`Unknown branch label '${lab}' in ${func.name}`);
+          return func.blockLabels.length - 1 - idx;
+        }
+        const d = parseInt(lab);
+        if (!Number.isInteger(d) || d < 0 || d >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${lab}' in ${func.name}`);
+        return d;
+      }
+      const targetDepths = [];
+      for (const labelNode of labelNodes) {
+        targetDepths.push(resolveDepth(V(labelNode)));
+      }
+      const defaultDepth = resolveDepth(defaultLabel);
+      // Emit: <idx-expr>, then 0x0E, vec-count(ULEB), each label depth(ULEB), default depth(ULEB).
+      compileExpr(idxExpr, func, depth, bytes);
+      bytes.push(0x0E);
+      bytes.uleb(targetDepths.length);
+      for (const d of targetDepths) bytes.uleb(d);
+      bytes.uleb(defaultDepth);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── return ──
+  function emitReturn(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'return') {
+      requireArityOneOf(expr, func, head, 0, 1);
+      if (expr[2]) {
+        // Only the EXPLICIT return is checked. A fall-through result rests on
+        // "the type of the last body expression", which this compiler treats as
+        // approximate everywhere else (checkTypes only warns about it), and a
+        // hard error resting on an approximation is a false positive waiting.
+        ptrCheck(expr[2], func.resultPtr, func, `return from ${func.name}`, expr);
+        compileExpr(expr[2], func, depth, bytes);
+      }
+      bytes.push(OP.return_);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── drop ──
+  function emitDrop(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'drop') {
+      // `(drop)` is the stacked spelling: it consumes the value already left
+      // by the preceding expression. `(drop VALUE)` is the folded spelling.
+      requireArityOneOf(expr, func, head, 0, 1);
+      if (expr[2]) compileExpr(expr[2], func, depth, bytes);
+      bytes.push(OP.drop);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── nop ──
+  function emitNop(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'nop') {
+      requireArity(expr, func, head, 0);
+      bytes.push(OP.nop);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── select ──
+  function emitSelect(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'select') {
+      requireArity(expr, func, head, 3);
+      compileExpr(expr[2], func, depth, bytes);
+      compileExpr(expr[3], func, depth, bytes);
+      compileExpr(expr[4], func, depth, bytes);
+      bytes.push(OP.select);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── memory.size / memory.grow ──
+  function emitMemorySize(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'memory.size') {
+      requireArity(expr, func, head, 0);
+      bytes.push(OP.memory_size, 0x00);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitMemoryGrow(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'memory.grow') {
+      requireArity(expr, func, head, 1);
+      compileExpr(expr[2], func, depth, bytes);
+      bytes.push(OP.memory_grow, 0x00);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── begin — sequence of expressions ──
+  function emitBegin(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'begin') {
+      for (let i = 1; i < (expr.length - 1); i++) {
+        compileExpr(expr[i + 1], func, depth, bytes);
+        // Drop intermediate values (only keep last)
+        if (i < (expr.length - 1) - 1 && needsAutoDrop(expr[i + 1], expr[i + 2], func)) {
+          bytes.push(OP.drop);
+        }
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── with-region ──
+  function emitWithRegion(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'with-region') {
+      requireMinArity(expr, func, head, 2);
+      const regionName = V(expr[2]);
+      const regionSpec = expr[3];
+      let regionSize = 4096;
+      
+      if (Array.isArray(regionSpec)) {
+        const kind = V(regionSpec[1]);
+        if (regionSpec[2]) {
+          regionSize = parseInt(V(regionSpec[2])) || 4096;
+        }
+      } else if (T(regionSpec) === 'number') {
+        regionSize = parseInt(V(regionSpec)) || 4096;
+      }
+      
+      // Call region_enter(size) → handle
+      bytes.byte(OP.i32_const);
+      bytes.sleb(regionSize);
+      bytes.byte(OP.call);
+      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_ENTER));
+      bytes.push(OP.drop); // drop the handle for now
+      
+      // Compile body
+      for (let i = 3; i < (expr.length - 1); i++) {
+        compileExpr(expr[i + 1], func, depth, bytes);
+        if (i < (expr.length - 1) - 1 && needsAutoDrop(expr[i + 1], expr[i + 2], func)) bytes.push(OP.drop);
+      }
+      
+      // Call region_exit()
+      bytes.byte(OP.call);
+      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_EXIT));
+      
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── region.addr / region.size / region.end ──
+  // The offset-checked complement to bare-symbol base resolution. A bare
+  // `$NAME` already emits the base, but it carries no offset and therefore
+  // nothing to check; `(region.addr $NAME 0x400)` is where a CONSTANT offset
+  // becomes visible to bounds checking. It compiles to exactly one i32.const
+  // — the identical bytes the raw hex literal emits — so adopting it costs
+  // nothing at runtime and is a pure compile-time gain.
+  function emitRegionAddr(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'region.addr' || head === 'region.size' || head === 'region.end') {
+      bytes.byte(OP.i32_const);
+      bytes.sleb(regionConstValue(expr));
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── region.alloc ──
+  function emitRegionAlloc(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'region.alloc') {
+      requireArity(expr, func, head, 2);
+      const layoutName = V(expr[3]);
+      const size = lookupLayout(layoutName, 'region.alloc', expr[3], expr).totalSize;
+
+      bytes.byte(OP.i32_const);
+      bytes.sleb(size);
+      bytes.byte(OP.call);
+      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_ALLOC));
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── store.field ──
+  function emitStoreField(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'store.field') {
+      requireArity(expr, func, head, 4);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const ptrExpr = expr[4];
+      const valExpr = expr[5];
+      
+      const info = lookupLayout(layoutName, 'store.field', expr[2], expr);
+      const field = lookupField(info, fieldName, 'store.field', expr[3], expr);
+      ptrCheck(ptrExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      // A pointer FIELD has a pointee too, and storing the wrong record into
+      // one launders it: every later reader of that field trusts the
+      // declaration. Reported by review of 1fe7824c -- the base was checked and
+      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
+      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
+               `${head} ${layoutName}.${fieldName} value`, expr);
+      const offset = field.offset;
+      const fieldType = field.type;
+
+      // ptr + offset — unless the offset is riding in the memarg instead
+      compileExpr(ptrExpr, func, depth, bytes);
+      if (offset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(offset);
+        bytes.push(OP.i32_add);
+      }
+
+      // value
+      compileExpr(valExpr, func, depth, bytes);
+
+      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? offset : 0);
+
+      // store.field evaluates to 0 — in the WATX dialect, where every form is an
+      // expression. NOT under standardWat, where a store is a statement: the
+      // plain `i32.store` path below carries the same `!standardWat` guard, and
+      // needsAutoDrop() deliberately returns false for any head containing
+      // "store" in that dialect, so an unguarded value here is never dropped and
+      // leaks onto the stack. A store in a void function then fails
+      // WebAssembly.validate outright. Wave 0 of
+      // docs/watx-layout-migration-design.md; it survived because nothing in the
+      // tree used a layout op at all.
+      if (!standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── load.field ──
+  function emitLoadField(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'load.field') {
+      requireArity(expr, func, head, 3);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const ptrExpr = expr[4];
+      
+      const info = lookupLayout(layoutName, 'load.field', expr[2], expr);
+      const field = lookupField(info, fieldName, 'load.field', expr[3], expr);
+      ptrCheck(ptrExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      const offset = field.offset;
+      const fieldType = field.type;
+
+      compileExpr(ptrExpr, func, depth, bytes);
+      if (offset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(offset);
+        bytes.push(OP.i32_add);
+      }
+
+      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? offset : 0);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── store.elem — array element store ──
+  function emitStoreElem(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'store.elem') {
+      requireArity(expr, func, head, 5);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const baseExpr = expr[4];
+      const indexExpr = expr[5];
+      const valExpr = expr[6];
+      
+      const info = lookupLayout(layoutName, 'store.elem', expr[2], expr);
+      const field = lookupField(info, fieldName, 'store.elem', expr[3], expr);
+      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      // A pointer FIELD has a pointee too, and storing the wrong record into
+      // one launders it: every later reader of that field trusts the
+      // declaration. Reported by review of 1fe7824c -- the base was checked and
+      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
+      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
+               `${head} ${layoutName}.${fieldName} value`, expr);
+      const fieldOffset = field.offset;
+      const fieldType = field.type;
+      const structSize = info.totalSize;
+
+      // base + index * structSize + fieldOffset
+      compileExpr(baseExpr, func, depth, bytes);
+      compileExpr(indexExpr, func, depth, bytes);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(structSize);
+      bytes.push(OP.i32_mul);
+      bytes.push(OP.i32_add);
+      if (fieldOffset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(fieldOffset);
+        bytes.push(OP.i32_add);
+      }
+
+      compileExpr(valExpr, func, depth, bytes);
+
+      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? fieldOffset : 0);
+
+      // store.elem evaluates to 0 in the WATX dialect only — see store.field.
+      if (!standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── load.elem — array element load ──
+  function emitLoadElem(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'load.elem') {
+      requireArity(expr, func, head, 4);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const baseExpr = expr[4];
+      const indexExpr = expr[5];
+      
+      const info = lookupLayout(layoutName, 'load.elem', expr[2], expr);
+      const field = lookupField(info, fieldName, 'load.elem', expr[3], expr);
+      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      const fieldOffset = field.offset;
+      const fieldType = field.type;
+      const structSize = info.totalSize;
+
+      compileExpr(baseExpr, func, depth, bytes);
+      compileExpr(indexExpr, func, depth, bytes);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(structSize);
+      bytes.push(OP.i32_mul);
+      bytes.push(OP.i32_add);
+      if (fieldOffset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(fieldOffset);
+        bytes.push(OP.i32_add);
+      }
+
+      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? fieldOffset : 0);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── store.field-elem — store element `idx` of an ARRAY FIELD inside a struct ──
+  // (store.field-elem Layout field base idx val) -> mem[base + fieldOffset + idx*stride] = val.
+  // Distinct from store.elem (which strides by the WHOLE struct size for arrays-of-structs); this
+  // strides by the field's own element stride, for a `(field name type count [stride])` array member.
+  function emitStoreFieldElem(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'store.field-elem') {
+      requireArity(expr, func, head, 5);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const baseExpr = expr[4];
+      const indexExpr = expr[5];
+      const valExpr = expr[6];
+
+      const info = lookupLayout(layoutName, 'store.field-elem', expr[2], expr);
+      const field = lookupField(info, fieldName, 'store.field-elem', expr[3], expr);
+      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      // A pointer FIELD has a pointee too, and storing the wrong record into
+      // one launders it: every later reader of that field trusts the
+      // declaration. Reported by review of 1fe7824c -- the base was checked and
+      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
+      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
+               `${head} ${layoutName}.${fieldName} value`, expr);
+      const fieldOffset = field.offset;
+      const fieldType = field.type;
+      const stride = field.stride ?? sizeOfType(fieldType);
+
+      compileExpr(baseExpr, func, depth, bytes);
+      if (fieldOffset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(fieldOffset);
+        bytes.push(OP.i32_add);
+      }
+      compileExpr(indexExpr, func, depth, bytes);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(stride);
+      bytes.push(OP.i32_mul);
+      bytes.push(OP.i32_add);
+
+      compileExpr(valExpr, func, depth, bytes);
+
+      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? fieldOffset : 0);
+
+      // store.field-elem evaluates to 0 in the WATX dialect only — see store.field.
+      if (!standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── load.field-elem — load element `idx` of an ARRAY FIELD inside a struct ──
+  function emitLoadFieldElem(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'load.field-elem') {
+      requireArity(expr, func, head, 4);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const baseExpr = expr[4];
+      const indexExpr = expr[5];
+
+      const info = lookupLayout(layoutName, 'load.field-elem', expr[2], expr);
+      const field = lookupField(info, fieldName, 'load.field-elem', expr[3], expr);
+      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      const fieldOffset = field.offset;
+      const fieldType = field.type;
+      const stride = field.stride ?? sizeOfType(fieldType);
+
+      compileExpr(baseExpr, func, depth, bytes);
+      if (fieldOffset > 0 && !layoutMemarg) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(fieldOffset);
+        bytes.push(OP.i32_add);
+      }
+      compileExpr(indexExpr, func, depth, bytes);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(stride);
+      bytes.push(OP.i32_mul);
+      bytes.push(OP.i32_add);
+
+      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? fieldOffset : 0);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── elem-addr — ADDRESS of element `idx` of an array field (load.field-elem minus the final load) ──
+  // (elem-addr Layout field base idx) -> base + offset-of(field) + idx*stride, as an i32 address.
+  // For sites that compute a register/matrix base address then do their own lane arithmetic off it
+  // (B's ~311 NEON `800 + rn*16` sites; RES Gl2State matrix-element addresses) -- keeps the offset+
+  // stride compile-time/layout-typed without forcing a load of the element's declared width.
+  function emitElemAddr(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'elem-addr') {
+      requireArity(expr, func, head, 4);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const baseExpr = expr[4];
+      const indexExpr = expr[5];
+
+      const info = lookupLayout(layoutName, 'elem-addr', expr[2], expr);
+      const field = lookupField(info, fieldName, 'elem-addr', expr[3], expr);
+      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
+      const fieldOffset = field.offset;
+      const stride = field.stride ?? sizeOfType(field.type);
+
+      compileExpr(baseExpr, func, depth, bytes);
+      if (fieldOffset > 0) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(fieldOffset);
+        bytes.push(OP.i32_add);
+      }
+      compileExpr(indexExpr, func, depth, bytes);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(stride);
+      bytes.push(OP.i32_mul);
+      bytes.push(OP.i32_add);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── (cast ptr<Layout> EXPR) — Tier 3 of docs/watx-typed-pointers-design.md ──
+  //
+  // In the default build this emits NOTHING of its own: the value of EXPR
+  // passes through untouched, and the whole form's contribution is to the
+  // static pointer type (ptrTypeOf). Adding a cast to a working file must not
+  // change one byte of the module — that is the oracle this tier is held to.
+  //
+  // Its worth is that the claim is now WRITTEN somewhere a reader and a grep
+  // can find it, at the one point where a bare i32 becomes a typed record,
+  // instead of being implicit in the whole call graph. --checked-casts turns
+  // the claim into a runtime tag check for a tagged layout-union variant.
+  function emitCast(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'cast') {
+      requireArity(expr, func, head, 2);
+      // `expr`, not `expr[2]`: an atom is an interned primitive string and
+      // carries no source metadata, so a diagnostic anchored to one comes out at
+      // line 0. The enclosing FORM is what has the location.
+      const target = ptrDeclaredLayout(V(expr[2]), `(cast ${V(expr[2])} ...)`, expr);
+      if (!target)
+        ptrError(`(cast ${V(expr[2])} ...) in ${func.name}: a cast target must be a ` +
+          `pointer type — write (cast ptr<LayoutName> EXPR).`, expr);
+      const check = checkedCasts ? castTagCheck(target) : null;
+      if (!check) {
+        compileExpr(expr[3], func, depth, bytes);
+        return bytes;
+      }
+      // Checked build only. Fail fast on a mismatched tag, in the emulator's own
+      // spirit: a stub that returns a plausible wrong record is worse than a
+      // crash that names the problem.
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(OP.local_tee);
+      bytes.uleb(castScratchLocal(func));
+      emitLayoutAccess(bytes, check.tagType, false, check.tagOffset);
+      bytes.byte(OP.i32_const);
+      bytes.sleb(check.tagValues[0]);
+      bytes.push(OP.i32_ne);
+      for (let k = 1; k < check.tagValues.length; k++) {
+        bytes.byte(OP.local_get);
+        bytes.uleb(castScratchLocal(func));
+        emitLayoutAccess(bytes, check.tagType, false, check.tagOffset);
+        bytes.byte(OP.i32_const);
+        bytes.sleb(check.tagValues[k]);
+        bytes.push(OP.i32_ne);
+        bytes.push(OP.i32_and);
+      }
+      bytes.byte(OP.if_);
+      bytes.byte(VALTYPE.void);
+      bytes.push(OP.unreachable);
+      bytes.push(OP.end);
+      bytes.byte(OP.local_get);
+      bytes.uleb(castScratchLocal(func));
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── size-of ──
+  function emitSizeOf(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'size-of') {
+      requireArity(expr, func, head, 1);
+      const layoutName = V(expr[2]);
+      const size = lookupLayout(layoutName, 'size-of', expr[2], expr).totalSize;
+      bytes.byte(OP.i32_const);
+      bytes.sleb(size);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── offset-of ──
+  function emitOffsetOf(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'offset-of') {
+      requireArity(expr, func, head, 2);
+      const layoutName = V(expr[2]);
+      const fieldName = V(expr[3]);
+      const info = lookupLayout(layoutName, 'offset-of', expr[2], expr);
+      const offset = lookupField(info, fieldName, 'offset-of', expr[3], expr).offset;
+      bytes.byte(OP.i32_const);
+      bytes.sleb(offset);
+      return bytes;
+    }
+    return null;
+  }
+
+  // ── Standard scalar memory operations, including offset=/align= memargs ──
+  function emitScalarMemory(expr, func, depth, bytes, head, layoutMemarg) {
+    {
+      const loads = WATX_LOAD_OPS || (WATX_LOAD_OPS = {
+        'i32.load':[OP.i32_load,2], 'i64.load':[OP.i64_load,3], 'f32.load':[OP.f32_load,2], 'f64.load':[OP.f64_load,3],
+        'i32.load8_s':[OP.i32_load8_s,0], 'i32.load8_u':[OP.i32_load8_u,0],
+        'i32.load16_s':[OP.i32_load16_s,1], 'i32.load16_u':[OP.i32_load16_u,1],
+        'i64.load8_s':[OP.i64_load8_s,0], 'i64.load8_u':[OP.i64_load8_u,0],
+        'i64.load16_s':[OP.i64_load16_s,1], 'i64.load16_u':[OP.i64_load16_u,1],
+        'i64.load32_s':[OP.i64_load32_s,2], 'i64.load32_u':[OP.i64_load32_u,2],
+      });
+      const stores = WATX_STORE_OPS || (WATX_STORE_OPS = {
+        'i32.store':[OP.i32_store,2], 'i64.store':[OP.i64_store,3], 'f32.store':[OP.f32_store,2], 'f64.store':[OP.f64_store,3],
+        'i32.store8':[OP.i32_store8,0], 'i32.store16':[OP.i32_store16,1],
+        'i64.store8':[OP.i64_store8,0], 'i64.store16':[OP.i64_store16,1], 'i64.store32':[OP.i64_store32,2],
+      });
+      if (loads[head] || stores[head]) {
+        const ma = parseMemarg(expr, 1, head, (loads[head] || stores[head])[1], false);
+        requireArity(expr, func, head, ma.next + (stores[head] ? 1 : 0));
+        let operand = ma.next;
+        const offset = ma.offset, align = ma.align;
+        if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
+        compileExpr(expr[(operand++) + 1], func, depth, bytes);
+        if (stores[head]) {
+          if (!expr[operand + 1]) throw new Error(`${head} is missing its value operand`);
+          compileExpr(expr[operand + 1], func, depth, bytes);
+        }
+        const spec = loads[head] || stores[head];
+        bytes.byte(spec[0]);
+        bytes.uleb(align);
+        bytes.uleb(offset);
+        if (stores[head] && !standardWat) {
+          bytes.byte(OP.i32_const);
+          bytes.sleb(0);
+        }
+        return bytes;
+      }
+    }
+    return null;
+  }
+
+  // ── Atomic memory operations (WebAssembly threads proposal, 0xFE prefix) ──
+  // Migration gap G1: this family was absent entirely — the string `atomic` did not
+  // occur anywhere in this file — while Wine-Assembly's own closure has 144 atomic
+  // sites over an imported `shared` memory. The whole standard family is implemented,
+  // not the subset one tree happens to use: a partial opcode table is exactly the
+  // failure mode that makes an unknown-but-valid form vanish silently.
+  //
+  // Encoding: 0xFE + ULEB(subop) + ULEB(align log2) + ULEB(offset), with the operands
+  // pushed first — address, then (for stores/rmw) the value, then (for cmpxchg and the
+  // wait ops) the second value. `atomic.fence` is the one form with no memarg: it
+  // carries a single 0x00 immediate naming the memory order.
+  //
+  // Natural alignment is REQUIRED here, unlike the non-atomic accesses where align= is
+  // only a hint — see parseMemarg's `requireNatural`.
+  function emitAtomics(expr, func, depth, bytes, head, layoutMemarg) {
+    {
+      const atomics = WATX_ATOMIC_OPS || (WATX_ATOMIC_OPS = (function () {
+        const tbl = {};
+        const put = (name, op, align, args, store) => { tbl[name] = { op, align, args, store: !!store }; };
+        put('memory.atomic.notify', 0x00, 2, 1, false);
+        put('memory.atomic.wait32', 0x01, 2, 2, false);
+        put('memory.atomic.wait64', 0x02, 3, 2, false);
+        put('atomic.fence',         0x03, 0, 0, false);
+        for (const [n, o, a] of [
+          ['i32.atomic.load',      0x10, 2], ['i64.atomic.load',     0x11, 3],
+          ['i32.atomic.load8_u',   0x12, 0], ['i32.atomic.load16_u', 0x13, 1],
+          ['i64.atomic.load8_u',   0x14, 0], ['i64.atomic.load16_u', 0x15, 1],
+          ['i64.atomic.load32_u',  0x16, 2],
+        ]) put(n, o, a, 0, false);
+        for (const [n, o, a] of [
+          ['i32.atomic.store',     0x17, 2], ['i64.atomic.store',    0x18, 3],
+          ['i32.atomic.store8',    0x19, 0], ['i32.atomic.store16',  0x1A, 1],
+          ['i64.atomic.store8',    0x1B, 0], ['i64.atomic.store16',  0x1C, 1],
+          ['i64.atomic.store32',   0x1D, 2],
+        ]) put(n, o, a, 1, true);
+        // The seven rmw families occupy 0x1E..0x4E as seven consecutive width groups
+        // each, in this exact order. The narrow widths carry a `_u` suffix.
+        const widths = [
+          ['i32.atomic.rmw.',   2], ['i64.atomic.rmw.',   3],
+          ['i32.atomic.rmw8.',  0], ['i32.atomic.rmw16.', 1],
+          ['i64.atomic.rmw8.',  0], ['i64.atomic.rmw16.', 1],
+          ['i64.atomic.rmw32.', 2],
+        ];
+        let op = 0x1E;
+        for (const kind of ['add', 'sub', 'and', 'or', 'xor', 'xchg', 'cmpxchg']) {
+          for (let w = 0; w < widths.length; w++) {
+            put(widths[w][0] + kind + (w >= 2 ? '_u' : ''), op++, widths[w][1],
+                kind === 'cmpxchg' ? 2 : 1, false);
+          }
+        }
+        return tbl;
+      })());
+      const aspec = atomics[head];
+      if (aspec) {
+        if (head === 'atomic.fence') {
+          requireArity(expr, func, head, 0);
+          bytes.byte(0xFE);
+          bytes.uleb(aspec.op);
+          bytes.byte(0x00);
+          return bytes;
+        }
+        const ma = parseMemarg(expr, 1, head, aspec.align, true);
+        requireArity(expr, func, head, ma.next + aspec.args);
+        let operand = ma.next;
+        if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
+        compileExpr(expr[(operand++) + 1], func, depth, bytes);
+        for (let k = 0; k < aspec.args; k++) {
+          if (!expr[operand + 1]) {
+            throw new Error(`${head} is missing operand ${k + 1} of ${aspec.args} after the address`);
+          }
+          compileExpr(expr[(operand++) + 1], func, depth, bytes);
+        }
+        bytes.byte(0xFE);
+        bytes.uleb(aspec.op);
+        bytes.uleb(ma.align);
+        bytes.uleb(ma.offset);
+        // Legacy WATX convention: a store yields i32 0 so expression trees compose.
+        // Standard-WAT mode leaves the stack alone, matching the scalar stores above.
+        if (aspec.store && !standardWat) {
+          bytes.byte(OP.i32_const);
+          bytes.sleb(0);
+        }
+        return bytes;
+      }
+    }
+    return null;
+  }
+
+  // ── global.get / global.set ──
+  function emitGlobalGet(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'global.get') {
+      requireArity(expr, func, head, 1);
+      const name = V(expr[2]);
+      const globalIdx = /^\d+$/.test(name || '') ? parseInt(name) : globalIndexMap.get(name);
+      if (globalIdx === undefined || globalIdx >= globalSpace.length) throw new Error(`Unknown global '${name}' in ${func.name}`);
+      bytes.byte(OP.global_get);
+      bytes.uleb(globalIdx);
+      return bytes;
+    }
+    return null;
+  }
+
+  function emitGlobalSet(expr, func, depth, bytes, head, layoutMemarg) {
+    if (head === 'global.set') {
+      requireArity(expr, func, head, 2);
+      const name = V(expr[2]);
+      const globalIdx = /^\d+$/.test(name || '') ? parseInt(name) : globalIndexMap.get(name);
+      if (globalIdx === undefined || globalIdx >= globalSpace.length) throw new Error(`Unknown global '${name}' in ${func.name}`);
+      // An IMMUTABLE import is refused here for the same reason a defined one
+      // is: the engine would reject the module at validation with a byte offset
+      // instead of a line, and the host cannot make it writable from its side.
+      if (!globalSpace[globalIdx].mutable) throw new Error(`Cannot set immutable global '${name}'`);
+      if (!expr[3]) throw new Error(`global.set for '${name}' is missing a value`);
+      compileExpr(expr[3], func, depth, bytes);
+      bytes.byte(OP.global_set);
+      bytes.uleb(globalIdx);
+      if (!standardWat) {
+        bytes.byte(OP.i32_const);
+        bytes.sleb(0);
+      }
+      return bytes;
+    }
+    return null;
+  }
+
+  // One small handler per instruction family, in the order the heads are tested.
+  // Each decides by `head` alone and returns null when the head is not its own, so
+  // the handler that accepted a head once is the handler for it from then on.
+  // They are separate functions on purpose: as one function this was 51 KB of
+  // bytecode, which V8 optimized, deoptimized and optimized again all build long.
+  const exprHandlers = [
+    emitString,
+    emitI32Const,
+    emitBinaryOp,
+    emitUnaryOp,
+    emitConvOp,
+    emitSatConvOp,
+    emitMemoryCopy,
+    emitMemoryFill,
+    emitSimdBinOp,
+    emitSimdUnaryOp,
+    emitSimdBitmaskOp,
+    emitSimdShiftOp,
+    emitSimdSplatOp,
+    emitSimdExtractOp,
+    emitSimdReplaceOp,
+    emitI8x16Shuffle,
+    emitI8x16Swizzle,
+    emitSimdMemOp,
+    emitSimdLaneMemOp,
+    emitV128Const,
+    emitV128AnyTrue,
+    emitSimdAllTrueOp,
+    emitV128Bitselect,
+    emitLocalGet,
+    emitLocalSet,
+    emitLocal,
+    emitLet,
+    emitCall,
+    emitCallIndirect,
+    emitReturnCall,
+    emitFuncSlot,
+    emitIf,
+    emitBlock,
+    emitLoop,
+    emitBr,
+    emitBrIf,
+    emitBrTable,
+    emitReturn,
+    emitDrop,
+    emitNop,
+    emitSelect,
+    emitMemorySize,
+    emitMemoryGrow,
+    emitBegin,
+    emitWithRegion,
+    emitRegionAddr,
+    emitRegionAlloc,
+    emitStoreField,
+    emitLoadField,
+    emitStoreElem,
+    emitLoadElem,
+    emitStoreFieldElem,
+    emitLoadFieldElem,
+    emitElemAddr,
+    emitCast,
+    emitSizeOf,
+    emitOffsetOf,
+    emitScalarMemory,
+    emitAtomics,
+    emitGlobalGet,
+    emitGlobalSet,
+  ];
+  const exprHandlerByHead = new Map();
+
   // ── Compile function body to Wasm bytecode ──
   function compileExpr(expr, func, depth, bytes = new BinaryWriter()) {
     if (!expr) return bytes;
@@ -3199,1914 +5365,24 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       throw e;
     }
 
-    // Folded instructions must consume the WHOLE form. Emitting
-    // only expr[2]/expr[3] is not validation: before this check
-    // `(i32.or A B C D)` compiled A|B and silently discarded C and D. The
-    // resulting wasm validates, so neither the engine nor the type pass can
-    // recover the author's intent. Keep these helpers at the common dispatch
-    // point and use them for every fixed-form family below, including direct
-    // emitters and memarg forms whose exact count is known only after parsing
-    // offset=/align= tokens.
-    const arityError = (expected, got) => {
-      const e = new Error(`${head} in function ${func.name}: expected ${expected}, got ${got}`);
-      const loc = watxFormLoc(expr);
-      if (loc !== undefined) {
-        e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc);
-      }
-      throw e;
-    };
-    const requireArity = (expected) => {
-      const got = watxFormLength(expr) - 1;
-      if (got === expected) return;
-      arityError(`exactly ${expected} operand(s)`, got);
-    };
-    const requireArityOneOf = (...expected) => {
-      const got = watxFormLength(expr) - 1;
-      if (expected.includes(got)) return;
-      const words = expected.length === 2
-        ? `${expected[0]} or ${expected[1]}`
-        : `${expected.slice(0, -1).join(', ')}, or ${expected[expected.length - 1]}`;
-      arityError(`${words} operand(s)`, got);
-    };
-    const requireMinArity = (expected) => {
-      const got = watxFormLength(expr) - 1;
-      if (got >= expected) return;
-      arityError(`at least ${expected} operand(s)`, got);
-    };
-
     if (head === 'unreachable') {
-      requireArity(0);
+      requireArity(expr, func, head, 0);
       bytes.push(OP.unreachable);
       return bytes;
     }
     if (!head) return bytes;
 
-    // ── (string "text") → pointer to interned [i32 len][bytes] blob ──
-    // (cstring "...") is a DEPRECATED alias of (string ...) kept working for
-    // back-compat. NOTE: despite its name it is length-prefixed, NOT a C string
-    // — a bare "text" literal is the real (NUL-terminated) C string now.
-    // TODO(watjs): migrate watjs's ~3500 (cstring ...) call sites to (string ...)
-    // and add (string ...) to watjs's own compiler copy.
-    if (head === 'string' || head === 'cstring') {
-      requireArity(1);
-      const raw = V(expr[2]) || '""';
-      if (!firstInternFunc) firstInternFunc = func;
-      const ptr = internPString(raw);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(ptr);
-      return bytes;
+    const known = exprHandlerByHead.get(head);
+    if (known) {
+      const done = known(expr, func, depth, bytes, head, layoutMemarg);
+      if (done) return done;
     }
-
-    // ── Numeric constants ──
-    // The operand of a `.const` is a single literal TOKEN, never a sub-expression
-    // and never two tokens. Checking the arity here is what catches junk that the
-    // tokenizer split off into a second atom instead of keeping inside the number:
-    // `(i64.const 0x10zz)` reads as `0x10` plus a stray symbol `zz`, and the extra
-    // child used to be dropped on the floor, leaving a silently wrong 16.
-    if (head === 'i32.const' || head === 'i64.const' || head === 'f32.const' || head === 'f64.const') {
-      const where = `${head} in function ${func.name}`;
-      if (watxFormLength(expr) !== 2 || Array.isArray(expr[2]) || T(expr[2]) === 'string') {
-        const e = new Error(
-          `${where}: expected exactly one literal operand, got ` +
-          `${watxFormLength(expr) - 1} argument(s) — a constant takes a single complete ` +
-          `numeric token (an extra token here is usually trailing junk on the literal)`);
-        const loc = watxFormLoc(expr);
-        if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
-        throw e;
+    for (const handler of exprHandlers) {
+      const done = handler(expr, func, depth, bytes, head, layoutMemarg);
+      if (done) {
+        exprHandlerByHead.set(head, handler);
+        return done;
       }
-      const raw = V(expr[2]);
-      try {
-        if (head === 'i32.const') {
-          bytes.byte(OP.i32_const);
-          bytes.sleb(watxParseIntLiteral(raw, where));
-        } else if (head === 'i64.const') {
-          bytes.byte(OP.i64_const);
-          bytes.slebBig(parseI64Literal(raw));
-        } else if (head === 'f32.const') {
-          bytes.byte(OP.f32_const);
-          bytes.append(watxFloatLiteralBytes(raw, where, 4));
-        } else {
-          bytes.byte(OP.f64_const);
-          bytes.append(watxFloatLiteralBytes(raw, where, 8));
-        }
-      } catch (err) {
-        const loc = watxFormLoc(expr);
-        if (loc !== undefined && err.line === undefined) {
-          err.line = watxNodeLine(loc); err.col = watxNodeCol(loc); err.file = watxNodeFile(loc);
-        }
-        if (!/ in /.test(err.message)) err.message = `${err.message} in ${where}`;
-        throw err;
-      }
-      return bytes;
-    }
-
-    // ── Arithmetic / comparison ops ──
-    const binaryOps = WATX_BINARY_OPS || (WATX_BINARY_OPS = {
-      'i32.add': OP.i32_add, 'i32.sub': OP.i32_sub, 'i32.mul': OP.i32_mul,
-      'i32.div_s': OP.i32_div_s, 'i32.div_u': OP.i32_div_u,
-      'i32.rem_s': OP.i32_rem_s, 'i32.rem_u': OP.i32_rem_u,
-      'i32.and': OP.i32_and, 'i32.or': OP.i32_or, 'i32.xor': OP.i32_xor,
-      'i32.shl': OP.i32_shl, 'i32.shr_s': OP.i32_shr_s, 'i32.shr_u': OP.i32_shr_u,
-      'i32.eq': OP.i32_eq, 'i32.ne': OP.i32_ne,
-      'i32.lt_s': OP.i32_lt_s, 'i32.lt_u': OP.i32_lt_u,
-      'i32.gt_s': OP.i32_gt_s, 'i32.gt_u': OP.i32_gt_u,
-      'i32.le_s': OP.i32_le_s, 'i32.le_u': OP.i32_le_u,
-      'i32.ge_s': OP.i32_ge_s, 'i32.ge_u': OP.i32_ge_u,
-      'f32.add': OP.f32_add, 'f32.sub': OP.f32_sub,
-      'f32.mul': OP.f32_mul, 'f32.div': OP.f32_div,
-      'f32.min': OP.f32_min, 'f32.max': OP.f32_max, 'f32.copysign': OP.f32_copysign,
-      'f32.eq': OP.f32_eq, 'f32.ne': OP.f32_ne,
-      'f32.lt': OP.f32_lt, 'f32.gt': OP.f32_gt,
-      'f32.le': OP.f32_le, 'f32.ge': OP.f32_ge,
-      'f64.add': OP.f64_add, 'f64.sub': OP.f64_sub,
-      'f64.mul': OP.f64_mul, 'f64.div': OP.f64_div,
-      'f64.eq': OP.f64_eq, 'f64.ne': OP.f64_ne, 'f64.lt': OP.f64_lt,
-      'f64.gt': OP.f64_gt, 'f64.le': OP.f64_le, 'f64.ge': OP.f64_ge,
-      'f64.min': OP.f64_min, 'f64.max': OP.f64_max, 'f64.copysign': OP.f64_copysign,
-      'i32.rotl': OP.i32_rotl, 'i32.rotr': OP.i32_rotr,
-      'i64.add': OP.i64_add, 'i64.sub': OP.i64_sub, 'i64.mul': OP.i64_mul,
-      'i64.div_s': OP.i64_div_s, 'i64.div_u': OP.i64_div_u,
-      'i64.rem_s': OP.i64_rem_s, 'i64.rem_u': OP.i64_rem_u,
-      'i64.and': OP.i64_and, 'i64.or': OP.i64_or, 'i64.xor': OP.i64_xor,
-      'i64.shl': OP.i64_shl, 'i64.shr_s': OP.i64_shr_s, 'i64.shr_u': OP.i64_shr_u,
-      'i64.rotl': OP.i64_rotl, 'i64.rotr': OP.i64_rotr,
-      'i64.eq': OP.i64_eq, 'i64.ne': OP.i64_ne,
-      'i64.lt_s': OP.i64_lt_s, 'i64.lt_u': OP.i64_lt_u,
-      'i64.gt_s': OP.i64_gt_s, 'i64.gt_u': OP.i64_gt_u,
-      'i64.le_s': OP.i64_le_s, 'i64.le_u': OP.i64_le_u,
-      'i64.ge_s': OP.i64_ge_s, 'i64.ge_u': OP.i64_ge_u,
-    });
-
-    if (binaryOps[head]) {
-      requireArity(2);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.push(binaryOps[head]);
-      return bytes;
-    }
-    
-    // ── Unary ops ──
-    const unaryOps = WATX_UNARY_OPS || (WATX_UNARY_OPS = {
-      'i32.eqz': OP.i32_eqz, 'i64.eqz': OP.i64_eqz,
-      'i32.clz': OP.i32_clz, 'i32.ctz': OP.i32_ctz, 'i32.popcnt': OP.i32_popcnt,
-      'i64.clz': OP.i64_clz, 'i64.ctz': OP.i64_ctz, 'i64.popcnt': OP.i64_popcnt,
-      'f32.neg': OP.f32_neg, 'f32.abs': OP.f32_abs,
-      'f32.ceil': OP.f32_ceil, 'f32.floor': OP.f32_floor, 'f32.sqrt': OP.f32_sqrt,
-      'f32.trunc': OP.f32_trunc, 'f32.nearest': OP.f32_nearest,
-      'f64.abs': OP.f64_abs, 'f64.neg': OP.f64_neg, 'f64.ceil': OP.f64_ceil,
-      'f64.floor': OP.f64_floor, 'f64.trunc': OP.f64_trunc, 'f64.nearest': OP.f64_nearest,
-      'f64.sqrt': OP.f64_sqrt,
-    });
-    
-    if (unaryOps[head]) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.push(unaryOps[head]);
-      return bytes;
-    }
-    
-    // ── Type conversions ──
-    const convOps = WATX_CONV_OPS || (WATX_CONV_OPS = {
-      'i32.trunc_f32_s': OP.i32_trunc_f32_s, 'i32.trunc_f32_u': OP.i32_trunc_f32_u,
-      'f32.convert_i32_s': OP.f32_convert_i32_s, 'f32.convert_i32_u': OP.f32_convert_i32_u,
-      'f64.promote_f32': OP.f64_promote_f32, 'f32.demote_f64': OP.f32_demote_f64,
-      'i32.wrap_i64': OP.i32_wrap_i64, 'i64.extend_i32_s': OP.i64_extend_i32_s,
-      'f64.convert_i32_s': OP.f64_convert_i32_s,
-      'i32.reinterpret_f32': OP.i32_reinterpret_f32, 'f32.reinterpret_i32': OP.f32_reinterpret_i32,
-      'i32.trunc_f64_s': OP.i32_trunc_f64_s, 'i32.trunc_f64_u': OP.i32_trunc_f64_u,
-      'i64.extend_i32_u': OP.i64_extend_i32_u,
-      'i64.trunc_f32_s': OP.i64_trunc_f32_s, 'i64.trunc_f32_u': OP.i64_trunc_f32_u,
-      'i64.trunc_f64_s': OP.i64_trunc_f64_s, 'i64.trunc_f64_u': OP.i64_trunc_f64_u,
-      'f32.convert_i64_s': OP.f32_convert_i64_s, 'f32.convert_i64_u': OP.f32_convert_i64_u,
-      'f64.convert_i32_u': OP.f64_convert_i32_u,
-      'f64.convert_i64_s': OP.f64_convert_i64_s, 'f64.convert_i64_u': OP.f64_convert_i64_u,
-      'i64.reinterpret_f64': OP.i64_reinterpret_f64, 'f64.reinterpret_i64': OP.f64_reinterpret_i64,
-      'i32.extend8_s': OP.i32_extend8_s, 'i32.extend16_s': OP.i32_extend16_s,
-      'i64.extend8_s': OP.i64_extend8_s, 'i64.extend16_s': OP.i64_extend16_s, 'i64.extend32_s': OP.i64_extend32_s,
-    });
-    
-    if (convOps[head]) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.push(convOps[head]);
-      return bytes;
-    }
-
-    // Saturating float->int conversions: 0xFC prefix + opcode index (ULEB, single byte for 0-7).
-    const satConvOps = WATX_SAT_CONV_OPS || (WATX_SAT_CONV_OPS = {
-      'i32.trunc_sat_f32_s': 0, 'i32.trunc_sat_f32_u': 1, 'i32.trunc_sat_f64_s': 2, 'i32.trunc_sat_f64_u': 3,
-      'i64.trunc_sat_f32_s': 4, 'i64.trunc_sat_f32_u': 5, 'i64.trunc_sat_f64_s': 6, 'i64.trunc_sat_f64_u': 7,
-    });
-    if (satConvOps[head] !== undefined) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.push(0xFC, satConvOps[head]);
-      return bytes;
-    }
-
-    // Bulk-memory ops (WebAssembly bulk-memory proposal, baseline in modern Node/Chrome/Safari):
-    //   memory.copy = 0xFC 0x0A + dst_memidx + src_memidx  -- pops (dst i32, src i32, len i32), pushes nothing
-    //   memory.fill = 0xFC 0x0B + memidx                    -- pops (dst i32, val i32, len i32), pushes nothing
-    // WATX form: (memory.copy $dst $src $len) / (memory.fill $dst $val $len). Both are VOID (see the
-    // exprProducesValue table below) -- callers that want a value should wrap with a following i32.const.
-    // We hard-code memidx 0x00 (module has a single memory); no runtime flag, baseline emit.
-    if (head === 'memory.copy') {
-      requireArity(3);
-      compileExpr(expr[2], func, depth, bytes);   // dst
-      compileExpr(expr[3], func, depth, bytes);   // src
-      compileExpr(expr[4], func, depth, bytes);   // len
-      bytes.push(0xFC, 0x0A, 0x00, 0x00);
-      return bytes;
-    }
-    if (head === 'memory.fill') {
-      requireArity(3);
-      compileExpr(expr[2], func, depth, bytes);   // dst
-      compileExpr(expr[3], func, depth, bytes);   // val
-      compileExpr(expr[4], func, depth, bytes);   // len
-      bytes.push(0xFC, 0x0B, 0x00);
-      return bytes;
-    }
-
-    // ── WASM SIMD (0xFD prefix) — shared v128 host layer (SIMD track, 2026-08-12) ──
-    // Two consumers: (1) guest ARM NEON emulation in src/arm-simd.watx (B-owned; host
-    // v128 collapses per-lane loops to ~3 instrs on the mappable subset); (2) raster /
-    // alpha-blend inner loops in framework-drawpass + graphics-canvas (RES-owned; 4x
-    // i32 pixels per iteration). Kernel migrations are O-gated for BIT-EXACTNESS vs the
-    // existing scalar reference and keep a scalar fallback for ops with no host
-    // equivalent (saturating/rounding variants, pairwise/reductions, PMULL, TBL/TBX).
-    //
-    // Prefix encoding: 0xFD + ULEB128(subop). Subops <128 fit in one byte; higher subops
-    // (e.g. i16x8.add=0x8E, f64x2.add=0xF0) take two bytes — encodeULEB128 handles both.
-
-    // Binary ops (v128, v128) -> v128. Includes lane cmp (each yields a v128 lane mask
-    // of all-ones / all-zeros per lane, WASM SIMD spec) and lane-narrowing.
-    const simdBinOps = WATX_SIMD_BINARY_OPS || (WATX_SIMD_BINARY_OPS = {
-      // Bitwise logic — v128.andnot = A AND NOT B (maps to NEON BIC).
-      'v128.and': 0x4E, 'v128.andnot': 0x4F, 'v128.or': 0x50, 'v128.xor': 0x51,
-      // Lane arithmetic
-      'i8x16.add': 0x6E, 'i8x16.sub': 0x71,
-      'i16x8.add': 0x8E, 'i16x8.sub': 0x91, 'i16x8.mul': 0x95,
-      'i32x4.add': 0xAE, 'i32x4.sub': 0xB1, 'i32x4.mul': 0xB5,
-      'i64x2.add': 0xCE, 'i64x2.sub': 0xD1, 'i64x2.mul': 0xD5,
-      'f32x4.add': 0xE4, 'f32x4.sub': 0xE5, 'f32x4.mul': 0xE6, 'f32x4.div': 0xE7,
-      'f32x4.min': 0xE8, 'f32x4.max': 0xE9, 'f32x4.pmin': 0xEA, 'f32x4.pmax': 0xEB,
-      'f64x2.add': 0xF0, 'f64x2.sub': 0xF1, 'f64x2.mul': 0xF2, 'f64x2.div': 0xF3,
-      'f64x2.min': 0xF4, 'f64x2.max': 0xF5, 'f64x2.pmin': 0xF6, 'f64x2.pmax': 0xF7,
-      // Integer min/max (signed + unsigned)
-      'i8x16.min_s': 0x76, 'i8x16.min_u': 0x77, 'i8x16.max_s': 0x78, 'i8x16.max_u': 0x79,
-      'i16x8.min_s': 0x96, 'i16x8.min_u': 0x97, 'i16x8.max_s': 0x98, 'i16x8.max_u': 0x99,
-      'i32x4.min_s': 0xB6, 'i32x4.min_u': 0xB7, 'i32x4.max_s': 0xB8, 'i32x4.max_u': 0xB9,
-      // Lane comparisons (produce v128 masks)
-      'i8x16.eq':   0x23, 'i8x16.ne':   0x24,
-      'i8x16.lt_s': 0x25, 'i8x16.lt_u': 0x26, 'i8x16.gt_s': 0x27, 'i8x16.gt_u': 0x28,
-      'i8x16.le_s': 0x29, 'i8x16.le_u': 0x2A, 'i8x16.ge_s': 0x2B, 'i8x16.ge_u': 0x2C,
-      'i16x8.eq':   0x2D, 'i16x8.ne':   0x2E,
-      'i16x8.lt_s': 0x2F, 'i16x8.lt_u': 0x30, 'i16x8.gt_s': 0x31, 'i16x8.gt_u': 0x32,
-      'i16x8.le_s': 0x33, 'i16x8.le_u': 0x34, 'i16x8.ge_s': 0x35, 'i16x8.ge_u': 0x36,
-      'i32x4.eq':   0x37, 'i32x4.ne':   0x38,
-      'i32x4.lt_s': 0x39, 'i32x4.lt_u': 0x3A, 'i32x4.gt_s': 0x3B, 'i32x4.gt_u': 0x3C,
-      'i32x4.le_s': 0x3D, 'i32x4.le_u': 0x3E, 'i32x4.ge_s': 0x3F, 'i32x4.ge_u': 0x40,
-      'f32x4.eq':   0x41, 'f32x4.ne':   0x42,
-      'f32x4.lt':   0x43, 'f32x4.gt':   0x44, 'f32x4.le':   0x45, 'f32x4.ge':   0x46,
-      'f64x2.eq':   0x47, 'f64x2.ne':   0x48,
-      'f64x2.lt':   0x49, 'f64x2.gt':   0x4A, 'f64x2.le':   0x4B, 'f64x2.ge':   0x4C,
-      // Lane-narrowing (pairs of narrow-source lanes -> destination lanes)
-      'i8x16.narrow_i16x8_s': 0x65, 'i8x16.narrow_i16x8_u': 0x66,
-      'i16x8.narrow_i32x4_s': 0x85, 'i16x8.narrow_i32x4_u': 0x86,
-      // ── Migration gap G2: standard fixed-width SIMD ops that were absent ──
-      // Saturating add/sub. These are the reason the class matters: the unsaturated
-      // twin computes a DIFFERENT number for the same inputs (0xF0 + 0x30 is 0xFF here
-      // and 0x20 for i8x16.add), so a missing entry cannot be papered over.
-      'i8x16.add_sat_s': 0x6F, 'i8x16.add_sat_u': 0x70,
-      'i8x16.sub_sat_s': 0x72, 'i8x16.sub_sat_u': 0x73,
-      'i16x8.add_sat_s': 0x8F, 'i16x8.add_sat_u': 0x90,
-      'i16x8.sub_sat_s': 0x92, 'i16x8.sub_sat_u': 0x93,
-      // Rounding average (NEON URHADD) and the Q15 fixed-point multiply.
-      'i8x16.avgr_u': 0x7B, 'i16x8.avgr_u': 0x9B, 'i16x8.q15mulr_sat_s': 0x82,
-      // Widening multiply of one half of each source, and the i16 pairwise dot product.
-      'i16x8.extmul_low_i8x16_s':  0x9C, 'i16x8.extmul_high_i8x16_s': 0x9D,
-      'i16x8.extmul_low_i8x16_u':  0x9E, 'i16x8.extmul_high_i8x16_u': 0x9F,
-      'i32x4.extmul_low_i16x8_s':  0xBC, 'i32x4.extmul_high_i16x8_s': 0xBD,
-      'i32x4.extmul_low_i16x8_u':  0xBE, 'i32x4.extmul_high_i16x8_u': 0xBF,
-      'i64x2.extmul_low_i32x4_s':  0xDC, 'i64x2.extmul_high_i32x4_s': 0xDD,
-      'i64x2.extmul_low_i32x4_u':  0xDE, 'i64x2.extmul_high_i32x4_u': 0xDF,
-      'i32x4.dot_i16x8_s': 0xBA,
-      // i64x2 comparisons (signed only — the proposal defines no unsigned i64 compares).
-      'i64x2.eq':   0xD6, 'i64x2.ne':   0xD7,
-      'i64x2.lt_s': 0xD8, 'i64x2.gt_s': 0xD9, 'i64x2.le_s': 0xDA, 'i64x2.ge_s': 0xDB,
-    });
-    if (simdBinOps[head] !== undefined) {
-      requireArity(2);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdBinOps[head]);
-      return bytes;
-    }
-
-    // Unary ops (v128) -> v128 (includes widening extends — one operand, no lane imm).
-    const simdUnaryOps = WATX_SIMD_UNARY_OPS || (WATX_SIMD_UNARY_OPS = {
-      'v128.not':  0x4D,
-      'i8x16.abs': 0x60, 'i8x16.neg': 0x61, 'i8x16.popcnt': 0x62,
-      'i16x8.abs': 0x80, 'i16x8.neg': 0x81,
-      'i32x4.abs': 0xA0, 'i32x4.neg': 0xA1,
-      'i64x2.abs': 0xC0, 'i64x2.neg': 0xC1,
-      'f32x4.abs': 0xE0, 'f32x4.neg': 0xE1, 'f32x4.sqrt': 0xE3,
-      'f64x2.abs': 0xEC, 'f64x2.neg': 0xED, 'f64x2.sqrt': 0xEF,
-      // Widening extends (Nx2 -> N/2x4 lanes)
-      'i16x8.extend_low_i8x16_s':  0x87, 'i16x8.extend_high_i8x16_s': 0x88,
-      'i16x8.extend_low_i8x16_u':  0x89, 'i16x8.extend_high_i8x16_u': 0x8A,
-      'i32x4.extend_low_i16x8_s':  0xA7, 'i32x4.extend_high_i16x8_s': 0xA8,
-      'i32x4.extend_low_i16x8_u':  0xA9, 'i32x4.extend_high_i16x8_u': 0xAA,
-      // ── Migration gap G2 ──
-      'i64x2.extend_low_i32x4_s':  0xC7, 'i64x2.extend_high_i32x4_s': 0xC8,
-      'i64x2.extend_low_i32x4_u':  0xC9, 'i64x2.extend_high_i32x4_u': 0xCA,
-      // Pairwise widening add (NEON [SU]ADDLP).
-      'i16x8.extadd_pairwise_i8x16_s': 0x7C, 'i16x8.extadd_pairwise_i8x16_u': 0x7D,
-      'i32x4.extadd_pairwise_i16x8_s': 0x7E, 'i32x4.extadd_pairwise_i16x8_u': 0x7F,
-      // Float rounding.
-      'f32x4.ceil': 0x67, 'f32x4.floor': 0x68, 'f32x4.trunc': 0x69, 'f32x4.nearest': 0x6A,
-      'f64x2.ceil': 0x74, 'f64x2.floor': 0x75, 'f64x2.trunc': 0x7A, 'f64x2.nearest': 0x94,
-      // Width changes between the float shapes.
-      'f32x4.demote_f64x2_zero': 0x5E, 'f64x2.promote_low_f32x4': 0x5F,
-      // int <-> float converts. The _s / _u pair is a real behavioural fork: the same
-      // 0xFFFFFFFF lane is -1.0 signed and 4294967296.0 unsigned, so a table entry
-      // pointing at the wrong one of the pair is silent until the numbers are read.
-      'i32x4.trunc_sat_f32x4_s': 0xF8, 'i32x4.trunc_sat_f32x4_u': 0xF9,
-      'f32x4.convert_i32x4_s':   0xFA, 'f32x4.convert_i32x4_u':   0xFB,
-      'i32x4.trunc_sat_f64x2_s_zero': 0xFC, 'i32x4.trunc_sat_f64x2_u_zero': 0xFD,
-      'f64x2.convert_low_i32x4_s':    0xFE, 'f64x2.convert_low_i32x4_u':    0xFF,
-    });
-    if (simdUnaryOps[head] !== undefined) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdUnaryOps[head]);
-      return bytes;
-    }
-
-    // bitmask — (v128) -> i32. Structurally a unary op, but its RESULT is a scalar, so
-    // it lives in its own table: the shape-prefix return-type inference below must not
-    // type it as v128 (that would sink an i32 into a v128 local and fail validation).
-    const simdBitmaskOps = WATX_SIMD_BITMASK_OPS || (WATX_SIMD_BITMASK_OPS = {
-      'i8x16.bitmask': 0x64, 'i16x8.bitmask': 0x84,
-      'i32x4.bitmask': 0xA4, 'i64x2.bitmask': 0xC4,
-    });
-    if (simdBitmaskOps[head] !== undefined) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdBitmaskOps[head]);
-      return bytes;
-    }
-
-    // Shift ops (v128, i32) -> v128. Shift amount is a scalar i32, not a lane immediate.
-    const simdShiftOps = WATX_SIMD_SHIFT_OPS || (WATX_SIMD_SHIFT_OPS = {
-      'i8x16.shl': 0x6B, 'i8x16.shr_s': 0x6C, 'i8x16.shr_u': 0x6D,
-      'i16x8.shl': 0x8B, 'i16x8.shr_s': 0x8C, 'i16x8.shr_u': 0x8D,
-      'i32x4.shl': 0xAB, 'i32x4.shr_s': 0xAC, 'i32x4.shr_u': 0xAD,
-      'i64x2.shl': 0xCB, 'i64x2.shr_s': 0xCC, 'i64x2.shr_u': 0xCD,
-    });
-    if (simdShiftOps[head] !== undefined) {
-      requireArity(2);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdShiftOps[head]);
-      return bytes;
-    }
-
-    // Splats (scalar) -> v128. Operand's WASM type is fixed per shape: i32 for the
-    // integer lane splats (WASM auto-truncates for narrow widths), f32 for f32x4, i64
-    // for i64x2, f64 for f64x2.
-    const simdSplatOps = WATX_SIMD_SPLAT_OPS || (WATX_SIMD_SPLAT_OPS = {
-      'i8x16.splat': 0x0F, 'i16x8.splat': 0x10, 'i32x4.splat': 0x11,
-      'i64x2.splat': 0x12, 'f32x4.splat': 0x13, 'f64x2.splat': 0x14,
-    });
-    if (simdSplatOps[head] !== undefined) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdSplatOps[head]);
-      return bytes;
-    }
-
-    // Parse a compile-time integer immediate that WATX writers spell either as a bare
-    // number literal (`5`) OR as an `(i32.const 5)` subform. Lane indices, shuffle
-    // lane maps, and v128.const byte values are all in this shape. Silent-fail here
-    // was the ROOT of B->SIMD 2026-08-12: `(i64x2.extract_lane $res (i32.const 1))`
-    // read `expr.value` on the ARRAY, got undefined, fell back to 0, and both the
-    // low and high lanes extracted from lane 0 -- looked EXACTLY like v128.load
-    // splatting the low 64 bits (which was the wrong diagnosis; v128.load itself
-    // is correct). Any WATX form written in the natural WAT-style (i32.const N)
-    // must yield N here, not 0.
-    function immVal(tok, dflt) {
-      if (tok == null) return dflt;
-      // (i32.const N) subform: array with head 'i32.const' and a number/symbol arg.
-      if (Array.isArray(tok) && (V(tok[1]) === 'i32.const' || V(tok[1]) === 'i64.const')) {
-        const inner = tok[2];
-        if (V(inner) != null) return parseInt(V(inner));
-        return dflt;
-      }
-      // Bare number / symbol token. Deliberately NOT strict: immVal is also
-      // handed shape tokens like the `i32x4` of a (v128.const i32x4 ...), and it
-      // is expected to fall through to the default on those. Lane immediates,
-      // which are the positions where a truncated literal would be silently
-      // wrong, go through laneImm below and ARE strict.
-      if (V(tok) != null) return parseInt(V(tok));
-      return dflt;
-    }
-
-    // ── Lane immediates (migration gaps G6 + G7) ────────────────────────────────
-    // Standard WAT puts the lane immediate FIRST, straight after the opcode:
-    //     (i32x4.replace_lane 3 VEC VAL)   (i64x2.extract_lane 1 VEC)
-    //     (i8x16.shuffle l0 l1 ... l15 A B)
-    // WATX historically wrote the vector operands first and the lane(s) after. BOTH
-    // orders are accepted, unconditionally and with no flag: standard WAT is what the
-    // real source trees are written in (all 88 lane sites in Wine-Assembly are
-    // lane-first), and the WATX order is what the existing arm-simd / raster trees use.
-    // Telling them apart is unambiguous — a lane immediate is always a bare number or an
-    // (iNN.const N) form, and a v128 operand can never be either.
-    function isLaneToken(tok) {
-      if (tok == null) return false;
-      if (Array.isArray(tok)) return V(tok[1]) === 'i32.const' || V(tok[1]) === 'i64.const';
-      return T(tok) === 'number';
-    }
-    // Strict lane immediate. `immVal` above defaults an unreadable immediate to 0 — and
-    // that default is how the 2026-08-12 "every lane reads lane 0" bug survived both
-    // compilation AND wasm validation, where it was misdiagnosed as a broken v128.load
-    // (see immVal's own comment). A lane index is never optional and is never a runtime
-    // value, so this throws instead of guessing, and range-checks the result.
-    function laneImm(tok, opName, laneCount, what) {
-      if (tok == null) {
-        throw new Error(`${opName}: missing its ${what} immediate (expected a constant 0..${laneCount - 1})`);
-      }
-      let n;
-      if (Array.isArray(tok)) {
-        const inner = V(tok[1]);
-        if (inner !== 'i32.const' && inner !== 'i64.const') {
-          throw new Error(`${opName}: ${what} immediate must be a compile-time constant, got a '${inner}' form`);
-        }
-        n = watxParseIntLiteral(V(tok[2]), `${opName} ${what} immediate`);
-      } else if (T(tok) === 'number') {
-        n = watxParseIntLiteral(V(tok), `${opName} ${what} immediate`);
-      } else {
-        throw new Error(`${opName}: ${what} immediate must be a compile-time constant, got '${V(tok)}'`);
-      }
-      if (!Number.isInteger(n) || n < 0 || n >= laneCount) {
-        throw new Error(`${opName}: ${what} immediate '${V(tok)}' is out of range 0..${laneCount - 1}`);
-      }
-      return n;
-    }
-    function lanesOfShape(shapeHead) {
-      if (shapeHead.indexOf('i8x16.') === 0) return 16;
-      if (shapeHead.indexOf('i16x8.') === 0) return 8;
-      if (shapeHead.indexOf('i32x4.') === 0 || shapeHead.indexOf('f32x4.') === 0) return 4;
-      return 2; // i64x2 / f64x2
-    }
-
-    // extract_lane: (v128) + lane -> scalar. Encoded 0xFD subop LaneIdx.
-    const simdExtractOps = {
-      'i8x16.extract_lane_s': 0x15, 'i8x16.extract_lane_u': 0x16,
-      'i16x8.extract_lane_s': 0x18, 'i16x8.extract_lane_u': 0x19,
-      'i32x4.extract_lane':   0x1B, 'i64x2.extract_lane':   0x1D,
-      'f32x4.extract_lane':   0x1F, 'f64x2.extract_lane':   0x21,
-    };
-    if (simdExtractOps[head] !== undefined) {
-      requireArity(2);
-      const laneFirst = isLaneToken(expr[2]);
-      const vecExpr = laneFirst ? expr[3] : expr[2];
-      const laneTok = laneFirst ? expr[2] : expr[3];
-      const lane = laneImm(laneTok, head, lanesOfShape(head), 'lane');
-      if (!vecExpr) throw new Error(`${head} is missing its vector operand`);
-      compileExpr(vecExpr, func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdExtractOps[head]);
-      bytes.byte(lane);
-      return bytes;
-    }
-    // replace_lane: (v128, scalar) + lane -> v128.
-    const simdReplaceOps = {
-      'i8x16.replace_lane': 0x17, 'i16x8.replace_lane': 0x1A,
-      'i32x4.replace_lane': 0x1C, 'i64x2.replace_lane': 0x1E,
-      'f32x4.replace_lane': 0x20, 'f64x2.replace_lane': 0x22,
-    };
-    if (simdReplaceOps[head] !== undefined) {
-      requireArity(3);
-      const laneFirst = isLaneToken(expr[2]);
-      const vecExpr = laneFirst ? expr[3] : expr[2];
-      const laneTok = laneFirst ? expr[2] : expr[3];
-      const valExpr = expr[4];
-      const lane = laneImm(laneTok, head, lanesOfShape(head), 'lane');
-      if (!vecExpr) throw new Error(`${head} is missing its vector operand`);
-      if (!valExpr) throw new Error(`${head} is missing its replacement value operand`);
-      compileExpr(vecExpr, func, depth, bytes);
-      compileExpr(valExpr, func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdReplaceOps[head]);
-      bytes.byte(lane);
-      return bytes;
-    }
-
-    // i8x16.shuffle — two vectors and 16 lane bytes, each 0..31 (0..15 = lanes of A,
-    // 16..31 = lanes of B). Standard WAT writes the lanes first; the WATX order put the
-    // vectors first. Both are accepted (gap G7), and a short or out-of-range lane list is
-    // a hard error rather than a silent pad with zeros.
-    if (head === 'i8x16.shuffle') {
-      requireArity(18);
-      const laneFirst = isLaneToken(expr[2]);
-      const aExpr = laneFirst ? expr[18] : expr[2];
-      const bExpr = laneFirst ? expr[19] : expr[3];
-      const laneBase = laneFirst ? 2 : 4;
-      const lanes = [];
-      for (let i = 0; i < 16; i++) lanes.push(laneImm(expr[laneBase + i], head, 32, `lane ${i}`));
-      if (!aExpr || !bExpr) throw new Error(`${head} needs two vector operands alongside its 16 lane bytes`);
-      compileExpr(aExpr, func, depth, bytes);
-      compileExpr(bExpr, func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(0x0D);
-      for (const l of lanes) bytes.push(l);
-      return bytes;
-    }
-    // i8x16.swizzle (v128 vec, v128 idx) -> v128 — dynamic per-lane byte pick.
-    if (head === 'i8x16.swizzle') {
-      requireArity(2);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(0x0E);
-      return bytes;
-    }
-
-    // ── v128 memory operations (migration gap G3) ───────────────────────────────
-    // These used to hard-code `align=4 offset=0` and reject a memarg outright
-    // ("Unknown symbol 'offset=16'"), so `(v128.load offset=16 …)` — ordinary standard
-    // WAT — could not be compiled at all. They now go through the same parseMemarg used
-    // by the scalar loads/stores. The whole v128 memory family is here, not just the
-    // plain load/store: the splat and widening loads, the zero-extending loads, and the
-    // per-lane load/store forms which carry a memarg AND a lane immediate.
-    //
-    // align= is a HINT on these (unlike the atomics), so a non-natural value is accepted
-    // and encoded as given; only a non-power-of-two is an error.
-    const simdMemOps = WATX_SIMD_MEM_OPS || (WATX_SIMD_MEM_OPS = {
-      // name: [subop, natural align log2, isStore]
-      'v128.load':         [0x00, 4, false],
-      'v128.load8x8_s':    [0x01, 3, false], 'v128.load8x8_u':   [0x02, 3, false],
-      'v128.load16x4_s':   [0x03, 3, false], 'v128.load16x4_u':  [0x04, 3, false],
-      'v128.load32x2_s':   [0x05, 3, false], 'v128.load32x2_u':  [0x06, 3, false],
-      'v128.load8_splat':  [0x07, 0, false], 'v128.load16_splat':[0x08, 1, false],
-      'v128.load32_splat': [0x09, 2, false], 'v128.load64_splat':[0x0A, 3, false],
-      'v128.load32_zero':  [0x5C, 2, false], 'v128.load64_zero': [0x5D, 3, false],
-      'v128.store':        [0x0B, 4, true],
-    });
-    if (simdMemOps[head] !== undefined) {
-      const [subop, natural, isStore] = simdMemOps[head];
-      const ma = parseMemarg(expr, 1, head, natural, false);
-      requireArity(ma.next + (isStore ? 1 : 0));
-      let operand = ma.next;
-      if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
-      compileExpr(expr[(operand++) + 1], func, depth, bytes);
-      if (isStore) {
-        if (!expr[operand + 1]) throw new Error(`${head} is missing its value operand`);
-        compileExpr(expr[operand + 1], func, depth, bytes);
-      }
-      bytes.byte(0xFD);
-      bytes.uleb(subop);
-      bytes.uleb(ma.align);
-      bytes.uleb(ma.offset);
-      // Legacy WATX convention: stores yield i32 0 so expression trees compose. Standard
-      // WAT mode leaves the stack alone, matching the scalar stores.
-      if (isStore && !standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-    // Per-lane memory ops: memarg, then a lane immediate, then (addr) or (addr, vec).
-    //   (v128.load32_lane offset=4 3 ADDR VEC)  /  (v128.store32_lane offset=4 3 ADDR VEC)
-    const simdLaneMemOps = WATX_SIMD_LANE_MEM_OPS || (WATX_SIMD_LANE_MEM_OPS = {
-      // name: [subop, natural align log2, lane count, isStore]
-      'v128.load8_lane':   [0x54, 0, 16, false], 'v128.load16_lane':  [0x55, 1, 8, false],
-      'v128.load32_lane':  [0x56, 2,  4, false], 'v128.load64_lane':  [0x57, 3, 2, false],
-      'v128.store8_lane':  [0x58, 0, 16, true],  'v128.store16_lane': [0x59, 1, 8, true],
-      'v128.store32_lane': [0x5A, 2,  4, true],  'v128.store64_lane': [0x5B, 3, 2, true],
-    });
-    if (simdLaneMemOps[head] !== undefined) {
-      const [subop, natural, laneCount, isStore] = simdLaneMemOps[head];
-      const ma = parseMemarg(expr, 1, head, natural, false);
-      requireArity(ma.next + 2);
-      let operand = ma.next;
-      const lane = laneImm(expr[operand + 1], head, laneCount, 'lane');
-      operand++;
-      if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
-      compileExpr(expr[(operand++) + 1], func, depth, bytes);
-      if (!expr[operand + 1]) throw new Error(`${head} is missing its vector operand`);
-      compileExpr(expr[operand + 1], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(subop);
-      bytes.uleb(ma.align);
-      bytes.uleb(ma.offset);
-      bytes.byte(lane);
-      if (isStore && !standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-
-    // v128.const — the 16 immediate bytes of a SIMD constant, in TWO spellings.
-    //
-    //   WATX byte-wise:  (v128.const b0 b1 ... b15)          -- 16 bytes, as written
-    //   standard WAT:    (v128.const i32x4 0x80000000 ... )  -- a SHAPE token, then
-    //                                                           one literal per lane
-    //
-    // The shape spelling used to be a SILENT MISCOMPILE (found 2026-08-31 by the
-    // wabt differential oracle; reproducer tools/watx-repro/v128-const-shape.js).
-    // This branch read exactly 16 operands and wrote each one `& 0xff`, with no
-    // idea a shape token could be there: the token itself landed in lane 0 as a
-    // 0 (immVal ran parseInt('i8x16') -> NaN -> the default), every later lane
-    // shifted one position, the 16th was DROPPED, and under a shape wider than
-    // i8x16 each lane was truncated to a single byte — so `i32x4 ... 0xffffffff`
-    // put one 0xff byte where four belong and the other three bytes of that lane
-    // came from the neighbouring operands. It compiled, it validated, it ran; it
-    // just computed with a constant nobody wrote.
-    //
-    // Both spellings are accepted, and they are unambiguous: a shape token is a
-    // symbol atom, and a byte-wise operand is always a number (or an (i32.const N)
-    // subform). Anything else in the first position — a misspelled shape such as
-    // `i16x4`, or any other symbol — is a LOCATED error rather than a guess.
-    if (head === 'v128.const') {
-      const where = `v128.const in function ${func.name}`;
-      // lanes, and bytes per lane; the product is always 16.
-      const V128_SHAPES = {
-        i8x16: [16, 1], i16x8: [8, 2], i32x4: [4, 4], i64x2: [2, 8],
-        f32x4: [4, 4], f64x2: [2, 8],
-      };
-      const v128Fail = (msg) => {
-        const e = new Error(`${where}: ${msg}`);
-        const loc = watxFormLoc(expr);
-        if (loc !== undefined) { e.line = watxNodeLine(loc); e.col = watxNodeCol(loc); e.file = watxNodeFile(loc); }
-        return e;
-      };
-      const first = expr[2];
-      const shapeName = (!Array.isArray(first) && T(first) === 'symbol') ? V(first) : null;
-      const nOperands = watxFormLength(expr) - 1;
-
-      let lanes;
-      if (shapeName !== null) {
-        const shape = V128_SHAPES[shapeName];
-        if (shape === undefined) {
-          throw v128Fail(
-            `'${shapeName}' is not a v128 shape — expected one of ` +
-            `${Object.keys(V128_SHAPES).join(', ')} (or the WATX byte-wise form, ` +
-            `16 bare byte values with no shape token)`);
-        }
-        const [count, width] = shape;
-        if (nOperands - 1 !== count) {
-          throw v128Fail(
-            `shape ${shapeName} takes exactly ${count} lane value(s), got ${nOperands - 1}`);
-        }
-        lanes = [];
-        const isFloat = shapeName.charCodeAt(0) === 102; // 'f'
-        for (let i = 0; i < count; i++) {
-          const raw = V(expr[3 + i]);
-          if (Array.isArray(expr[3 + i]) || raw == null || T(expr[3 + i]) === 'string') {
-            throw v128Fail(`lane ${i} of ${shapeName} is not a numeric literal`);
-          }
-          if (isFloat) {
-            // Same encoder as a scalar `f32.const`, so a lane may be written
-            // `inf`, `nan:0x1` or a hex float exactly like a scalar can — and a
-            // NaN lane keeps its payload instead of being normalized by a store
-            // through a DataView.
-            const encoded = watxFloatLiteralBytes(raw, `lane ${i} of ${shapeName} in ${where}`, width);
-            for (let b = 0; b < width; b++) lanes.push(encoded[b]);
-          } else {
-            // Every integer shape goes through the i64 literal path, so a lane
-            // written 0x80000000 or -1 lands as the two's-complement bit pattern
-            // rather than a JS Number that has already lost the sign bit.
-            const v = BigInt.asUintN(64, parseI64Literal(raw));
-            for (let b = 0; b < width; b++) lanes.push(Number((v >> BigInt(8 * b)) & 0xffn));
-          }
-        }
-      } else {
-        // WATX byte-wise form. Strict on arity for the same reason every other
-        // literal position here is: a missing operand used to zero-pad and an
-        // extra one used to be dropped, both silently.
-        if (nOperands !== 16) {
-          throw v128Fail(
-            `the byte-wise form takes exactly 16 byte values, got ${nOperands} ` +
-            `(a standard-WAT constant starts with a shape token: i8x16, i32x4, …)`);
-        }
-        lanes = [];
-        for (let i = 0; i < 16; i++) lanes.push(immVal(expr[2 + i], 0) & 0xff);
-      }
-
-      bytes.byte(0xFD);
-      bytes.uleb(0x0C);
-      for (let i = 0; i < 16; i++) bytes.push(lanes[i]);
-      return bytes;
-    }
-
-    // any_true / all_true — reductions (v128) -> i32.
-    if (head === 'v128.any_true') {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(0x53);
-      return bytes;
-    }
-    const simdAllTrueOps = {
-      'i8x16.all_true': 0x63, 'i16x8.all_true': 0x83,
-      'i32x4.all_true': 0xA3, 'i64x2.all_true': 0xC3,
-    };
-    if (simdAllTrueOps[head] !== undefined) {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(simdAllTrueOps[head]);
-      return bytes;
-    }
-    // bitselect (a b mask) -> v128
-    if (head === 'v128.bitselect') {
-      requireArity(3);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      compileExpr(expr[4], func, depth, bytes);
-      bytes.byte(0xFD);
-      bytes.uleb(0x52);
-      return bytes;
-    }
-
-    // ── local.get / local.set / local.tee ──
-    if (head === 'local.get') {
-      requireArity(1);
-      const name = V(expr[2]);
-      const numeric = /^\d+$/.test(name || '') ? parseInt(name) : undefined;
-      const localIdx = numeric ?? func.activeLocal.get(name) ?? func.localMap.get(name);
-      if (localIdx === undefined || localIdx >= func.params.length + func.locals.length) throw new Error(`Unknown local '${name}' in ${func.name}`);
-      bytes.byte(OP.local_get);
-      bytes.uleb(localIdx);
-      return bytes;
-    }
-    
-    if (head === 'local.set' || head === 'local.tee' || head === 'set!') {
-      requireArity(2);
-      const name = V(expr[2]);
-      const numeric = /^\d+$/.test(name || '') ? parseInt(name) : undefined;
-      const localIdx = numeric ?? func.activeLocal.get(name) ?? func.localMap.get(name);
-      if (localIdx === undefined || localIdx >= func.params.length + func.locals.length) throw new Error(`Unknown local '${name}' in ${func.name}`);
-      if (!expr[3]) throw new Error(`${head} for '${name}' is missing a value`);
-      ptrCheck(expr[3], localPtrType(func, name), func, `${head} ${name}`, expr);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(head === 'local.tee' ? OP.local_tee : OP.local_set);
-      bytes.uleb(localIdx);
-      if (!standardWat && head !== 'local.tee') {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-    
-    // ── (local $x type) — WAT-style declaration ──
-    // Pure declaration: the slot is already allocated by collectLocals, so this
-    // emits nothing. Without this handler the generic fallback would try to
-    // "compile" the bare type symbol (e.g. `i32`) as an expression.
-    if (head === 'local') {
-      requireArity(2);
-      return bytes;
-    }
-
-    // ── let — local variable binding ──
-    if (head === 'let') {
-      const name = V(expr[2]);
-      let initExpr, declaredType;
-      
-      // (let $name type init) or (let $name init)
-      if ((expr.length - 1) >= 4 && T(expr[3]) === 'symbol' && isLocalValueType(V(expr[3]))) {
-        requireArity(3);
-        declaredType = V(expr[3]);
-        initExpr = expr[4];
-      } else {
-        requireArity(2);
-        initExpr = expr[3];
-      }
-      const declaredPointee = declaredType ? watxPtrLayoutName(declaredType) : null;
-      // This let is a new binding, not an assignment to whichever same-named
-      // binding collectLocals visited last. An explicit ptr<L> supplies its own
-      // expectation; an untyped/i32 let deliberately has none.
-      ptrCheck(initExpr, declaredPointee, func, `let ${name}`, expr);
-      const boundPointee = declaredType === undefined
-        ? ptrTypeOf(initExpr, func)
-        : declaredPointee;
-
-      if (name && func.localMap.has(name) && initExpr) {
-        // Pick the physical slot matching THIS let's type. For a name declared
-        // with one type everywhere this is just localMap; for a name reused with
-        // different types in sibling scopes (collision), select the slot of the
-        // matching type and make it the active binding for subsequent refs.
-        let slotType = declaredType;
-        if (!slotType) {
-          // Resolve bare-symbol inits against the function's known local/param
-          // types so the chosen slot matches the value type (same fix as
-          // collectLocals — keeps declaration and emit in agreement).
-          const symT = new Map();
-          for (const [nm, arr] of func.localSlots) if (arr && arr.length) symT.set(nm, arr[0].type);
-          slotType = inferExprType(initExpr, symT);
-        }
-        slotType = physicalLocalType(slotType);
-        const slots = func.localSlots.get(name) || [];
-        const match = slots.find(s => s.type === slotType);
-        const localIdx = match ? match.index : func.localMap.get(name);
-        func.activeLocal.set(name, localIdx);
-        compileExpr(initExpr, func, depth, bytes);
-        bytes.byte(OP.local_tee);
-        bytes.uleb(localIdx);
-        func.activePtrTypes.set(name, boundPointee);
-      } else {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-
-    // ── call ──
-    if (head === 'call') {
-      const funcName = V(expr[2]);
-      const callIdx = funcIndexMap.get(funcName);
-      if (callIdx !== undefined) {
-        const expected = expectedParamCount(funcName);
-        if (expected !== undefined && (expr.length - 1) - 2 !== expected) throw new Error(`call ${funcName}: expected ${expected} args, got ${(expr.length - 1) - 2}`);
-        // Typed-pointer arguments (design doc §2.3 site 3). Imports are skipped:
-        // an import's signature carries valtypes only, so there is no pointee to
-        // check against and every argument is UNKNOWN by construction.
-        const calleeDecl = funcDeclByName.get(funcName);
-        for (let i = 2; i < (expr.length - 1); i++) {
-          if (calleeDecl) {
-            const p = calleeDecl.params[i - 2];
-            if (p) ptrCheck(expr[i + 1], watxPtrLayoutName(p.type) || null, func,
-              `call ${funcName} arg ${i - 2}${p.name ? ` (${p.name})` : ''}`, expr);
-          }
-          compileExpr(expr[i + 1], func, depth, bytes);
-        }
-        bytes.byte(OP.call);
-        bytes.uleb(callIdx);
-      } else {
-        // Unknown function — a call to an undeclared function is a typo or a
-        // missing definition. The old behavior (warn + unreachable) produced a
-        // binary that silently traps only when that path executes; make it a
-        // hard compile error instead.
-        const e = new Error(
-          `Unknown function '${funcName}' called in ${func.name}: ` +
-          `no such import, builtin, or user function (typo or missing definition?).`);
-        e.line = watxNodeLine(expr);
-        e.col = watxNodeCol(expr);
-        e.file = watxNodeFile(expr);
-        throw e;
-      }
-      return bytes;
-    }
-
-    // ── call_indirect / return_call_indirect (threaded-code dispatch) ──
-    //   (call_indirect (type (param ...) (result ...)) idxExpr arg0 ... argN)
-    // Stack discipline: push args, then the table index on top, then the op.
-    if (head === 'call_indirect' || head === 'return_call_indirect') {
-      const sig = parseIndirectSig(expr[2]);
-      const typeIdx = getTypeIdx(sig.params, sig.results);
-      if ((expr.length - 1) - 3 !== sig.params.length) throw new Error(`${head}: expected ${sig.params.length} args, got ${(expr.length - 1) - 3}`);
-      if (standardWat) {
-        // Standard folded WAT orders operands as args..., table-index.
-        for (let i = 2; i < (expr.length - 1) - 1; i++) compileExpr(expr[i + 1], func, depth, bytes);
-        compileExpr(expr[expr.length - 1], func, depth, bytes);
-      } else {
-        // Historical WATX spelling orders table-index first, then args.
-        for (let i = 3; i < (expr.length - 1); i++) compileExpr(expr[i + 1], func, depth, bytes);
-        compileExpr(expr[3], func, depth, bytes);
-      }
-      bytes.push(head === 'call_indirect' || !tailCalls ? OP.call_indirect : OP.return_call_indirect);
-      bytes.uleb(typeIdx);
-      bytes.uleb(0); // table 0
-      if (head === 'return_call_indirect' && !tailCalls) bytes.push(OP.return_);
-      return bytes;
-    }
-
-    // ── return_call (direct tail call) ──  (return_call $fn arg0 ... argN)
-    if (head === 'return_call') {
-      const callIdx = funcIndexMap.get(V(expr[2]));
-      if (callIdx !== undefined) {
-        const expected = expectedParamCount(V(expr[2]));
-        if (expected !== undefined && (expr.length - 1) - 2 !== expected) throw new Error(`return_call ${V(expr[2])}: expected ${expected} args, got ${(expr.length - 1) - 2}`);
-        // A tail call passes arguments and produces this function's result just
-        // as `call` + `return` does, so it gets the same two checks. Reported by
-        // review of 1fe7824c: they were checked on `call` and on an explicit
-        // `(return ...)` and skipped here, in both the tail-call and the
-        // compat lowering.
-        const tailDecl = funcDeclByName.get(V(expr[2]));
-        for (let i = 2; i < (expr.length - 1); i++) {
-          if (tailDecl) {
-            const p = tailDecl.params[i - 2];
-            if (p) ptrCheck(expr[i + 1], watxPtrLayoutName(p.type) || null, func,
-                            `return_call ${V(expr[2])} arg ${i - 2}`, expr);
-          }
-        }
-        if (tailDecl && tailDecl.results && tailDecl.results.length === 1 && func.resultPtr) {
-          const got = watxPtrLayoutName(tailDecl.results[0]);
-          if (got && !ptrCompatible(got, func.resultPtr))
-            ptrError(`return_call ${V(expr[2])}: it returns ptr<${got}>, but ${func.name} is ` +
-              `declared (result ptr<${func.resultPtr}>). A tail call IS this function's result.`, expr);
-        }
-        for (let i = 2; i < (expr.length - 1); i++) compileExpr(expr[i + 1], func, depth, bytes);
-        bytes.byte(tailCalls ? OP.return_call : OP.call);
-        bytes.uleb(callIdx);
-        if (!tailCalls) bytes.push(OP.return_);
-      } else {
-        const e = new Error(
-          `Unknown function '${V(expr[2])}' in return_call in ${func.name}: ` +
-          `no such import, builtin, or user function (typo or missing definition?).`);
-        e.line = watxNodeLine(expr);
-        e.col = watxNodeCol(expr);
-        e.file = watxNodeFile(expr);
-        throw e;
-      }
-      return bytes;
-    }
-
-    // ── func-slot — the table slot index of a handler, as an i32 const ──
-    if (head === 'func-slot') {
-      requireArity(1);
-      const fn = V(expr[2]);
-      const slot = funcSlotMap.get(fn);
-      if (slot === undefined) throw new Error(`Function '${fn}' is not present in any element segment/func-table`);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(slot);
-      return bytes;
-    }
-
-    // ── if ──
-    if (head === 'if') {
-      // (if cond then) or (if cond then else alt) or (if type cond then else alt)
-      let explicitResultType = null;
-      let condIdx = 1;
-      
-      // Check for explicit type annotation, two accepted forms:
-      //   (if f32 cond then else alt)            — bare valtype symbol (incl. v128)
-      //   (if (result i32) cond then else alt)   — wasm-style (result T) clause
-      if (T(expr[2]) === 'symbol' && ['i32','i64','f32','f64','v128'].includes(V(expr[2]))) {
-        explicitResultType = V(expr[2]);
-        condIdx = 2;
-      } else if (Array.isArray(expr[2]) && V(expr[2][1]) === 'result') {
-        // (result T) — take the first declared valtype as the if's block type.
-        // "First" is only ever "only": a second one is a multivalue if, which
-        // the single-byte block type below cannot express.
-        watxRejectMultivalue('if', watxFormSlice(expr[2], 1).map(V), expr[2]);
-        const t = V(expr[2][2]);
-        explicitResultType = ['i32','i64','f32','f64','v128'].includes(t) ? t : 'i32';
-        condIdx = 2;
-      }
-      
-      const condExpr = expr[condIdx + 1];
-      
-      // Find then/else branches
-      let thenExpr = null, elseExpr = null;
-      let restIdx = condIdx + 1;
-      
-      // Look for then branch
-      let sawThenForm = false;
-      if (restIdx < (expr.length - 1)) {
-        if (Array.isArray(expr[restIdx + 1]) && V(expr[restIdx + 1][1]) === 'then') {
-          sawThenForm = true;
-          thenExpr = expr[restIdx + 1].length === 3 ? expr[restIdx + 1][2] : { _multi: expr[restIdx + 1].slice(2) };
-        } else {
-          thenExpr = expr[restIdx + 1];
-        }
-        restIdx++;
-      }
-      
-      // Look for else branch
-      if (restIdx < (expr.length - 1)) {
-        if (V(expr[restIdx + 1]) === 'else' || T(expr[restIdx + 1]) === 'symbol' && V(expr[restIdx + 1]) === 'else') {
-          // bare 'else' keyword — next expr is the else body
-          restIdx++;
-          if (restIdx < (expr.length - 1)) {
-            elseExpr = expr[restIdx + 1];
-            restIdx++;
-          }
-        } else if (Array.isArray(expr[restIdx + 1]) && V(expr[restIdx + 1][1]) === 'else') {
-          elseExpr = expr[restIdx + 1].length === 3 ? expr[restIdx + 1][2] : { _multi: expr[restIdx + 1].slice(2) };
-          restIdx++;
-        } else {
-          // Positional: 4th element (after cond, then) is the else.
-          // NOT standard WAT — the spec form is (else ...) — and REFUSED since
-          // 2026-08-31, the promotion the old warning promised once the closure
-          // had no sites left. It has none.
-          // Only when the then arm was written in the standard (then ...) form:
-          // WATX's own `(if COND A B)` shorthand has no (then ...) either and is a
-          // deliberate, documented WATX spelling, not a mistake to refuse.
-          if (sawThenForm) failPositionalElse(expr, func);
-          elseExpr = expr[restIdx + 1];
-          restIdx++;
-        }
-      }
-
-      // The branches above deliberately accept several spellings, but every
-      // accepted spelling still has to consume the whole form. Before this
-      // check an expression after the recognized else arm simply vanished.
-      if (restIdx !== watxFormLength(expr)) requireArity(restIdx - 1);
-      
-      // Determine block type by checking if branches actually produce values
-      let blockType = VALTYPE.void;
-      if (explicitResultType) {
-        blockType = VALTYPE[explicitResultType] || VALTYPE.i32;
-      } else if (thenExpr && elseExpr) {
-        // Check if branches produce values — only then use i32 block type
-        const thenLastExpr = thenExpr._multi ? thenExpr._multi[thenExpr._multi.length - 1] : thenExpr;
-        const elseLastExpr = elseExpr._multi ? elseExpr._multi[elseExpr._multi.length - 1] : elseExpr;
-        const thenProduces = exprProducesValue(thenLastExpr, func);
-        const elseProduces = exprProducesValue(elseLastExpr, func);
-        if (thenProduces && elseProduces) {
-          blockType = VALTYPE.i32; // both branches produce values — treat as i32 expression
-        }
-        // else: one or both branches are void — keep blockType as void
-      }
-      
-      const isVoidIf = (blockType === VALTYPE.void);
-      
-      // Emit: condition, if, then-body, [else, else-body], end
-      compileExpr(condExpr, func, depth, bytes);
-      bytes.push(OP.if_, blockType);
-      
-      // Push a sentinel label for the if-block scope so that br/br_if
-      // depth calculations correctly count through intervening if blocks
-      func.blockLabels.push('__if__');
-      
-      if (thenExpr) {
-        if (thenExpr._multi) {
-          const multi = thenExpr._multi;
-          for (let mi = 0; mi < multi.length; mi++) {
-            compileExpr(multi[mi], func, depth + 1, bytes);
-            // Drop intermediate values (only keep last if non-void block)
-            if (mi < multi.length - 1 && needsAutoDrop(multi[mi], multi[mi + 1], func)) {
-              bytes.push(OP.drop);
-            } else if (mi === multi.length - 1 && isVoidIf && exprProducesValue(multi[mi], func)) {
-              bytes.push(OP.drop);
-            }
-          }
-        } else {
-          compileExpr(thenExpr, func, depth + 1, bytes);
-          if (isVoidIf && exprProducesValue(thenExpr, func)) {
-            bytes.push(OP.drop);
-          }
-        }
-      }
-      
-      if (elseExpr) {
-        bytes.push(OP.else_);
-        if (elseExpr._multi) {
-          const multi = elseExpr._multi;
-          for (let mi = 0; mi < multi.length; mi++) {
-            compileExpr(multi[mi], func, depth + 1, bytes);
-            // Drop intermediate values (only keep last if non-void block)
-            if (mi < multi.length - 1 && needsAutoDrop(multi[mi], multi[mi + 1], func)) {
-              bytes.push(OP.drop);
-            } else if (mi === multi.length - 1 && isVoidIf && exprProducesValue(multi[mi], func)) {
-              bytes.push(OP.drop);
-            }
-          }
-        } else {
-          compileExpr(elseExpr, func, depth + 1, bytes);
-          if (isVoidIf && exprProducesValue(elseExpr, func)) {
-            bytes.push(OP.drop);
-          }
-        }
-      } else if (!isVoidIf) {
-        // Typed one-armed if: (if i32 cond (then X)) / (if (result i32) cond (then X))
-        // with no else. Wasm requires both arms of a value-typed if to yield the
-        // declared type, so a missing else is an arity error. Synthesize an else
-        // that pushes a typed zero default — the predictable "cond false" value.
-        bytes.push(OP.else_);
-        const rt = explicitResultType || 'i32';
-        if (rt === 'f32') {
-          bytes.byte(OP.f32_const);
-          bytes.f32(0);
-        }
-        else if (rt === 'f64') bytes.push(OP.f64_const, 0, 0, 0, 0, 0, 0, 0, 0);
-        else if (rt === 'i64') {
-          bytes.byte(OP.i64_const);
-          bytes.slebBig(0n);
-        } else {
-          bytes.byte(OP.i32_const);
-          bytes.sleb(0);
-        }
-      }
-
-      func.blockLabels.pop();
-      bytes.push(OP.end);
-      return bytes;
-    }
-
-    // ── block ──
-    if (head === 'block') {
-      const label = V(expr[2])?.startsWith('$') ? V(expr[2]) : null;
-      let bodyStart = label ? 2 : 1;
-      // Migration gap G4: a standard `(block $l (result T) …)` signature. This used to
-      // be unparsed and every LABELED block was forced to void on purpose ("its br
-      // targets do not carry a result value"), which rejected core WAT that `if` had
-      // accepted all along. Both the folded `(result T)` form and the bare-valtype form
-      // `if` takes are honoured here.
-      const declared = blockSignature(expr[bodyStart + 1], head);
-      if (declared !== null) bodyStart++;
-
-      const lastExpr = expr[expr.length - 1];
-      // Without a declared signature the old rule stands: an UNLABELED block yields the
-      // value of its last expression (so it can be used as an if-arm), a LABELED one
-      // stays void.
-      const producesValue = declared !== null
-        || (!label && (expr.length - 1) > bodyStart && exprProducesValue(lastExpr, func));
-      let resultType = VALTYPE.void;
-      if (declared !== null) {
-        resultType = VALTYPE[declared];
-      } else if (producesValue) {
-        const symT = new Map();
-        for (const [nm, arr] of func.localSlots) if (arr && arr.length) symT.set(nm, arr[0].type);
-        resultType = VALTYPE[inferExprType(lastExpr, symT)] || VALTYPE.i32;
-      }
-
-      // Every block opens a wasm label scope, named or not. An unnamed one pushes a
-      // sentinel (as `if` does) so a `$name` branch from inside counts it; skipping it
-      // made `(block $out (block (br $out)))` branch one scope short (2026-12-13).
-      func.blockLabels.push(label || '__block__');
-
-      bytes.push(OP.block, resultType);
-      for (let i = bodyStart; i < (expr.length - 1); i++) {
-        compileExpr(expr[i + 1], func, depth + 1, bytes);
-        const isLast = (i === (expr.length - 1) - 1);
-        // Drop each statement's value; keep only the last one, and only for a
-        // value-producing block.
-        if (needsAutoDrop(expr[i + 1], expr[i + 2], func) && !(isLast && producesValue)) {
-          bytes.push(OP.drop);
-        }
-      }
-      bytes.push(OP.end);
-
-      func.blockLabels.pop();
-      return bytes;
-    }
-
-    // ── loop ──
-    if (head === 'loop') {
-      const label = V(expr[2])?.startsWith('$') ? V(expr[2]) : null;
-      let bodyStart = label ? 2 : 1;
-      // A loop's result is what falls out of the BOTTOM of its body — a `br` to a loop
-      // label jumps to the top and carries the loop's parameters, not its result.
-      const declared = blockSignature(expr[bodyStart + 1], head);
-      if (declared !== null) bodyStart++;
-
-      func.blockLabels.push(label || '__loop__');   // unnamed scopes count too, see block
-
-      bytes.push(OP.loop, declared !== null ? VALTYPE[declared] : VALTYPE.void);
-      for (let i = bodyStart; i < (expr.length - 1); i++) {
-        compileExpr(expr[i + 1], func, depth + 1, bytes);
-        const isLast = (i === (expr.length - 1) - 1);
-        // Drop every statement's value; keep the last one only for a typed loop.
-        if (needsAutoDrop(expr[i + 1], expr[i + 2], func) && !(isLast && declared !== null)) {
-          bytes.push(OP.drop);
-        }
-      }
-      bytes.push(OP.end);
-
-      func.blockLabels.pop();
-      return bytes;
-    }
-
-    // ── br / br_if ──
-    if (head === 'br') {
-      requireArityOneOf(1, 2);
-      const label = V(expr[2]);
-      let labelDepth = 0;
-      if (label?.startsWith('$')) {
-        const idx = func.blockLabels.lastIndexOf(label);
-        if (idx < 0) throw new Error(`Unknown branch label '${label}' in ${func.name}`);
-        labelDepth = func.blockLabels.length - 1 - idx;
-      } else {
-        labelDepth = parseInt(label);
-        if (!Number.isInteger(labelDepth) || labelDepth < 0 || labelDepth >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${label}' in ${func.name}`);
-      }
-      // Standard folded WAT allows a value operand when the target block is typed:
-      // `(br $l VALUE)` (migration gap G4). Without a target signature there is no
-      // operand and nothing is emitted here.
-      if (expr[3] !== undefined) compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(OP.br);
-      bytes.uleb(labelDepth);
-      return bytes;
-    }
-
-    if (head === 'br_if') {
-      // `(br_if $l COND)` is the historical WATX/WAT spelling; `(br_if $l VALUE COND)`
-      // is the standard folded form for a typed target block — the CONDITION is always
-      // the last operand (migration gap G4).
-      let label, condExpr, valueExpr = null;
-      if (T(expr[2]) === 'symbol' && V(expr[2])?.startsWith('$') && (expr.length - 1) > 2) {
-        requireArityOneOf(2, 3);
-        label = V(expr[2]);
-        if ((expr.length - 1) > 3) { valueExpr = expr[3]; condExpr = expr[4]; }
-        else condExpr = expr[3];
-      } else {
-        requireArity(1);
-        label = '0';
-        condExpr = expr[2];
-      }
-
-      let labelDepth = 0;
-      if (label?.startsWith('$')) {
-        const idx = func.blockLabels.lastIndexOf(label);
-        if (idx < 0) throw new Error(`Unknown branch label '${label}' in ${func.name}`);
-        labelDepth = func.blockLabels.length - 1 - idx;
-      } else {
-        labelDepth = parseInt(label);
-        if (!Number.isInteger(labelDepth) || labelDepth < 0 || labelDepth >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${label}' in ${func.name}`);
-      }
-      
-      if (valueExpr !== null) compileExpr(valueExpr, func, depth, bytes);
-      compileExpr(condExpr, func, depth, bytes);
-      bytes.byte(OP.br_if);
-      bytes.uleb(labelDepth);
-      return bytes;
-    }
-
-    // ── br_table ── ORCH GO 2026-08-12, BULK track (COMPILER-REQUESTS.md).
-    // Accepted forms (unconditionally):
-    //   standard folded WAT: (br_table $l0 $l1 ... $default <idx-expr>)
-    //   explicit WATX:       (br_table (labels $l0 $l1 ...) $default <idx-expr>)
-    // Encoding:   0x0E + vec(labelIdx)*N + defaultLabelIdx + <idx on stack>
-    // Semantics:  pop i32 index; if 0<=index<N branch to labels[index], else branch to default.
-    // Reuses the br/br_if label-resolution machinery (blockLabels stack + $name lastIndexOf).
-    // Terminal like br (leaves nothing on stack) -- see exprProducesValue above.
-    if (head === 'br_table') {
-      const firstArg = expr[2];
-      const grouped = Array.isArray(firstArg) && V(firstArg[1]) === 'labels';
-      // The ordinary spelling consumes every operand before its last two as a
-      // target label. The grouped spelling has exactly three operands, so an
-      // expression after its index has no possible meaning and must not vanish.
-      if (grouped) requireArity(3);
-      else requireMinArity(2);
-      const labelNodes = grouped ? firstArg.slice(2) : expr.slice(2, -2);
-      const defaultLabel = V(grouped ? expr[3] : expr[expr.length - 2]);
-      const idxExpr = grouped ? expr[4] : expr[expr.length - 1];
-      if (!defaultLabel) {
-        const e = new Error(`br_table: missing default label`);
-        e.line = watxNodeLine(expr); e.col = watxNodeCol(expr); e.file = watxNodeFile(expr);
-        throw e;
-      }
-      if (!idxExpr) {
-        const e = new Error(`br_table: missing index expression (position 3 in the form)`);
-        e.line = watxNodeLine(expr); e.col = watxNodeCol(expr); e.file = watxNodeFile(expr);
-        throw e;
-      }
-      // Label -> depth resolver, same rules and errors as br/br_if. It used to
-      // return depth 0 for a `$name` no open scope carries and for a numeric depth
-      // that does not parse or is out of range, so a typo branched to the
-      // innermost scope instead of failing (2026-12-13).
-      function resolveDepth(lab) {
-        if (typeof lab === 'string' && lab.startsWith('$')) {
-          const idx = func.blockLabels.lastIndexOf(lab);
-          if (idx < 0) throw new Error(`Unknown branch label '${lab}' in ${func.name}`);
-          return func.blockLabels.length - 1 - idx;
-        }
-        const d = parseInt(lab);
-        if (!Number.isInteger(d) || d < 0 || d >= func.blockLabels.length + depth) throw new Error(`Invalid branch depth '${lab}' in ${func.name}`);
-        return d;
-      }
-      const targetDepths = [];
-      for (const labelNode of labelNodes) {
-        targetDepths.push(resolveDepth(V(labelNode)));
-      }
-      const defaultDepth = resolveDepth(defaultLabel);
-      // Emit: <idx-expr>, then 0x0E, vec-count(ULEB), each label depth(ULEB), default depth(ULEB).
-      compileExpr(idxExpr, func, depth, bytes);
-      bytes.push(0x0E);
-      bytes.uleb(targetDepths.length);
-      for (const d of targetDepths) bytes.uleb(d);
-      bytes.uleb(defaultDepth);
-      return bytes;
-    }
-
-    // ── return ──
-    if (head === 'return') {
-      requireArityOneOf(0, 1);
-      if (expr[2]) {
-        // Only the EXPLICIT return is checked. A fall-through result rests on
-        // "the type of the last body expression", which this compiler treats as
-        // approximate everywhere else (checkTypes only warns about it), and a
-        // hard error resting on an approximation is a false positive waiting.
-        ptrCheck(expr[2], func.resultPtr, func, `return from ${func.name}`, expr);
-        compileExpr(expr[2], func, depth, bytes);
-      }
-      bytes.push(OP.return_);
-      return bytes;
-    }
-
-    // ── drop ──
-    if (head === 'drop') {
-      // `(drop)` is the stacked spelling: it consumes the value already left
-      // by the preceding expression. `(drop VALUE)` is the folded spelling.
-      requireArityOneOf(0, 1);
-      if (expr[2]) compileExpr(expr[2], func, depth, bytes);
-      bytes.push(OP.drop);
-      return bytes;
-    }
-    
-    // ── nop ──
-    if (head === 'nop') {
-      requireArity(0);
-      bytes.push(OP.nop);
-      return bytes;
-    }
-
-    // ── select ──
-    if (head === 'select') {
-      requireArity(3);
-      compileExpr(expr[2], func, depth, bytes);
-      compileExpr(expr[3], func, depth, bytes);
-      compileExpr(expr[4], func, depth, bytes);
-      bytes.push(OP.select);
-      return bytes;
-    }
-    
-    // ── memory.size / memory.grow ──
-    if (head === 'memory.size') {
-      requireArity(0);
-      bytes.push(OP.memory_size, 0x00);
-      return bytes;
-    }
-    if (head === 'memory.grow') {
-      requireArity(1);
-      compileExpr(expr[2], func, depth, bytes);
-      bytes.push(OP.memory_grow, 0x00);
-      return bytes;
-    }
-
-    // ── begin — sequence of expressions ──
-    if (head === 'begin') {
-      for (let i = 1; i < (expr.length - 1); i++) {
-        compileExpr(expr[i + 1], func, depth, bytes);
-        // Drop intermediate values (only keep last)
-        if (i < (expr.length - 1) - 1 && needsAutoDrop(expr[i + 1], expr[i + 2], func)) {
-          bytes.push(OP.drop);
-        }
-      }
-      return bytes;
-    }
-
-    // ── with-region ──
-    if (head === 'with-region') {
-      requireMinArity(2);
-      const regionName = V(expr[2]);
-      const regionSpec = expr[3];
-      let regionSize = 4096;
-      
-      if (Array.isArray(regionSpec)) {
-        const kind = V(regionSpec[1]);
-        if (regionSpec[2]) {
-          regionSize = parseInt(V(regionSpec[2])) || 4096;
-        }
-      } else if (T(regionSpec) === 'number') {
-        regionSize = parseInt(V(regionSpec)) || 4096;
-      }
-      
-      // Call region_enter(size) → handle
-      bytes.byte(OP.i32_const);
-      bytes.sleb(regionSize);
-      bytes.byte(OP.call);
-      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_ENTER));
-      bytes.push(OP.drop); // drop the handle for now
-      
-      // Compile body
-      for (let i = 3; i < (expr.length - 1); i++) {
-        compileExpr(expr[i + 1], func, depth, bytes);
-        if (i < (expr.length - 1) - 1 && needsAutoDrop(expr[i + 1], expr[i + 2], func)) bytes.push(OP.drop);
-      }
-      
-      // Call region_exit()
-      bytes.byte(OP.call);
-      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_EXIT));
-      
-      return bytes;
-    }
-
-    // ── region.addr / region.size / region.end ──
-    // The offset-checked complement to bare-symbol base resolution. A bare
-    // `$NAME` already emits the base, but it carries no offset and therefore
-    // nothing to check; `(region.addr $NAME 0x400)` is where a CONSTANT offset
-    // becomes visible to bounds checking. It compiles to exactly one i32.const
-    // — the identical bytes the raw hex literal emits — so adopting it costs
-    // nothing at runtime and is a pure compile-time gain.
-    if (head === 'region.addr' || head === 'region.size' || head === 'region.end') {
-      bytes.byte(OP.i32_const);
-      bytes.sleb(regionConstValue(expr));
-      return bytes;
-    }
-
-    // ── region.alloc ──
-    if (head === 'region.alloc') {
-      requireArity(2);
-      const layoutName = V(expr[3]);
-      const size = lookupLayout(layoutName, 'region.alloc', expr[3], expr).totalSize;
-
-      bytes.byte(OP.i32_const);
-      bytes.sleb(size);
-      bytes.byte(OP.call);
-      bytes.uleb(funcIndexMap.get(BUILTIN_REGION_ALLOC));
-      return bytes;
-    }
-
-    // ── store.field ──
-    if (head === 'store.field') {
-      requireArity(4);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const ptrExpr = expr[4];
-      const valExpr = expr[5];
-      
-      const info = lookupLayout(layoutName, 'store.field', expr[2], expr);
-      const field = lookupField(info, fieldName, 'store.field', expr[3], expr);
-      ptrCheck(ptrExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      // A pointer FIELD has a pointee too, and storing the wrong record into
-      // one launders it: every later reader of that field trusts the
-      // declaration. Reported by review of 1fe7824c -- the base was checked and
-      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
-      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
-               `${head} ${layoutName}.${fieldName} value`, expr);
-      const offset = field.offset;
-      const fieldType = field.type;
-
-      // ptr + offset — unless the offset is riding in the memarg instead
-      compileExpr(ptrExpr, func, depth, bytes);
-      if (offset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(offset);
-        bytes.push(OP.i32_add);
-      }
-
-      // value
-      compileExpr(valExpr, func, depth, bytes);
-
-      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? offset : 0);
-
-      // store.field evaluates to 0 — in the WATX dialect, where every form is an
-      // expression. NOT under standardWat, where a store is a statement: the
-      // plain `i32.store` path below carries the same `!standardWat` guard, and
-      // needsAutoDrop() deliberately returns false for any head containing
-      // "store" in that dialect, so an unguarded value here is never dropped and
-      // leaks onto the stack. A store in a void function then fails
-      // WebAssembly.validate outright. Wave 0 of
-      // docs/watx-layout-migration-design.md; it survived because nothing in the
-      // tree used a layout op at all.
-      if (!standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-
-    // ── load.field ──
-    if (head === 'load.field') {
-      requireArity(3);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const ptrExpr = expr[4];
-      
-      const info = lookupLayout(layoutName, 'load.field', expr[2], expr);
-      const field = lookupField(info, fieldName, 'load.field', expr[3], expr);
-      ptrCheck(ptrExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      const offset = field.offset;
-      const fieldType = field.type;
-
-      compileExpr(ptrExpr, func, depth, bytes);
-      if (offset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(offset);
-        bytes.push(OP.i32_add);
-      }
-
-      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? offset : 0);
-      return bytes;
-    }
-
-    // ── store.elem — array element store ──
-    if (head === 'store.elem') {
-      requireArity(5);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const baseExpr = expr[4];
-      const indexExpr = expr[5];
-      const valExpr = expr[6];
-      
-      const info = lookupLayout(layoutName, 'store.elem', expr[2], expr);
-      const field = lookupField(info, fieldName, 'store.elem', expr[3], expr);
-      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      // A pointer FIELD has a pointee too, and storing the wrong record into
-      // one launders it: every later reader of that field trusts the
-      // declaration. Reported by review of 1fe7824c -- the base was checked and
-      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
-      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
-               `${head} ${layoutName}.${fieldName} value`, expr);
-      const fieldOffset = field.offset;
-      const fieldType = field.type;
-      const structSize = info.totalSize;
-
-      // base + index * structSize + fieldOffset
-      compileExpr(baseExpr, func, depth, bytes);
-      compileExpr(indexExpr, func, depth, bytes);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(structSize);
-      bytes.push(OP.i32_mul);
-      bytes.push(OP.i32_add);
-      if (fieldOffset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(fieldOffset);
-        bytes.push(OP.i32_add);
-      }
-
-      compileExpr(valExpr, func, depth, bytes);
-
-      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? fieldOffset : 0);
-
-      // store.elem evaluates to 0 in the WATX dialect only — see store.field.
-      if (!standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-
-    // ── load.elem — array element load ──
-    if (head === 'load.elem') {
-      requireArity(4);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const baseExpr = expr[4];
-      const indexExpr = expr[5];
-      
-      const info = lookupLayout(layoutName, 'load.elem', expr[2], expr);
-      const field = lookupField(info, fieldName, 'load.elem', expr[3], expr);
-      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      const fieldOffset = field.offset;
-      const fieldType = field.type;
-      const structSize = info.totalSize;
-
-      compileExpr(baseExpr, func, depth, bytes);
-      compileExpr(indexExpr, func, depth, bytes);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(structSize);
-      bytes.push(OP.i32_mul);
-      bytes.push(OP.i32_add);
-      if (fieldOffset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(fieldOffset);
-        bytes.push(OP.i32_add);
-      }
-
-      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? fieldOffset : 0);
-      return bytes;
-    }
-
-    // ── store.field-elem — store element `idx` of an ARRAY FIELD inside a struct ──
-    // (store.field-elem Layout field base idx val) -> mem[base + fieldOffset + idx*stride] = val.
-    // Distinct from store.elem (which strides by the WHOLE struct size for arrays-of-structs); this
-    // strides by the field's own element stride, for a `(field name type count [stride])` array member.
-    if (head === 'store.field-elem') {
-      requireArity(5);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const baseExpr = expr[4];
-      const indexExpr = expr[5];
-      const valExpr = expr[6];
-
-      const info = lookupLayout(layoutName, 'store.field-elem', expr[2], expr);
-      const field = lookupField(info, fieldName, 'store.field-elem', expr[3], expr);
-      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      // A pointer FIELD has a pointee too, and storing the wrong record into
-      // one launders it: every later reader of that field trusts the
-      // declaration. Reported by review of 1fe7824c -- the base was checked and
-      // the VALUE was not, so `(store.field L p (ptr) wrong)` compiled.
-      ptrCheck(valExpr, watxPtrLayoutName(field.type) || null, func,
-               `${head} ${layoutName}.${fieldName} value`, expr);
-      const fieldOffset = field.offset;
-      const fieldType = field.type;
-      const stride = field.stride ?? sizeOfType(fieldType);
-
-      compileExpr(baseExpr, func, depth, bytes);
-      if (fieldOffset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(fieldOffset);
-        bytes.push(OP.i32_add);
-      }
-      compileExpr(indexExpr, func, depth, bytes);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(stride);
-      bytes.push(OP.i32_mul);
-      bytes.push(OP.i32_add);
-
-      compileExpr(valExpr, func, depth, bytes);
-
-      emitLayoutAccess(bytes, fieldType, true, layoutMemarg ? fieldOffset : 0);
-
-      // store.field-elem evaluates to 0 in the WATX dialect only — see store.field.
-      if (!standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
-    }
-
-    // ── load.field-elem — load element `idx` of an ARRAY FIELD inside a struct ──
-    if (head === 'load.field-elem') {
-      requireArity(4);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const baseExpr = expr[4];
-      const indexExpr = expr[5];
-
-      const info = lookupLayout(layoutName, 'load.field-elem', expr[2], expr);
-      const field = lookupField(info, fieldName, 'load.field-elem', expr[3], expr);
-      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      const fieldOffset = field.offset;
-      const fieldType = field.type;
-      const stride = field.stride ?? sizeOfType(fieldType);
-
-      compileExpr(baseExpr, func, depth, bytes);
-      if (fieldOffset > 0 && !layoutMemarg) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(fieldOffset);
-        bytes.push(OP.i32_add);
-      }
-      compileExpr(indexExpr, func, depth, bytes);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(stride);
-      bytes.push(OP.i32_mul);
-      bytes.push(OP.i32_add);
-
-      emitLayoutAccess(bytes, fieldType, false, layoutMemarg ? fieldOffset : 0);
-      return bytes;
-    }
-
-    // ── elem-addr — ADDRESS of element `idx` of an array field (load.field-elem minus the final load) ──
-    // (elem-addr Layout field base idx) -> base + offset-of(field) + idx*stride, as an i32 address.
-    // For sites that compute a register/matrix base address then do their own lane arithmetic off it
-    // (B's ~311 NEON `800 + rn*16` sites; RES Gl2State matrix-element addresses) -- keeps the offset+
-    // stride compile-time/layout-typed without forcing a load of the element's declared width.
-    if (head === 'elem-addr') {
-      requireArity(4);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const baseExpr = expr[4];
-      const indexExpr = expr[5];
-
-      const info = lookupLayout(layoutName, 'elem-addr', expr[2], expr);
-      const field = lookupField(info, fieldName, 'elem-addr', expr[3], expr);
-      ptrCheck(baseExpr, layoutName, func, `${head} ${layoutName}.${fieldName}`, expr);
-      const fieldOffset = field.offset;
-      const stride = field.stride ?? sizeOfType(field.type);
-
-      compileExpr(baseExpr, func, depth, bytes);
-      if (fieldOffset > 0) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(fieldOffset);
-        bytes.push(OP.i32_add);
-      }
-      compileExpr(indexExpr, func, depth, bytes);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(stride);
-      bytes.push(OP.i32_mul);
-      bytes.push(OP.i32_add);
-      return bytes;
-    }
-
-    // ── (cast ptr<Layout> EXPR) — Tier 3 of docs/watx-typed-pointers-design.md ──
-    //
-    // In the default build this emits NOTHING of its own: the value of EXPR
-    // passes through untouched, and the whole form's contribution is to the
-    // static pointer type (ptrTypeOf). Adding a cast to a working file must not
-    // change one byte of the module — that is the oracle this tier is held to.
-    //
-    // Its worth is that the claim is now WRITTEN somewhere a reader and a grep
-    // can find it, at the one point where a bare i32 becomes a typed record,
-    // instead of being implicit in the whole call graph. --checked-casts turns
-    // the claim into a runtime tag check for a tagged layout-union variant.
-    if (head === 'cast') {
-      requireArity(2);
-      // `expr`, not `expr[2]`: an atom is an interned primitive string and
-      // carries no source metadata, so a diagnostic anchored to one comes out at
-      // line 0. The enclosing FORM is what has the location.
-      const target = ptrDeclaredLayout(V(expr[2]), `(cast ${V(expr[2])} ...)`, expr);
-      if (!target)
-        ptrError(`(cast ${V(expr[2])} ...) in ${func.name}: a cast target must be a ` +
-          `pointer type — write (cast ptr<LayoutName> EXPR).`, expr);
-      const check = checkedCasts ? castTagCheck(target) : null;
-      if (!check) {
-        compileExpr(expr[3], func, depth, bytes);
-        return bytes;
-      }
-      // Checked build only. Fail fast on a mismatched tag, in the emulator's own
-      // spirit: a stub that returns a plausible wrong record is worse than a
-      // crash that names the problem.
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(OP.local_tee);
-      bytes.uleb(castScratchLocal(func));
-      emitLayoutAccess(bytes, check.tagType, false, check.tagOffset);
-      bytes.byte(OP.i32_const);
-      bytes.sleb(check.tagValues[0]);
-      bytes.push(OP.i32_ne);
-      for (let k = 1; k < check.tagValues.length; k++) {
-        bytes.byte(OP.local_get);
-        bytes.uleb(castScratchLocal(func));
-        emitLayoutAccess(bytes, check.tagType, false, check.tagOffset);
-        bytes.byte(OP.i32_const);
-        bytes.sleb(check.tagValues[k]);
-        bytes.push(OP.i32_ne);
-        bytes.push(OP.i32_and);
-      }
-      bytes.byte(OP.if_);
-      bytes.byte(VALTYPE.void);
-      bytes.push(OP.unreachable);
-      bytes.push(OP.end);
-      bytes.byte(OP.local_get);
-      bytes.uleb(castScratchLocal(func));
-      return bytes;
-    }
-
-    // ── size-of ──
-    if (head === 'size-of') {
-      requireArity(1);
-      const layoutName = V(expr[2]);
-      const size = lookupLayout(layoutName, 'size-of', expr[2], expr).totalSize;
-      bytes.byte(OP.i32_const);
-      bytes.sleb(size);
-      return bytes;
-    }
-
-    // ── offset-of ──
-    if (head === 'offset-of') {
-      requireArity(2);
-      const layoutName = V(expr[2]);
-      const fieldName = V(expr[3]);
-      const info = lookupLayout(layoutName, 'offset-of', expr[2], expr);
-      const offset = lookupField(info, fieldName, 'offset-of', expr[3], expr).offset;
-      bytes.byte(OP.i32_const);
-      bytes.sleb(offset);
-      return bytes;
-    }
-
-    // ── Standard scalar memory operations, including offset=/align= memargs ──
-    {
-      const loads = WATX_LOAD_OPS || (WATX_LOAD_OPS = {
-        'i32.load':[OP.i32_load,2], 'i64.load':[OP.i64_load,3], 'f32.load':[OP.f32_load,2], 'f64.load':[OP.f64_load,3],
-        'i32.load8_s':[OP.i32_load8_s,0], 'i32.load8_u':[OP.i32_load8_u,0],
-        'i32.load16_s':[OP.i32_load16_s,1], 'i32.load16_u':[OP.i32_load16_u,1],
-        'i64.load8_s':[OP.i64_load8_s,0], 'i64.load8_u':[OP.i64_load8_u,0],
-        'i64.load16_s':[OP.i64_load16_s,1], 'i64.load16_u':[OP.i64_load16_u,1],
-        'i64.load32_s':[OP.i64_load32_s,2], 'i64.load32_u':[OP.i64_load32_u,2],
-      });
-      const stores = WATX_STORE_OPS || (WATX_STORE_OPS = {
-        'i32.store':[OP.i32_store,2], 'i64.store':[OP.i64_store,3], 'f32.store':[OP.f32_store,2], 'f64.store':[OP.f64_store,3],
-        'i32.store8':[OP.i32_store8,0], 'i32.store16':[OP.i32_store16,1],
-        'i64.store8':[OP.i64_store8,0], 'i64.store16':[OP.i64_store16,1], 'i64.store32':[OP.i64_store32,2],
-      });
-      if (loads[head] || stores[head]) {
-        const ma = parseMemarg(expr, 1, head, (loads[head] || stores[head])[1], false);
-        requireArity(ma.next + (stores[head] ? 1 : 0));
-        let operand = ma.next;
-        const offset = ma.offset, align = ma.align;
-        if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
-        compileExpr(expr[(operand++) + 1], func, depth, bytes);
-        if (stores[head]) {
-          if (!expr[operand + 1]) throw new Error(`${head} is missing its value operand`);
-          compileExpr(expr[operand + 1], func, depth, bytes);
-        }
-        const spec = loads[head] || stores[head];
-        bytes.byte(spec[0]);
-        bytes.uleb(align);
-        bytes.uleb(offset);
-        if (stores[head] && !standardWat) {
-          bytes.byte(OP.i32_const);
-          bytes.sleb(0);
-        }
-        return bytes;
-      }
-    }
-
-    // ── Atomic memory operations (WebAssembly threads proposal, 0xFE prefix) ──
-    // Migration gap G1: this family was absent entirely — the string `atomic` did not
-    // occur anywhere in this file — while Wine-Assembly's own closure has 144 atomic
-    // sites over an imported `shared` memory. The whole standard family is implemented,
-    // not the subset one tree happens to use: a partial opcode table is exactly the
-    // failure mode that makes an unknown-but-valid form vanish silently.
-    //
-    // Encoding: 0xFE + ULEB(subop) + ULEB(align log2) + ULEB(offset), with the operands
-    // pushed first — address, then (for stores/rmw) the value, then (for cmpxchg and the
-    // wait ops) the second value. `atomic.fence` is the one form with no memarg: it
-    // carries a single 0x00 immediate naming the memory order.
-    //
-    // Natural alignment is REQUIRED here, unlike the non-atomic accesses where align= is
-    // only a hint — see parseMemarg's `requireNatural`.
-    {
-      const atomics = WATX_ATOMIC_OPS || (WATX_ATOMIC_OPS = (function () {
-        const tbl = {};
-        const put = (name, op, align, args, store) => { tbl[name] = { op, align, args, store: !!store }; };
-        put('memory.atomic.notify', 0x00, 2, 1, false);
-        put('memory.atomic.wait32', 0x01, 2, 2, false);
-        put('memory.atomic.wait64', 0x02, 3, 2, false);
-        put('atomic.fence',         0x03, 0, 0, false);
-        for (const [n, o, a] of [
-          ['i32.atomic.load',      0x10, 2], ['i64.atomic.load',     0x11, 3],
-          ['i32.atomic.load8_u',   0x12, 0], ['i32.atomic.load16_u', 0x13, 1],
-          ['i64.atomic.load8_u',   0x14, 0], ['i64.atomic.load16_u', 0x15, 1],
-          ['i64.atomic.load32_u',  0x16, 2],
-        ]) put(n, o, a, 0, false);
-        for (const [n, o, a] of [
-          ['i32.atomic.store',     0x17, 2], ['i64.atomic.store',    0x18, 3],
-          ['i32.atomic.store8',    0x19, 0], ['i32.atomic.store16',  0x1A, 1],
-          ['i64.atomic.store8',    0x1B, 0], ['i64.atomic.store16',  0x1C, 1],
-          ['i64.atomic.store32',   0x1D, 2],
-        ]) put(n, o, a, 1, true);
-        // The seven rmw families occupy 0x1E..0x4E as seven consecutive width groups
-        // each, in this exact order. The narrow widths carry a `_u` suffix.
-        const widths = [
-          ['i32.atomic.rmw.',   2], ['i64.atomic.rmw.',   3],
-          ['i32.atomic.rmw8.',  0], ['i32.atomic.rmw16.', 1],
-          ['i64.atomic.rmw8.',  0], ['i64.atomic.rmw16.', 1],
-          ['i64.atomic.rmw32.', 2],
-        ];
-        let op = 0x1E;
-        for (const kind of ['add', 'sub', 'and', 'or', 'xor', 'xchg', 'cmpxchg']) {
-          for (let w = 0; w < widths.length; w++) {
-            put(widths[w][0] + kind + (w >= 2 ? '_u' : ''), op++, widths[w][1],
-                kind === 'cmpxchg' ? 2 : 1, false);
-          }
-        }
-        return tbl;
-      })());
-      const aspec = atomics[head];
-      if (aspec) {
-        if (head === 'atomic.fence') {
-          requireArity(0);
-          bytes.byte(0xFE);
-          bytes.uleb(aspec.op);
-          bytes.byte(0x00);
-          return bytes;
-        }
-        const ma = parseMemarg(expr, 1, head, aspec.align, true);
-        requireArity(ma.next + aspec.args);
-        let operand = ma.next;
-        if (!expr[operand + 1]) throw new Error(`${head} is missing its address operand`);
-        compileExpr(expr[(operand++) + 1], func, depth, bytes);
-        for (let k = 0; k < aspec.args; k++) {
-          if (!expr[operand + 1]) {
-            throw new Error(`${head} is missing operand ${k + 1} of ${aspec.args} after the address`);
-          }
-          compileExpr(expr[(operand++) + 1], func, depth, bytes);
-        }
-        bytes.byte(0xFE);
-        bytes.uleb(aspec.op);
-        bytes.uleb(ma.align);
-        bytes.uleb(ma.offset);
-        // Legacy WATX convention: a store yields i32 0 so expression trees compose.
-        // Standard-WAT mode leaves the stack alone, matching the scalar stores above.
-        if (aspec.store && !standardWat) {
-          bytes.byte(OP.i32_const);
-          bytes.sleb(0);
-        }
-        return bytes;
-      }
-    }
-
-    // ── global.get / global.set ──
-    if (head === 'global.get') {
-      requireArity(1);
-      const name = V(expr[2]);
-      const globalIdx = /^\d+$/.test(name || '') ? parseInt(name) : globalIndexMap.get(name);
-      if (globalIdx === undefined || globalIdx >= globalSpace.length) throw new Error(`Unknown global '${name}' in ${func.name}`);
-      bytes.byte(OP.global_get);
-      bytes.uleb(globalIdx);
-      return bytes;
-    }
-    if (head === 'global.set') {
-      requireArity(2);
-      const name = V(expr[2]);
-      const globalIdx = /^\d+$/.test(name || '') ? parseInt(name) : globalIndexMap.get(name);
-      if (globalIdx === undefined || globalIdx >= globalSpace.length) throw new Error(`Unknown global '${name}' in ${func.name}`);
-      // An IMMUTABLE import is refused here for the same reason a defined one
-      // is: the engine would reject the module at validation with a byte offset
-      // instead of a line, and the host cannot make it writable from its side.
-      if (!globalSpace[globalIdx].mutable) throw new Error(`Cannot set immutable global '${name}'`);
-      if (!expr[3]) throw new Error(`global.set for '${name}' is missing a value`);
-      compileExpr(expr[3], func, depth, bytes);
-      bytes.byte(OP.global_set);
-      bytes.uleb(globalIdx);
-      if (!standardWat) {
-        bytes.byte(OP.i32_const);
-        bytes.sleb(0);
-      }
-      return bytes;
     }
 
     // ── Unknown head — a form whose head is not a known op/keyword/builtin, not a (call ...), and

@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 // WATX compiler loader (Node).
-// Loads the vendored browser-global compiler stages into a vm
-// context and re-exports compile() + helpers as CommonJS.
+// Loads the vendored browser-global compiler stages into one
+// function scope and re-exports compile() + helpers as CommonJS.
 // Source: watx.berrry.app (canvas runtime intentionally not vendored).
 // ═══════════════════════════════════════════════════════════════
 const fs = require('fs');
@@ -23,18 +23,18 @@ const quietConsole = {
   warn: (...a) => process.stderr.write('[watx] ' + a.join(' ') + '\n'),
   error: (...a) => process.stderr.write('[watx] ' + a.join(' ') + '\n'),
 };
-const ctx = {
-  console: quietConsole,
-  TextEncoder, TextDecoder,
-  Float32Array, Float64Array, Uint8Array, ArrayBuffer,
-  Map, Set, RegExp, Array, Object, String, Number, Math,
-  Promise, Date, setTimeout, clearTimeout, setImmediate,
-  parseInt, parseFloat, isNaN,
-};
-vm.createContext(ctx);
-for (const f of FILES) {
-  vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
-}
+// The stages share one scope, as they do in a browser. That scope is an ordinary
+// function, NOT a vm.createContext sandbox: a sandbox's top-level names live on
+// an intercepted global, so every cross-function call in the compiler paid a
+// slow global lookup (about 40% of a full runtime compile).
+const EXPORTS = [
+  'createFrontendReuse', 'compile', 'compileAsync', 'tokenize', 'parseSexpr',
+  'parseSource', 'watxSourceTextFromBytes', 'watxNodeFile', 'watxNodeLine', 'watxNodeCol',
+];
+const bundle = FILES.map(f => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n');
+const ctx = vm.runInThisContext(
+  `(function (console) {${bundle}\nreturn { ${EXPORTS.join(', ')} };\n})`,
+  { filename: 'watx-src-bundle.js' })(quietConsole);
 
 module.exports = {
   createFrontendReuse: ctx.createFrontendReuse,
