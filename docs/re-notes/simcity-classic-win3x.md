@@ -303,3 +303,26 @@ pending real-Windows sound reference7940 remain unchanged.
 ## 2027-01-01 Coal/Nuclear owner selection notifications
 
 [The concrete RMTOOLS selection-contract repair](simcity-power-menu-selection-20261231.md) follows the original button's WM_INITMENU/WM_MENUSELECT handlers through its parent WM_COMMAND/0410 tool commit. The current thunk already preserves flags and posts WM_COMMAND; missing synchronous initialization and selected/closing notifications are the reproduced defect. Published `c7d51d7e4` passes the public-NE regression on both shipped variants (34 focused popup cases) and normal locked Node24 FULL after the required callback lifetime review. Original2240 coordinates target the entries correctly. A separately granted fresh local original using shipped `da57c0bd` proves both Coal/Nuclear tool selection, visible plant construction and exact $3,000/$5,000 charges ($20,000 to $12,000). The first Coal map click only activates the map; the second builds it. This resolves the selection/charge blocker. Power connections and powered growth remain open. Ordinary File Exit reaches confirmation, but the run hits its 200,000-batch bound before Yes is acknowledged; CLI code0 is not normal Quit, queue/native/operator finish fails and no retry is made. Complete log EOF/gzip/fsync and leak-free cleanup are retained; no box or performance claim. The earlier2240 failed powered-city outcome remains historical.
+
+## 2027-01-02 earned-city restore and incomplete busy capture
+
+[The1252 follow-up](simcity-earned-busy-replay-20270102.md) publishes the exact
+host-output binding repair `a5834e68c`: legacy snapshots may use fresh
+`--save-vfs` export destinations while guest mounts, filters and execution
+settings remain guarded. Seven focused tests, normal locked Node24 FULL and
+maintained exact6763 A/C/R full memory/all6311 globals/all HOST/chunk/PNG
+restore equivalence pass on original472a/aa89 and all168 P0 inputs.
+
+Ordinary restored-city play advances November1905→July1906, accepts the fiscal
+budget, shows changed residential/commercial development and a$10 road charge,
+then saves a genuine27,248-byte city and quiet11534 capsule. The new capsule
+has26 fully verified container chunks; its runtime restore remains UNVERIFIED.
+The authored invalid read-only eval closes the first original failed.
+The second original boots with live GDI presentation, ordinarily imports/loads
+those exact new city bytes and visibly reaches August1906. Its authored
+step4800 exceeds the caller's30-second total ACK deadline before recording
+start12000: completion UNKNOWN, finalMark=false/zero crossings, no replay or
+suite candidate. Both scopes are closed/native1/no leak/all owned PIDs absent;
+ordinary Exit and finish both FAIL. No third original, stale-endpoint contact,
+performance/audio claim, canonical-corpus overwrite or benchmark box occurs.
+Sound and the real-Windows reference remain independently OPEN.
