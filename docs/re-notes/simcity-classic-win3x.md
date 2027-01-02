@@ -1,5 +1,15 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 RectVisible follow-up: [single-operation descriptor reuse, tested then withdrawn](simcity-rectvisible-resolution-20270102.md).
+Public-native tail/compat223-call checks reduce steady window RectVisible
+geometry queries20→5 while preserving mapping, clips and full Wasm continuation.
+The ONE affected original accepts8033 then ctl192 step1 exceeds unchanged30s;
+late stdout8034 remains unaccepted. No8050/END/normalQuit/strict replay. Candidate
+and test retained as patches and withdrawn; normal lockedFULL restores472a-aa89
+and all168 Git-exact inputs. Observed failed-interval fill/text callers and9ms
+svc_flush scan-wait bracket are scoped observations, with74lost/8unavailable
+progress samples explicit; no CPU or successful repair claim.
+
 January 2 native geometry follow-up: [actual callers and withdrawn narrow candidate](simcity-gdi-window-origin-20270102.md).
 Current-Wasm/public-GDI fixtures identify redundant top-level descriptor origins
 (240→48 queries per24 operations), but the ONE affected original still stops
