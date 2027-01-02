@@ -2667,3 +2667,21 @@ Respawn, Save & Exit, native quit and worker retirement succeeded. No 512 MiB
 guest backing store remained in the post-game heap. Late sliceDone messages
 still appeared after exit. See `scratch/runs/20261223-d2-quiet/`, especially
 `win-d3d-pack.json`, `win-d3d-pack2.json`, `resources.jsonl` and `roots.txt`.
+
+### 2027-01-01: fps check on the New Year build
+
+Run `scratch/runs/20270101-d2-fps/` (wasm md5 1f69b83a, emulator sources of
+43b82af2e). Visible muted Chrome, Direct3D, Threads, fresh Barbarian, one run.
+The game caps itself at 25 fps, a 40 ms frame.
+
+| Scene | fps | guest ms/present | p99 gap ms | load average |
+|---|---|---|---|---|
+| Camp, standing / running | 25.0 / 24.9 | 22.2 / 20.0 | 51 / 69 | 7-9 |
+| Camp, exploring (11 windows of about 13 s) | 24.4-25.0 | 21.7-25.6 | 75-93 | 5-8 |
+| Blood Moor, six windows, a few fights | 24.4-24.9 | 18.6-22.4 | 77-89 | 6-7 |
+| Blood Moor, five windows, a few fights | 22.8-24.0 | 22.5-29.7 | 102-137 | 15-25 |
+| Cold Plains, one window | 23.8 | 25.0 | 103 | 20 |
+
+The lower rows coincide with other work on the laptop, so they do not show that
+the scene costs more. No large pack was met; the December pack rows stand.
+`explore.cjs` pauses the page (WineFrozen) when it ends: unpause before reuse.
