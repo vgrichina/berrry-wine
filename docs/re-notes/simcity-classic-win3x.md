@@ -1,11 +1,19 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
-January 2 Coal-placement follow-up: [fresh caller failure before gameplay](simcity-coal-placement-20270102.md).
-The `1135` original closed at batch zero after the author's nonpersistent-stdin
-client invocation triggered cancellation. It establishes no map/tool consumption,
-construction, Save/reload or ordinary Exit; no emulator defect or unchanged
-retry is claimed. Both `1112` failures and the preparation-only `1125` stop
-remain preserved. Current Coal diagnosis and powered commercial growth remain open.
+
+January 2 current-source follow-up: [guarded TTY launch, powered commercial growth,
+ordinary Save/reload and normal Exit PASS](simcity-coal-placement-20270102.md).
+Fresh `1145` on unchanged runtime472a corrects the run-local launcher before
+allocation: actual stdin.isTTY positive and non-TTY/no-allocation negative pass,
+with EOF/cancellation preserved. Ordinary held gestures select Coal, establish
+obstructed-tree refusals, then construct on clear ground ($20,000 → $17,000).
+R/I development and the commercial zone below the plant visibly grow by
+October1905. Ordinary Save As/Load restore the earned city; the 27,248-byte
+root save, post-Load export and exit export match SHA-256 `4ca5b7d9…`.
+Actual ordinary Exit0/client0/native0/null/no termination/leak, awaited maintained
+finish, pipe EOF/gzip/fsync and all owned PIDs absent pass at59769 batches.
+No emulator source edit or sound/performance claim. Earlier `1135` remains a
+batch-zero non-TTY/EOF caller failure; earlier failed scopes are preserved.
 
 Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup, complete-MOUSE and complete KEY modifier/side-state observation repairs are published through `3a130fd4`. Fresh current-source original15732 passes ordinary uppercase filename entry, loads RIVER in December1901 with funds19,390, and visibly advances to May1902. After an ordinary power-tool click, the next capture fails closed on `mouse settlement deadline`. Original15732, prior18116 and prior35525 remain **CLOSED FAIL**; power selection/placement, powered growth, Save/reload, normal Exit/two full RAW censuses/one actual awaited finish remain unproved. Sound7940 and busy/perf remain open.
 
