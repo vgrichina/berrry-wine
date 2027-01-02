@@ -1,5 +1,17 @@
 # Captain Claw Demo
 
+## Main-thread preload: upper traversal and full ordinary Quit (2027-01-02)
+
+[Fresh1555](claw-mainthread-onward-20270102.md) uses the corrected main-thread
+preload with the maintained1545 caller and genuinely restores earned2525.
+Combat removes the adjacent guard; Claw crosses the first middle stone to the
+far upper platform and reaches score52,000. The next spike crossing fails:
+HP0, a lost spare life and ordinary flag respawn are retained. Reviewed End
+Game/Yes/Quit/Yes, all six distinct promotions and final Space lead to guest
+Exit1, one awaited maintained finish and CLI/native0 without termination/leaks.
+All PIDs are absent. Prior1545 failures remain unchanged; independent restore
+equivalence stays unproved. No source edit, build, WARP, verifier or box.
+
 ## Attestation wait passes; fresh original fails before restore (2027-01-02)
 
 [Fresh1545](claw-attestation-onward-20270102.md) passes eleven actual host
