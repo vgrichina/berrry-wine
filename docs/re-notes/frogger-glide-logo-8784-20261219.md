@@ -1,5 +1,10 @@
 # Frogger: real Glide logo mode, bounded8784 — 2026-12-19
 
+**Superseded 2027-01-01: the overlay and the 3dfx image were removed**, at the
+owner's request, so the emulator carries nothing under 3dfx's licence.
+`grGlideShamelessPlug` and `grEnable(GR_SHAMELESS_PLUG)` still resolve and
+succeed, and draw nothing. The rest of this note describes the removed version.
+
 Evidence: `scratch/runs/frogger-glide-logo-8784-20261219/`.
 The legacy API now implements an observable, optional vendor-logo overlay.
 Both public names resolve through the ordinary API registration and obey the
