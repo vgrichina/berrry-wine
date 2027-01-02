@@ -3027,6 +3027,7 @@
     (global.set $vblank_wait_active (i32.const 0))
     (global.set $vblank_host_driven (i32.const 0))
     (global.set $vblank_counter (i32.const 0))
+    (global.set $vblank_wait_end_ms (i32.const 0))
     (global.set $vblank_deadline_ms (i32.const 0)))
   ;; Frame-end census ($present_frame_end / $present_pump in 09a8): detected
   ;; frame ends, and the message pumps that closed one or more of them. More

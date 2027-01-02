@@ -1,5 +1,54 @@
 # Heroes of Might and Magic III Demo
 
+## Natural-retirement ordering and native qualification (2026-12-31)
+
+[Bounded ordering preparation and actual native qualification](heroes3-natural-retirement-20261231.md):
+nine affected ordering groups, 24 actor/phase groups and explicitly authored
+32 composed/six census groups pass. Actual native normal and retained-memory
+refusal cases preserve both full RAW16host7alias/input censuses, maintained
+finish behavior and later joins. All 107 unique files / 308 source pins and
+16 recorded remote PIDs verify with exact seven-lock release. The fresh original
+was never admitted before its full-window start limit: attempts0/finish0.
+The prior premature original audit and current local refusals remain preserved;
+no emulator defect or production-code fix was established. ROOT bounded the task
+and retained the clean host for SimCity; performance remains PARKED.
+
+## After-Cave native prerequisite failure (2026-12-31)
+
+[Current stage and failed native boundary](heroes3-after-cave-window-20261231.md):
+current P0/source/original assets authenticate; affected phase24/binder14 pass
+with exact current proof reuse. Cold staging and readback pass, but the native
+fixture exits1 at an evidence-existence check. All three possible files exist
+in final custody; the exact missing runtime path remains unproved. The scope
+is closed without replay. Original gameplay/audio/input/Quit/censuses/finish
+remain UNRUN (attempts0/finish0). All unique evidence is retained and ROOT
+verified physical release and normal archive. Performance remains PARKED.
+
+## Current public caller and cold stage (2026-12-31)
+
+[Fresh current preparation and verified cold stage](heroes3-durable-current-public-20261231.md):
+affected phase24/binder14 pass with authenticated current proof reuse;
+308 staged pins and eight unique metadata files verify with complete RAW
+custody. Cave's release and native/original grants missed the strict11:20Z
+start limit, so gameplay/audio/input/Quit/censuses/finish/whole remain UNRUN.
+ROOT archived the prepared box; performance remains PARKED.
+
+## Local caller preparation (2026-12-30)
+
+[Fresh post-cleanup caller controls](heroes3-after-owner-cleanup-preparation-20261230.md):
+current release and original assets authenticate; 59 fresh caller/support sources
+compose the reader and cancellation-inventory repairs. Callback33, reader7,
+inventory10, local persistent-queue finish2, phase-contract24 and transport8 pass.
+Distinct ROOT box/phase grants remain prerequisites; original gameplay is UNRUN.
+
+[Fresh light scope closed before allocation](heroes3-light-original-after-irc-20261230.md):
+current 167 compiler inputs, 196 static files and 30 local media pins authenticate.
+Historical CLI disk admission fails; maintained remote caller lacks fresh
+worker/run guard context and phase handoffs. Gameplay/audio/input/Quit are unrun.
+
+[Direct-owner reader repair](heroes3-owner-read-fix-20261230.md) passes seven local checks on the production host class. It fixes the operator expression from the closed startup attempt; original startup and gameplay still need a fresh runtime.
+[Cancellation-marker inventory repair](heroes3-cancel-inventory-fix-20261230.md) passes ten local filesystem checks while retaining the existing caps, symlink rejection and unrelated unknown-file errors.
+
 ## Current published-source battle attempt (2026-12-22)
 
 [Fresh battle preview and actual storage blocker](heroes3-current-battle-20261222.md):
@@ -1497,3 +1546,25 @@ Current exactness is not established. Null/gate remain unstarted; no concrete ga
 The [7724 repair](heroes3-observer-corpus-repair-7724-20261217.md) removes repeated immutable proof/export-table reflection and redundant recorder return absorbs only for a privately bound read-only body under actual exclusive cooperative writer custody. Every entry remains fully synchronized; unknown/reentrant bodies, traps, foreign Modules and Worker configurations keep full synchronization. Node24 authored actual Host/GDI controls, full512MiB recorder equality, independent same-engine V8/SM controls and the locked full build pass. An extra cross-engine fixture-proof hash comparison failed; observed raw trap-message differences remain unnormalized and preserved.
 
 A genuine new 2025..2145 original is NOT STARTED because the complete-root storage reservation does not fit the unchanged disk floor/current task cap. No current-source corpus, new perf-suite measurement or performance gain is claimed. The [7724 prerequisite recipe](../perf/recipes/heroes3_demo/branch-clock-7724/README.md) preserves the exact requested route. Old7200 and failed7408 remain unchanged; all owned heavy scopes actually closed and released. Box ID/state/expiry/stop receipt null.
+
+## Refusal publication ordering and fresh gameplay, 2026-12-31
+
+The [ordering follow-up](heroes3-refusal-order-20261231.md) moves unchanged refusal-fixture final-file checks after actual producer/queue/desktop joins. Maintained Node24 controls and a separately admitted native desktop fixture pass; deliberate retained memory still refuses. Historical native38776 remains failed with its complete evidence. No emulator source changed.
+
+One fresh original reached New Game, moved Valeska to a treasure chest and earned1500 gold (20000→21500), with advancing original audio and released input. Ordinary Quit to Desktop was selected, but the worker invoked the retirement audit while the guest still ran; the maintained readiness guard refused before forwarding the audit to the queue and transport stopped whole23312 with143/SIGTERM. Finish calls0; final audits are absent and normal retirement/whole closure are unproved. Four incomplete owner/watchdog gzip streams remain unchanged. Complete failure custody and ROOT physical/box disposition are recorded in the follow-up. Performance/fixedwork remain PARKED.
+
+## Cached fresh original, 1900 (2026-12-31)
+
+The [cached-original follow-up](heroes3-natural-retirement-20261231.md#cached-fresh-original-1900-2026-12-31)
+records one original from the frozen admission-time 83c4/22ec source and e5c5cf85
+module after a successful small byte-only stage on a fresh host/boot. Ordinary
+public-picker launch and the current module/Worker binding passed; retained
+intro frames and advancing nonzero original audio were observed with released
+input. The first title-image retrieval's status request aborted, closing the
+scope UNKNOWN. ROOT stopped actual 18325 with 143/SIGTERM, retained all 126
+unique files and 286 RAW responses, and verified 442 pins/all 57 task PIDs absent,
+the task workspace/display gone and all seven locks free. Four incomplete
+whole-owner/watchdog gzip streams and absent parent join receipts remain failures.
+Movement, reward, ordinary Quit, both full censuses and normal closure are
+unproved; actual finish calls are zero and P1 remains open. Separate subsequent
+Win16 source work is outside this frozen run's qualification.

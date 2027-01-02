@@ -1,5 +1,15 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+Current powered-city follow-up: [Win16 popup lifetime fix and bounded current-module attempts](simcity-popup-lifetime-powered-attempt-20261231.md). Popup, complete-MOUSE and complete KEY modifier/side-state observation repairs are published through `3a130fd4`. Fresh current-source original15732 passes ordinary uppercase filename entry, loads RIVER in December1901 with funds19,390, and visibly advances to May1902. After an ordinary power-tool click, the next capture fails closed on `mouse settlement deadline`. Original15732, prior18116 and prior35525 remain **CLOSED FAIL**; power selection/placement, powered growth, Save/reload, normal Exit/two full RAW censuses/one actual awaited finish remain unproved. Sound7940 and busy/perf remain open.
+
+The current caller passes the existing236 observation controls and61 mandatory-field controls. Actual filename entry now consumes the maintained modifier release and complete side-state operands without editing the queue or changing target identity. This is actual progress beyond prior18116, not powered-city completion. No new native/bootstrap qualification campaign or production/source mutation was made in this task.
+
+Current-main follow-up: [30 December post-IRC prerequisite report](simcity-current-sound-after-irc-20261230.md).
+All167 compiler inputs,196 browser files,43 nonmusic originals and current
+fa535fe1/d0ccc1c8 modules verified. Fresh ROOT guardian/phase bindings were
+absent and the local browser reserve failed; no new original run or sound,
+construction, persistence or closure outcome was allocated.
+
 ## Owner1054 priority override and original media (2026-12-26)
 
 Owner1054 explicitly requests finding this game on archive.org and making it playable. This supersedes the earlier Owner1052 catalog-only/P4 scope for this game. All original binary inspection and guest input here serve Windows emulator compatibility; no Wine reference run is used.
@@ -201,3 +211,66 @@ At ROOT08:46:13 disposition, the fresh original remains unallocated: available d
 ROOT08:49:15 then requested a bounded LIGHT feasibility inspection of the existing successful native CLI route, explicitly allowing blocked closeout if its unchanged guard also fails. The retained `P1-simcity-runtime-phase-save-20261226/` driver uses native-supervise with a6000000000-byte live disk floor sampled every250ms, all seven actual leases, unchanged guardian RAM rules,480-second/200000-batch CLI bounds and a510-second supervision bound. That native route has no separate output cap or256MiB allocation reservation; the browser reservation is not altered or waived. Its old always-on Win16 trace wrote186612247 stdout bytes. Current test/run.js already supports frozen control, an explicit published module and scheduled set-win16-trace toggles, so an eventual distinct native diagnostic could keep tracing off through startup. None is executed here.
 
 The actual08:50:49 free-disk observation is **5565829120 bytes**, below even the native6000000000-byte floor. `native-cli-light-inspection.json` correctly records nativeDiskFloorPass=false. An erroneous board sentence saying this value passed was immediately corrected at08:51:03; it grants no authority. The native alternative therefore also remains unallocated, with no new glue, framework, compiler, lease, guest, endpoint or media read. Under ROOT's explicit failure disposition, this task publishes the proven caller repair and precise resource blocker, then releases ownership and stops. It does **not** complete the outstanding original construction/simulation/browser-closure goal.
+
+## 2026-12-30: retained startup initialization gate
+
+[New offline analysis of original28515](simcity-retained-init-diagnosis-20261230.md) authenticates its retained RAW and shows17 effect handles becoming nonzero while the device-initialized flag stays0, multimedia mode stays0 and the music basename stays empty. The captured startup interval has18 module13/ordinal130 entry-plus-loader groups and no SOUND/MMSYSTEM or dynamic131/132 context words. This narrows the next fresh diagnostic to the initialization-input result/branch; it does not explain original25951, qualify the failed historical trace, prove audible effects or justify a production fix. No guest, endpoint or music payload was used. Repeated local6GB-floor cancellation still blocks fresh worker admission.
+
+## 2026-12-30 post-cleanup prerequisite attempt
+
+[The fresh post-cleanup attempt](simcity-after-owner-cleanup-20261230.md) staged293 current-source files and passed both authored native normal/refusal controls. A renewed sub6GB disk dip stopped the worker before original launch. ROOT's later unused original handoff was revoked; no gameplay/audio/save/reload/Quit/final-census/finish claim follows. All48 unique fixture files were returned and physically verified,12 recorded PIDs absent/seven locks free, and box `bx_hz4wgudk` normally archived. Fresh worker/authority and durable resource recovery are required; the real-Windows sound reference remains pending.
+
+## 2026-12-30 current-source save and list reload
+
+[Fresh original construction, simulation, earned Save City, typed and list-selected RIVER.CTY reload, ordinary Exit, both full16-host/7-alias/input censuses, exactly-one awaited actual finish and normal whole closure pass](simcity-save-list-reload-current-20261230.md) on tested `7b59dc00c` / module `fa535fe1`. ROOT personally reviewed the road, residential/fire-station and reload captures, independently verified both raw audits and all31 recorded PIDs absent/seven locks free, and completed the interrupted author's evidence return. All461 generated files and the27,248-byte earned city are authenticated; box `bx_q33whkrt` was normally archived. The disk guard stopped the local worker after the original whole had exited0, so worker closeout remains classified interrupted. Durable list reload is now proved; sound, busy speed, perf and whole P1 remain OPEN. No speculative sound fix or music access; Windows reference7940 remains pending.
+
+## 2026-12-31 fresh current-module construction and normal closure
+
+[One fresh current-module original passes New City, road/residential/fire-station construction, advancing simulation, ordinary Save City, typed and list-selected Load City, ordinary Exit, both complete raw censuses, exactly one awaited actual finish and all normal joins](simcity-fresh-current-original-20261231T1000.md). Tested head `3b926c9f4`, tail `e5c5cf85`, compatibility `c5443238`; the earned 27,248-byte RIVER city remains byte-identical after list reload. All 426 generated files were returned before checks; ROOT physically verified all 143 recorded PIDs absent and seven locks free, then normally archived `bx_dx9x59a2`. Publication follows ROOT’s explicit documentation release. Sound reference 7940, busy speed/performance and whole P1 remain open; only the 43 authorized nonmusic assets were used, Music=No.
+
+## 2026-12-31 scanner closure and fresh fixed-work boot prerequisite
+
+[The distinct scanner-closure task](simcity-scan-closure-recording-20261231.md)
+records the missing dynamic Worker edge, pins411 prospective dependencies and
+authenticates the actual earned2252 seed, current module and43 nonmusic assets.
+Static earned-load/fingerprint admission passes; no scanner or producer
+predicate changes. A distinctly authorized existing-main Ops run fails before
+recording because strict snapshot admission rejects extra boot file
+`c:\windows\system\stdole2.tlb`; the seed's93-file VFS contains neither that
+path nor its deletion. Scope closed, no retry; all54 PIDs absent/seven locks
+free/alias removed. Recording/replay/formal entry remain unproved. No box was
+allocated, and the sparse unpowered city earns no busy or CPU credit. Prior1520 remains
+closed with restore PASS/record FAIL; the earlier functional1000 PASS is intact.
+
+## 2026-12-31 earned snapshot and busy fixed-work prerequisites
+
+[The genuine earned RIVER snapshot passes exact restore verification at2252/K400](simcity-busy-fixedwork-20261231.md) on unchanged tail `e5c5cf85` and compatibility `c5443238`. Ordinary CLI input adds a residential zone and advances Jan→Jul1902, but the tested Coal/Nuclear popup routes leave the prior tool active; powered busy growth remains unproved. Recording fails exit1 because staged tooling omitted maintained `tools/wasm-replay/scan-worker.js`; four scanner threads join code1, the WARP is incomplete, and replay never launches. The perf-suite recipe remains preparation-only and measurement loading refuses it. All unique bytes precede semantic review; ROOT final683-pin/143-task-PID/display/seven-lock physical verification passes. Earlier alleged control-fingerprint and first-verifier-failure claims are explicitly corrected in the report. The earlier current-source construction/Save/both reloads/Quit/full-census/actual-finish PASS is preserved. No production fix, music, Wine reference or CPU measurement; sound reference7940 and busy speed/performance remain open.
+
+## 2026-12-31 fresh powered-city attempt: load-dialog caller failure
+
+[The fresh1725 browser original](simcity-scan-closure-recording-20261231.md#fresh1725-ordinary-load-and-actual-startup-inventory)
+imported the genuine earned RIVER through maintained prelaunch persistence and
+opened the ordinary Load a City dialog, visibly listing `river.cty`. The next
+capture failed the unchanged caller's owner-chain predicate: the dialog is owned by a
+title child whose parent, rather than owner, is main. Original46463 exited1/null;
+no city load, plant, powered growth, Save/reload, Exit, full census or finish was
+proved. The actual108-file startup inventory hashes every resident file and
+records stdole2 present/stdole32 absent. All177 regular unique files and three
+named PNGs are retained; final483-pin/51-remote-PID/display/workspace/seven-lock
+physical verification passes. No old snapshot retry, predicate/state/source fix,
+music, performance or new FULL-build claim; the earlier1000 functional PASS and
+pending real-Windows sound reference7940 remain unchanged.
+
+## 2026-12-31 focused-dialog successor: load, construction and reload
+
+[Fresh1815 repairs the demonstrated run-local parent/owner traversal and passes ordinary earned-city load, road construction, Save/reload and normal Exit](simcity-scan-closure-recording-20261231.md#fresh1815-focused-dialog-repair-and-ordinary-savereload). Twenty-three focused cases pass; no production defect or source change is established. The earned27,248-byte RIVER city remains byte-identical after reload. Both complete raw censuses, exactly one awaited actual finish and all normal joins pass. All350 unique files and12 selected actual PNGs are retained; ROOT checks664 pins/all117 host PIDs absent/owned display and workspace gone/empty namespace/seven locks free. Earlier1725 remains closed failed. Power selection, plant placement, powered growth, sound reference7940 and busy speed/performance remain open; only43 nonmusic assets, Music=No.
+
+## 2026-12-31 synchronous popup opening-release repair
+
+[Fresh2240 repairs the demonstrated zero-poll opening-release path](simcity-popup-lifetime-powered-attempt-20261231.md#fresh2240-prerequisite-synchronous-opening-release-service). The normal tracker polls and consumes only its live owner's unarmed left release; guarded and unrelated input remains available for a genuine USER return. The BB module fails the new public-NE regression, while both new module variants pass eight cases, existing popup lifetime coverage and affected checks; normal locked Node24 FULL passes. P2's preceding cause-only result and the2132 failed original remain unchanged.
+
+[The separately granted ordinary2240 original](simcity-popup-lifetime-powered-attempt-20261231.md#fresh2240-ordinary-original-release-repaired-power-selection-still-open) proves that the opening release drains and the Coal/Nuclear popup opens. Both selection attempts dismiss it while the prior Residential:$100 tool remains active; another residential zone costs$100, but no plant, power connection or powered growth is proved. The powered-city objective remains failed. Ordinary Save As, overwrite, typed RIVER reload, File Exit/Yes, both complete raw censuses, exactly one awaited finish and all normal browser/native/desktop/whole joins pass. The saved27,248-byte city changes from initialc1e0360c to9d9d7b2d and remains byte-identical after reload. Same-author review covers25 named captures and467 retained unique files; ROOT checks775 pins/135 known PIDs/all seven locks/workspace/actual X1, then stops the assigned box with a completed unforced receipt. The frozen0b876/238e browser source does not qualify the later Delphi Main. Sound output, reference7940 and powered growth remain open; no new native qualification campaign, music playback, performance claim or speculative selection fix.
+
+## 2027-01-01 Coal/Nuclear owner selection notifications
+
+[The concrete RMTOOLS selection-contract repair](simcity-power-menu-selection-20261231.md) follows the original button's WM_INITMENU/WM_MENUSELECT handlers through its parent WM_COMMAND/0410 tool commit. The current thunk already preserves flags and posts WM_COMMAND; missing synchronous initialization and selected/closing notifications are the reproduced defect. Published `c7d51d7e4` passes the public-NE regression on both shipped variants (34 focused popup cases) and normal locked Node24 FULL after the required callback lifetime review. Original2240 coordinates target the entries correctly. A separately granted fresh local original using shipped `da57c0bd` proves both Coal/Nuclear tool selection, visible plant construction and exact $3,000/$5,000 charges ($20,000 to $12,000). The first Coal map click only activates the map; the second builds it. This resolves the selection/charge blocker. Power connections and powered growth remain open. Ordinary File Exit reaches confirmation, but the run hits its 200,000-batch bound before Yes is acknowledged; CLI code0 is not normal Quit, queue/native/operator finish fails and no retry is made. Complete log EOF/gzip/fsync and leak-free cleanup are retained; no box or performance claim. The earlier2240 failed powered-city outcome remains historical.

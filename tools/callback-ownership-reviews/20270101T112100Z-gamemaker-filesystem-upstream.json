@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "2ef9c27814bc0201992bc5e47b458e3c4691450c86d62df41768f2cdd383dbc4",
+      "sha256": "d14e266412e2463af72046527f3c5e4240aaf537fbe4efa5e161ee2713000159",
+      "reason": "2027-01-01: reviewed published 5c7f2f565 GameMaker catalog delta. gmStudioApp constructs local executable working-directory, mounted-file and persistence-path records; synchronous map callbacks only produce data during catalog construction and are not registered or retained as lifecycle producers. Hydorah records relocate paths and persistence only. No callback registration, owner, queue, cancellation, join or retirement change."
+    },
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "ff2dc46da5e7f217bbbf76d331182879b4b0a853a2daf549247bfa86bf4ad89d",
+      "sha256": "6411a7566c720725d4037f35478ac5a2d5b4596440164165d41520f55a84238b",
+      "reason": "2027-01-01: reviewed published 5c7f2f565 synchronous _iniWriteSection parent-directory predicate: use VFS _isDirectory instead of dirs.has so mounted-only program directories qualify. Existing materialization, write, persistence and completion ownership paths are unchanged; no asynchronous producer or callback lifetime added or removed."
+    }
+  ]
+}

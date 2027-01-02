@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "b9fb450a885d25aeb76c90513babad48ce581779e15c20a3da6bea945be03c2f",
+      "sha256": "57e35336c484e5697d7a5fab8bff6b1ccece4c601bb736de1e2a57a11cd5e041",
+      "reason": "Adds one synchronous service op (163 SCANSKIP, --uop-opt2 0x100, default on). It reads guest memory the following x86 loop would read, advances two general registers over whole loop passes, charges those passes' blocks to the running budget, and continues at the next op of the same program. It writes no guest memory, makes no host call, and adds no guest reentry, yield, async call, or retained host or guest pointer."
+    }
+  ]
+}

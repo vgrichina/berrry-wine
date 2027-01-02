@@ -1,5 +1,31 @@
 # CLI candidate corpus
 
+## Owner RPG image intake (OWNER1090)
+
+The [eight-title RPG image intake](../../docs/re-notes/corpus-rpg-image-20261231.md)
+adds seven manual records and maps Daggerfall to its existing GOG full-game
+record. Pending records have no executable, fetch package or launch route.
+Corpus inclusion, actual file availability and tested gameplay remain separate.
+The existing Daggerfall installer recipe is retained as metadata and was not
+executed by this intake.
+
+## Exact 1996 image intake (OWNER1089)
+
+The [twelve-title intake](../../docs/re-notes/corpus-1996-image.md) reuses the
+original `civilization-2-win16` record and adds eleven manual original-edition
+records. `corpusIntake` identifies this collection and its exact image titles.
+These records distinguish original editions from existing demos, shareware,
+sequels and expansions. They are corpus inclusion, not verified media or
+gameplay. No acquisition packages or executable guesses are added.
+
+As with existing manual DOS candidates (for example Imperium Galactica),
+pending DOS records belong in this intake catalog until original PC media is
+identified. Empty `packages` and `executables` mean manual and not runnable;
+they do not add a ToyVM file manifest, a Windows launch route, or a public
+desktop entry. Do not fetch retail media, music, missing tracks or mixed
+archives for this intake. The existing Civilization II acquisition recipe
+is retained as historical metadata, not permission to execute it.
+
 This is an intentionally separate pool of possible future Wine-Assembly
 fixtures. The general survey is not referenced by `test/run-all.sh`,
 `test/test-all-exes.js`, the normal browser desktop, or deployment tooling.

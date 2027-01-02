@@ -1,5 +1,180 @@
 # Little Fighter 2 v1.9
 
+## Earned current-module CLI menu snapshot inspection (2026-12-31)
+
+Run `scratch/runs/P1-lf2-earned-menu-remote-onward-20261231T2150` inspects the
+immutable `P1-lf2-cli-mode-to-arena-current-20261231T2132` outputs without
+resuming its memory-guard-stopped worker1377114. That predecessor's native
+receipt records actual1379145 exit1/null at21:33:36.177Z; its whole execution
+receipt and `[snapshot] saved` acknowledgement are absent. Its failed closure
+remains failed. No gameplay or normal Quit is inferred from its mode-menu frame.
+
+Its `menu.wasnap` nevertheless contains a complete, authenticated serialized
+save:15,749,545 bytes, SHA-256
+`3e5cf44b835c94fda3c3d38c77d4343468a9b551ae3e546a870f4ad14d4a1300`.
+The maintained Node24 production reader validates all26 chunks and the complete
+WEND trailer. META records batch4509, save time21:33:35.682Z and module
+`bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+The writer publishes the final path only after writing the complete temporary
+container and renaming it. This proves container serialization, not the missing
+session acknowledgement or a successful whole run. The author personally viewed
+the retained4508 frame: LF2v1.9's mode menu, VS highlighted, no arena actors.
+
+The module matches both retained and current build bytes and the successful
+locked-build receipt. All167 compiler inputs,196 canonical frontend files and
+519 media/manifest pin rows match current disk bytes; tracked input rows also
+match Git. The independent maintained `cli-schema.currentRegistry()` supplies
+the same22 host parts, versions and schema `16592c1d01da09f1`. All16 registration
+source files separately match predecessor Git, current Git and disk. An initial
+local coverage assertion correctly refused `lib/process-desktop.js`, which is
+outside the196-row frontend inventory; the explicit16-file binding addresses
+that gap without claiming the inventory already covered it.
+
+The saved loop has no scheduled input, current input event, input queue or
+cross-thread messages. The proposed maintained CLI load preserves
+`--app=little_fighter_2 --batch-size=100000 --clock=batch
+--screen=1024x768 --tick-ms-per-batch=200` and the exact module. Production
+fingerprint construction accepts the added stdin/frozen control transport and
+diagnostic/run-length options. `test/control-session.js` and the sequential
+VS/P3/P2/CPU route in `test/test-little-fighter-2-candidate.js` remain the route
+authority. Ordinary Escape must earn guest exit0, actual child exit0/null and
+both pipe EOFs; a host Quit or bounded stop does not satisfy those checks.
+
+A data-only maintained CLI snapshot-load plan and ordinary scheduled-input
+route are retained in the run, with853 proposed input pins. Static dependency
+coverage does not prove a remote cache or native-addon availability. No plan is
+a phase grant.
+
+These are read-only input-eligibility and caller-preparation results. At the
+22:10 UTC availability cutoff, Root had supplied no host or distinct phase
+grant. Actual snapshot restore, new arena/Stage play, audio/input consequences
+and normal Quit remain **UNRUN**. Box ID/state/expiry/create/stop receipt are
+all null. Guest input
+is Windows98 emulator compatibility only. No Ops guest/native/browser run, API,
+remote allocation, download, added music or performance/qualification campaign
+was performed by this inspection task.
+
+## Current-module bounded CLI input check (2026-12-31 21:27 UTC)
+
+Run `scratch/runs/P1-lf2-current-light-cli-input-20261231T2128` made one fresh
+original-stock CLI run on source `e5b8d391f4cd8d020373cf8ae0b9d2c67996003b`,
+module SHA-256 `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+The existing successful build proof's 167 compiler inputs and 196 canonical
+files matched current bytes; all 519 media/manifest pin rows were recorded,
+including the original executable and complete stock index hashes below.
+ROOT's separate CLI authority matched the actual worker/launcher identities.
+No snapshot was used: exact current-source/module qualified CLI snapshot
+custody was not established from the maintained notes.
+
+The exact command/input are retained in `command.json` and `input.txt`:
+registered `little_fighter_2`, `--no-build`, explicit retained current module,
+1024×768 with registered 16-bit desktop, 100000-block batches, deterministic
+`--clock=batch --tick-ms-per-batch=200`, `--max-seconds=50`, and input tracing.
+The caller used nonblocking slot 1 and `tools/native-supervise.cjs` with
+55-second runtime/60-second cleanup limits; this app does not use bigMemory.
+
+The author personally viewed all three actual captures: title at batch 2;
+loading `data\\louisEX.dat` with a decorative fighter at batch 500 after ordinary
+mouse move/down/up at batches 2/3/4; and the complete mode menu with VS selected
+at batch 4509. This establishes rendered stock loading/menu progress and a
+visible ordinary mouse-input consequence. Enter was actually dequeued and
+dispatched at 4510/4513, 4518/4521 and 4526 (last DOWN only before the stop).
+There is no later frame proving those keys' visible consequence. Arena actors,
+movement, combat, Stage progression and audio remain **UNPROVED by this run**.
+The loading decoration is not gameplay evidence.
+
+The CLI stopped at its 50-second limit at batch 4527. The actual joined whole
+launcher took 51046 ms and exited 0/null; this is **bounded STOP, not normal
+Escape/Quit**. The supervisor recorded no termination, observer/disk failure or
+tracked leak; pipe EOF and durable logs were joined. Both tracked supervisor
+and guest identities were independently checked absent and slot 1 free.
+No second emulator run, production edit, new build, browser, remote host,
+download, music or performance campaign occurred. Box ID/state/expiry/create/
+stop receipt are all null. Prior failed browser scopes below remain unchanged.
+
+The [2026-12-31 fresh materializer preflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-materializer-grant-preflight-no-host-assigned)
+closes the demonstrated local schema gap: all42 mandatory file-stage fields,
+including the exact actual ROOT physical-proof binding, are checked before
+allocation or upload by the same validator used by the real materializer.
+There are117 entry/materializer controls and46 original-preflight controls;
+the19 postflight controls and existing binding/entry/ordering controls still pass.
+The current modules and all13 module metadata fields/2,764 pins are exact.
+A complete cached-stage/first-original handoff is retained. No fresh host or
+runtime authority was assigned: API, stage, native, browser, original and finish
+counts are0. Current-main Stage1-5/onward, audio/input, Escape, both raw audits
+and normal whole closure remain **UNRUN**. Prior18588 and the interrupted2020
+stage remain closed with their original failed outcomes.
+
+The [2026-12-31 fresh postflight caller](lf2-current-stage13-artifact-ordering-20261231.md#fresh-current-module-postflight-caller-staging-prerequisite-failure)
+applies the demonstrated two-file freshness correction and passes19 offline
+postflight controls,15 binding controls, five entry controls and five ordering
+controls. All13 module-bearing metadata fields and2,764 referenced pins match
+current P0 bytes (`bb037716` / `25b90f9b`). Fresh gameplay is **UNRUN**: the
+prepared and issued file-stage grant omitted `retainedHostPhysicalProofSHA256`,
+which the unchanged materializer requires. The author interrupted the partial
+transfer before materializer launch and closed the stage **FAIL/UNKNOWN**;
+no browser, native run, original, Escape, census or finish was earned. No retry
+or grant rewrite followed. Exact three-file partial custody and final811-cache/
+four-PID/seven-lock physical cleanup pass; ROOT retains the fresh host. The
+prior1900 original remains **CLOSED FAIL**.
+
+The [2026-12-31 cached fresh original](lf2-current-stage13-artifact-ordering-20261231.md#cached-fresh-original-stage1-5-completion-and-stage2-1)
+completed stock Stage1-1 through Stage1-5, displayed the four-allies `Win (Alive)`
+summary and continued into Stage2-1 prison combat. Original audio advanced with
+nonzero output, ordinary menu/movement input worked, and ordinary Escape produced
+guest exit0 and released memory. Both complete raw retirement audits passed; exactly
+one actual finish was awaited. Original18588 is nevertheless **FAIL**: its owner
+reapplied the five-minute startup freshness check after eighteen minutes, failing
+final closure despite normal inner joins. A two-file caller correction passes19
+offline checks only; it has no new runtime qualification. All417 unique files and
+20 critical profile files are retained; two truncated whole gzip streams remain
+strict-consumer failures. Exact1,246-pin/full46-PID/workspace/display/seven-lock
+physical cleanup passed. ROOT retains the host; worker lifecycle actions are0.
+All25 image reads followed actual operator normal joins and capture ACKs. The
+frozen tested package is83c4/22ec/e5; it does not qualify subsequently published
+93999 source. Prior closed failures remain unchanged and were never contacted.
+
+The [2026-12-31 sequential follow-up](lf2-current-stage13-artifact-ordering-20261231.md#fresh-sequential-follow-up-http409-gateway-failure)
+awaited each actual operator join and capture ACK before artifact access. Its one
+original23568 is **FAIL**: capture07's accessor received HTTP409
+`sandbox_direct_failed` / `HTTP2StreamReset` (retryable false), closing the
+controller. Title/menu were viewed; no Stage combat, Escape, complete censuses
+or actual finish were earned (finish0). ROOT independently cancelled143/SIGTERM.
+All144 unique outputs plus19 critical profile files are retained; four NEW
+truncated gzip streams remain failed. Exact973-pin/full41-PID/workspace/display/
+seven-lock physical cleanup passed. Prior63345 and its four failed streams remain
+separately closed; no emulator regression or repair is inferred.
+
+The [2026-12-31 current-source original](lf2-current-stage13-artifact-ordering-20261231.md)
+reached stock RGB565 Stage1-1 → 1-2 → 1-3 with advancing original audio and
+ordinary guest input. The one original is **FAIL**: the operator read a capture
+before its pending producer completed, closing the controller on ENOENT. ROOT
+cancelled it with 143/SIGTERM; Escape/Quit, complete retirement censuses and
+actual finish were not reached (finish 0). All 366 unique outputs/22 captures plus
+13 supplemental profile logs are retained; four truncated gzip streams remain
+failed. Fresh 1195-pin/full 40-PID/workspace/display/exact 7 physical cleanup passed.
+Native 38088 is historical only. A fresh full-window ROOT handoff and sequential
+operator join/capture ACK before artifact reads remain the concrete prerequisite.
+
+The [2026-12-31 fixture spawn options repair](lf2-fixture-spawn-options-20261231.md)
+adds the exact correction in a fresh run-local caller. Five actual maintained
+queue-to-desktop boundary controls and thirteen affected binding controls pass.
+One actual native run now qualifies normal display/finish/joins, expected refusal
+and forced-deadline cleanup; all70 unique files and full16-PID physical closure
+pass. The first grant's precontact refusal and offline consumer failure remain
+preserved. Fresh stock RGB565 Stage1-5 gameplay is **UNRUN**, original finish0:
+its full45+10+5-minute window closed before the unchanged16:00Z task stop.
+ROOT bounded this task to publication/release; a fresh worker and explicit
+original authority with full time/custody margin are still needed for gameplay.
+
+The [2026-12-31 current-module prerequisite disposition](lf2-stage15-current-prerequisite-20261231.md)
+authenticated current P0 and completed stage transfer, but the one native fixture
+failed before desktop initialization: run-local queue configuration placed its
+environment outside `spawnOptions`. All unique evidence and physical cleanup
+passed; native qualification remains **FAIL**, and the original game was **UNRUN**.
+No Stage1-5, onward combat, audio/input, Escape, census or finish credit was earned.
+The closed caller is preserved with the minimal future correction documented.
+
 The [2026-12-25 light completion analysis](lf2-completion-light-20261225.md)
 connects actor advance, candidate interaction production/consumption and queued
 sound work to the normal return edge `424083 → 424dfc`. It specifies a bounded

@@ -56,9 +56,10 @@ async function run(gps, extra) {
     await s.evaluate('ctx.d9g.u32(ctx.d9g.rect,[0,0,4,4]);ctx.d9g.u32(ctx.d9g.r2,[0,0,4,4]);true');
     await ok('IDirect3DDevice9_Present', '[ctx.d9g.device,ctx.d9g.rect,ctx.d9g.r2,0,0]');
     l = await layer([[1, 1]]);
-    // (WebGL's frame surface is its drawable, which a partial present does
-    // not resize: only the software layer is the frame's own size.)
-    if (gps === 'software') assert.deepStrictEqual([l.w, l.h], [4, 4], `${gps}: the 4x4 sub-rect`);
+    // WebGL's frame surface is its whole drawable, which a partial present
+    // does not resize: the window must still get only the frame (An Untitled
+    // Story's black spill past its window).
+    assert.deepStrictEqual([l.w, l.h], [4, 4], `${gps}: the 4x4 sub-rect`);
     assert.strictEqual(await stretched(), 1, `${gps}: same-size present is not stretched`);
     if (l.px.length) assert.deepStrictEqual(l.px[0], RED_RGBA, `${gps}: sub-rect pixel`);
 
@@ -121,9 +122,26 @@ async function run(gps, extra) {
     assert.strictEqual(await s.evaluate('exports.d3d9_gps_stat(70)>>>0'), 1, `${gps}: unplaced capture re-presents`);
     lines.push(`${gps} placed capture keeps the ring frame`);
 
+    // 6: hDestWindowOverride sends one Present to another window. GameMaker 7
+    // presents to its form's current HWND; Delphi had destroyed the device's
+    // own window when the form went borderless.
+    const other = 0x1ff40;
+    await s.evaluate(`(()=>{const main=renderer.windows[exports.get_main_hwnd()];
+      renderer.createWindow(${other},0x86000000>>0,0,0,8,8,'override',0,instance,memory);
+      renderer.windows[${other}].visible=true;main._gpuFrameLayer=null;return true})()`);
+    const has = h => s.evaluate(`!!(renderer.windows[${h}]&&renderer.windows[${h}]._gpuFrameLayer)`);
+    const main = await s.evaluate('exports.get_main_hwnd()');
+    await ok('IDirect3DDevice9_Present', `[ctx.d9g.device,ctx.d9g.rect,ctx.d9g.r2,${other},0]`);
+    assert.strictEqual(await has(other), true, `${gps}: the override window got the frame`);
+    assert.strictEqual(await has(main), false, `${gps}: the device window did not`);
+    assert.strictEqual(await placed(), 1, `${gps}: a capture must not re-present elsewhere`);
+    await ok('IDirect3DDevice9_Present', '[ctx.d9g.device,ctx.d9g.rect,ctx.d9g.r2,0,0]');
+    assert.strictEqual(await has(main), true, `${gps}: the next NULL override is the device window again`);
+    lines.push(`${gps} hDestWindowOverride`);
+
     const st = await s.stats();
     assert.strictEqual(st.declines, 0, JSON.stringify(st.reasons));
-    assert.strictEqual(st.presents, 5, JSON.stringify(st));
+    assert.strictEqual(st.presents, 7, JSON.stringify(st));
     await s.call('IDirect3DDevice9_Release', '[ctx.d9g.device]');
     assert.strictEqual(await s.close(), 0, s.output());
     return { lines, big };

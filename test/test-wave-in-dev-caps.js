@@ -13,6 +13,14 @@ const extraWat = String.raw`
     (i64.or
       (i64.extend_i32_u (i32.load offset=0 (global.get $reg_base)))
       (i64.shl (i64.extend_i32_u (i32.load offset=16 (global.get $reg_base))) (i64.const 32))))
+  (func (export "test_wave_message") (param $in i32) (param $h i32) (param $msg i32) (param $a i32) (param $b i32) (result i64)
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
+    (if (local.get $in)
+      (then (call $handle_waveInMessage (local.get $h) (local.get $msg) (local.get $a) (local.get $b) (i32.const 0) (i32.const 0)))
+      (else (call $handle_waveOutMessage (local.get $h) (local.get $msg) (local.get $a) (local.get $b) (i32.const 0) (i32.const 0))))
+    (i64.or
+      (i64.extend_i32_u (i32.load offset=0 (global.get $reg_base)))
+      (i64.shl (i64.extend_i32_u (i32.load offset=16 (global.get $reg_base))) (i64.const 32))))
 `;
 
 function utf16z(view, offset, maxChars) {
@@ -46,6 +54,21 @@ function utf16z(view, offset, maxChars) {
   assert.strictEqual(Number(result & 0xffffffffn), 2, 'only device zero exists');
   result = e.test_wave_in_get_dev_caps_w(0, caps, 79);
   assert.strictEqual(Number(result & 0xffffffffn), 0, 'short WAVEINCAPSW copies a bounded prefix');
+
+  // DRVM_MAPPER_PREFERRED_GET, which OpenAL32 sends both mappers at start-up.
+  for (const input of [1, 0]) {
+    view.setUint32(wasmCaps, 0xdeadbeef, true);
+    view.setUint32(wasmCaps + 4, 0xdeadbeef, true);
+    result = e.test_wave_message(input, -1, 0x2015, caps, caps + 4);
+    assert.strictEqual(Number(result & 0xffffffffn), 0, 'the mapper names its preferred device');
+    assert.strictEqual(Number(result >> 32n), 0x00300014, 'four-argument stdcall cleanup');
+    assert.strictEqual(view.getUint32(wasmCaps, true), 0, 'preferred device id');
+    assert.strictEqual(view.getUint32(wasmCaps + 4, true), 0, 'preferred device flags');
+    assert.strictEqual(Number(e.test_wave_message(input, -1, 0x2015, 0, caps) & 0xffffffffn), 11,
+      'a NULL output is MMSYSERR_INVALPARAM');
+  }
+  assert.strictEqual(Number(e.test_wave_message(1, 0, 0x4000, 0, 0) & 0xffffffffn), 8,
+    'the capture driver has no private messages');
   console.log('PASS waveInGetDevCapsW exposes one coherent PCM capture device');
 })().catch(error => {
   console.error(error.stack || error.message);

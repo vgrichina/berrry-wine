@@ -1382,17 +1382,11 @@
     (local.set $id (call $win16_arg16 (i32.const 2)))
     (local.set $attrs (call $win16_arg16 (i32.const 0)))
     (local.set $list (call $ctrl_find_by_id (local.get $dlg) (local.get $id)))
-    (if (i32.and
-          (i32.ne (local.get $list) (i32.const 0))
-          (i32.eqz (call $win16_is_thunder_window (local.get $list))))
+    (if (i32.or (i32.eqz (local.get $id))
+          (i32.and (i32.ne (local.get $list) (i32.const 0))
+            (i32.eqz (call $win16_is_thunder_window (local.get $list)))))
       (then
-        (call $win16_dlgdir_fill_native (local.get $list)
-          (call $win16_far_to_guest
-            (i32.shr_u (local.get $spec) (i32.const 16))
-            (i32.and (local.get $spec) (i32.const 0xFFFF)))
-          (local.get $attrs))
-        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-        (call $win16_api_return (i32.const 12))
+        (call $win16_dlgdir_native (i32.const 4))
         (return)))
     (if (i32.and
           (i32.ne (local.get $list) (i32.const 0))

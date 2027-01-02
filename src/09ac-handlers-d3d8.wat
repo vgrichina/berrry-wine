@@ -413,6 +413,15 @@
   ;; counter is bumped for re-upload; a single rect into a default-pool target
   ;; goes through the D3D9 UpdateSurface path, which owns the GPU hand-off.
   ;; LithTech copies 64x64 X1R5G5B5 managed textures this way.
+  ;; The other direction, a render target or the back buffer into a
+  ;; CPU-authoritative surface, reads the whole source back into a temporary
+  ;; system-memory surface (GetRenderTargetData) and copies the rects from
+  ;; there: Game Maker's sprite_create_from_surface (Jumper Three).
+  ;; 1 when view $v is a colour target the executor owns.
+  (func $d3d8_view_is_target (param $v i32) (result i32)
+    (if (i32.load offset=28 (local.get $v)) (then (return (i32.const 1))))
+    (if (i32.eqz (i32.load offset=20 (local.get $v))) (then (return (i32.const 0))))
+    (i32.eqz (call $gl32 (i32.add (i32.load offset=20 (local.get $v)) (i32.const 60)))))
   (func $d3d8_copy_view (param $surface i32) (param $device i32) (param $out i32) (result i32)
     (if (call $d3d9_update_view (local.get $surface) (local.get $device) (i32.const 1) (local.get $out))
       (then (return (i32.const 1))))
@@ -425,12 +434,13 @@
   (func $handle_IDirect3DDevice8_CopyRects (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $points i32) (local $src i32) (local $dst i32) (local $scratch i32) (local $s i32) (local $d i32)
     (local $count i32) (local $i i32) (local $x i32) (local $y i32) (local $w i32) (local $h i32)
-    (local $dx i32) (local $dy i32) (local $texel i32) (local $row i32) (local $hr i32)
+    (local $dx i32) (local $dy i32) (local $texel i32) (local $row i32) (local $hr i32) (local $tmp i32)
     (local.set $points (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $src (call $d3d8_surface_in (local.get $arg1)))
     (local.set $dst (call $d3d8_surface_in (local.get $arg4)))
     (local.set $hr (i32.const 0x8876086c)) ;; D3DERR_INVALIDCALL
-    (local.set $scratch (call $heap_alloc (i32.const 64)))
+    ;; +0 source view, +32 destination view, +64 the read-back surface.
+    (local.set $scratch (call $heap_alloc (i32.const 68)))
     (block $done
       (br_if $done (i32.or (i32.eqz (local.get $scratch))
         (i32.or (i32.eqz (local.get $src)) (i32.eqz (local.get $dst)))))
@@ -439,6 +449,24 @@
       (if (i32.and (call $d3d8_copy_view (local.get $src) (local.get $arg0) (local.get $s))
             (call $d3d8_copy_view (local.get $dst) (local.get $arg0) (local.get $d)))
         (then
+          (if (i32.and (call $d3d8_view_is_target (local.get $s))
+                (i32.and (i32.eqz (call $d3d8_view_is_target (local.get $d)))
+                  (i32.eq (i32.load offset=8 (local.get $s)) (i32.load offset=8 (local.get $d))))) (then
+            (call $d3d9_color_create (local.get $arg0) (i32.load (local.get $s)) (i32.load offset=4 (local.get $s))
+              (i32.load offset=8 (local.get $s)) (i32.const 2) (i32.const 0) (i32.const 1)
+              (i32.add (local.get $scratch) (i32.const 64)))
+            (local.set $tmp (call $gl32 (i32.add (local.get $scratch) (i32.const 64))))
+            (if (local.get $tmp)
+              (then (call $d3d9_color_copy (local.get $arg0) (local.get $src) (local.get $tmp))))
+            (if (i32.load offset=0 (global.get $reg_base)) (then
+              (local.set $hr (i32.load offset=0 (global.get $reg_base)))
+              (br $done)))
+            ;; From here both sides are plain CPU bits.
+            (i32.store offset=12 (local.get $s) (call $g2w (call $gl32 (i32.add (local.get $tmp) (i32.const 40)))))
+            (i32.store offset=16 (local.get $s) (call $gl32 (i32.add (local.get $tmp) (i32.const 48))))
+            (i32.store offset=20 (local.get $s) (i32.const 0))
+            (i32.store offset=28 (local.get $s) (i32.const 0))
+            (i32.store offset=20 (local.get $d) (i32.const 0))))
           ;; Both CPU-authoritative and not a colour target: copy here.
           (if (i32.and
                 (i32.and (i32.eqz (i32.load offset=20 (local.get $d))) (i32.eqz (i32.load offset=28 (local.get $d))))
@@ -495,6 +523,7 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
         (return)))
       (call $crash_unimplemented (local.get $name_ptr)))
+    (if (local.get $tmp) (then (call $heap_free (local.get $tmp))))
     (if (local.get $scratch) (then (call $heap_free (local.get $scratch))))
     (i32.store offset=0 (global.get $reg_base) (local.get $hr))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))

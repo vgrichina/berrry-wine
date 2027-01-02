@@ -53,3 +53,7 @@ Reproduce this scout by opening the primary demo/download/news pages, then the C
 ## Evidence and limits
 
 Ignored evidence: `scratch/runs/P4-majesty-demo-source-20261227/`, containing small HTML metadata/document responses, URL/status receipts, SHA-256 manifest, report patch, Git publication record and final `result.json`. No game archives, executables, music, recordings, media, staging copies, runtime/browser/emulator/leases, build/compiler/FULL, tests, workers, cleanup or remote boxes were used. Verification covers document facts, locators, scope and the one-file Git patch only. All box ID/state/expiry/create/stop-receipt fields are null. Runtime and performance are unmeasured; playability is unclaimed.
+
+## WineHQ edition screen,30 December2026
+
+The Wine33819 display report is a historical hardware/compositor lead; the cited discussion requests demo testing without establishing a demo reproduction or exact edition. [Batch source analysis](winehq-edition-batch-20261230.md) retains the distinctions and current unknowns. No payload or runtime was acquired; current exact-demo rating remains unknown and this source-only intake stays closed.

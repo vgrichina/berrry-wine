@@ -72,4 +72,23 @@ assert(indexSource.includes("window.WINE_SOURCE_VERSION = String(window.WINE_BUI
   hostSource.includes("static SOURCE_VERSION = String(globalThis.WINE_SOURCE_VERSION || 'dev')"),
   'the page and browser host consume the same build-info cache identity');
 
-console.log('PASS  runtime logging checkbox gates console and DOM output immediately');
+const frames = [], timers = [];
+let now = 0;
+context.performance = { now: () => now };
+context.requestAnimationFrame = fn => frames.push(fn);
+context.setTimeout = (fn, ms) => timers.push({ fn, ms });
+wine.logToUI('first');
+frames.shift()();
+now = 25;
+wine.logToUI('second');
+wine.logToUI('third');
+assert.strictEqual(frames.length, 0);
+assert.strictEqual(timers.length, 1);
+assert.strictEqual(timers[0].ms, 75);
+assert.deepStrictEqual(consoleLines.slice(-2), ['second', 'third']);
+assert.strictEqual(logNodes.at(-1).text, 'first\n');
+now = 100;
+timers.shift().fn();
+frames.shift()();
+assert.strictEqual(logNodes.at(-1).text, 'second\nthird\n');
+console.log('PASS  runtime logging toggle and coalesced DOM updates');

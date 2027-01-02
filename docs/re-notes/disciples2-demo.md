@@ -1,5 +1,18 @@
 # Disciples II demo
 
+[December 31 fresh gameplay bounded disposition](disciples2-fresh-gameplay-20261231.md):
+current source and 128 payloads authenticated; actual 403-file stage and native
+wrapper normal/refusal qualification passed, including RAW censuses, one awaited
+finish per authored case and later joins. Original New Quest/map/battle/audio/
+input/Quit remained UNRUN after the fixed start cutoff. ROOT retained clean box
+bx_jmxkaur7 for a separate task; old scopes closed, no stop receipt.
+
+[December 31 current contract and bounded runtime disposition](disciples2-current-regression-20261231.md):
+current P0/source/modules and all 128 original payloads authenticated; new independent
+client/producer/final-handler controls passed. Fresh New Quest/map/battle/audio/input/
+Quit and original normal closure remain unrun: no complete route plus cleanup fit
+the fixed task window. No emulator regression or performance claim.
+
 [December 25 bounded completion predicate and normal-collector recipe](disciples2-completion-light-20261225.md):
 concrete manager return `0x4fcce2`, signed Flip/Blt results, and optional dirty
 Unlock results qualify a bounded paired predicate. Configuration/init edges narrow
@@ -894,3 +907,9 @@ Leads not taken:
 - The audio thread (mp3dec.asi with mss32) fills its micro-op arena and its
   decode page index and decodes blocks again and again. It uses about a third of
   its own core, in parallel with main, so fixing it saves battery, not frames.
+
+## Chrome fps on the map (2026-12-31)
+
+One run on an M1 at load ~8: 52.5 fps idle (slowest tenth 36), 46.7 scrolling
+(slowest tenth 33). Main Worker 65% busy, `$uop_fast` 41% of it. Above the
+30 fps bar. Evidence: `scratch/runs/20261231-five-game-bench/`.

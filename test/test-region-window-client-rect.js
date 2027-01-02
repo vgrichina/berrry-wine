@@ -101,6 +101,22 @@ const RegionMap = require('../lib/region-map.generated');
     assert.strictEqual(renderer.windows[dock].clientRect.h, h);
   }
 
+  // A captioned window at the 27px minimum track height is shorter than its
+  // own chrome. Its client area is empty, never -1 (which reads as 65535).
+  const tiny = 0x10003;
+  renderer.createWindow(tiny, style, 0, 0, 112, 27, 'tiny', 0, instance, memory);
+  e.wnd_table_set(tiny, 0);
+  e.wnd_set_style_export(tiny, style);
+  for (const [w, h, cw, ch] of [[112, 27, 106, 0], [4, 116, 0, 89], [0, 0, 0, 0], [275, 116, 269, 89]]) {
+    renderer.windows[tiny].w = w;
+    renderer.windows[tiny].h = h;
+    e.host_resize_commit(tiny, 0, 0, w, h);
+    assert.deepStrictEqual([
+      e.get_client_rect_r(tiny) - e.get_client_rect_l(tiny),
+      e.get_client_rect_b(tiny) - e.get_client_rect_t(tiny),
+    ], [cw, ch], `undersized ${w}x${h} window has an empty client area, not a negative one`);
+  }
+
   console.log('PASS  regioned window client rect survives move/resize nccalc');
 })().catch(err => {
   console.error(err && err.stack || err);

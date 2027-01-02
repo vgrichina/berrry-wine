@@ -81,7 +81,7 @@ async function fixture(module,pid) {
   const out=alloc(576),count=alloc(4),data=alloc(24);
   function cwd(t,want) {
     for(const wide of [false,true]) {
-      const expected=Buffer.alloc(576,0x6b);encode(want,wide).copy(expected,16);put(t,out,Buffer.alloc(576,0x6b));
+      const expected=Buffer.alloc(576,0x6b);encode(want[0].toUpperCase()+want.slice(1),wide).copy(expected,16);put(t,out,Buffer.alloc(576,0x6b));
       // These paths are used only with characters common to both file codepages.
       // Non-ASCII names are verified with W and by reading the relative marker.
       if(!wide&&/[^\x00-\x7f]/.test(want))continue;

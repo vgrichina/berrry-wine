@@ -5005,7 +5005,7 @@ of the µop stack still had to be landed default-on.
 | stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`), `0x66ffdb7` (+ SEH push) since 2026-12-12 (§39), `0x266ffdb7` (+ PPF push/pop) since 2026-12-13 (§44), `0x666ffdb7` (+ S48 0x40000000: native CMPPS/MOVMSKPS/SHUFPS/MIN/MAX/UNPCK/SQRT/RCP forms and GETCF in the fast loop) since 2026-12-13 (§48); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
 | X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
 | Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
-| GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
+| GM folds (`--gm-fold`, default 0xC7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
 | XLDOP (bit 0x8000000) | off | §30.4, this section |
 | M2 store forwarding (0x1000000) | off, neutral | uop-optimizer-pipeline §10.15 |
 | FS push m32 (0x4000000) | not landed (patch only) | §31.4 |
@@ -5015,6 +5015,7 @@ of the µop stack still had to be landed default-on.
 | mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
 | eviction strike rule `--uop-evict-strikes=2:4096:2048` (unpaid evictions keep a head threaded, per instance) | **on** since 2026-12-13; `--uop-evict-strikes=0` | §50 |
 | a churning worker cuts a bigger arena from its own threaded-code cache (`--uop-opt2` 0x40) | **on** since 2026-12-18; `--uop-opt2=0x19` | §58 |
+| a linear dword search skips its non-matching passes (`--uop-opt2` 0x100) | **on** since 2026-12-31; `--uop-opt2=0x59` | §59 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
 | MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
 
@@ -10237,3 +10238,52 @@ median 18.74 s -> 15.50 s (-17.3%). UT2003's msvcr70 qsort driver on the
 default clock: cmp-out 114142 -> 519, as on the branch clock. `$uop_fast`:
 SpiderMonkey +24 bytes, V8 unchanged. Evidence:
 `scratch/runs/20261221-braid-retx-block-clock/`.
+
+## 59. A linear dword search skips to its match (`--uop-opt2 0x100` SCAN, default on, 2026-12-31)
+
+```
+H: cmp [p],v ; jz out ; inc i ; add p,4 ; cmp i,n ; jl/jb H
+```
+
+L'Abbaye des Morts runs this loop (`0x407a30`, add to a list if absent) about
+466k times a frame: 70% of its blocks. The general pattern is in 430 of the
+4,040 corpus programs scanned (`scripts/idiom.js` in the run folder). Presence
+is not cost: no game but L'Abbaye has been measured to gain.
+
+`$uc_scan_regs` (07e) matches the two blocks: either compare encoding, `inc`
+and `add` in either order, distinct registers, no ESP, both blocks whole in the
+region. It then puts op 163 SCANSKIP in front of the ordinary code at H.
+`$uop_scan_skip` (07d) searches with SIMD, one guest page at a time, and
+advances i and p over k passes. It stops before a match, before the last pass
+and before the batch budget, so the program's own ops run the pass that leaves.
+Exits, flags and faults are therefore theirs, and flags are dead at H because
+its `cmp` rewrites them all. It charges 2k blocks, as the passes would. Under
+four passes, an unaligned p, or an unmapped page means no skip.
+
+Threaded code is unchanged. Nothing is written and no host call is made.
+
+| | before | after |
+|---|---|---|
+| that loop, 960 entries, arm64 | 16.3 ns/pass | 0.72 ns/pass |
+| call with 1 / 5 / 16 / 64 entries | 114 / 192 / 387 / 1149 ns | 113 / 143 / 147 / 321 ns |
+| L'Abbaye in Chrome, median fps | 35.5, 37.5 | 44.4, 44.6 |
+
+The second "before" fps run started under a much higher load average (21.9).
+Viriax held 58 fps. Native code, x64 only: `$uop_scan_skip` is 1,600 bytes in V8 and 683 in
+SpiderMonkey, with the SIMD compare inline in both; `$uop_run` grew 64 and 59
+bytes, `$uop_fast` 0 and 8.
+
+Test: `test/test-uop-scan-skip.js` compares threaded, tier, and tier with the
+op: registers, flags and every batch stop, on both clocks.
+Evidence: `scratch/runs/20261231-gm-remaining-perf/`.
+
+**Widening the matcher: measured, not built (2026-12-31).** Search-only loops of
+some form are in 2,012 of 2,583 distinct corpus programs (string scans, fixed
+and register bounds, struct strides; `scratch/runs/20261231-search-loop-census/`).
+The one other hot case on record is GTA2's two-key backward search
+(`0x4ef8c6`, `0x4ef901`, `0x4ef940`, `0x4ef97b`). In its opening Wild Demo scene
+it is 15.5% of guest blocks with the tier off, but only 252,020 passes in 900
+batches, about 17k a frame. At an assumed 20 ns a pass that is 0.3-0.4 ms a frame.
+L'Abbaye makes 466k a frame. Block share alone is not the test: multiply passes
+per frame by the cost of a pass first. A busier GTA2 scene was not measured.
+Evidence: `scratch/runs/20261231-gta2-search/`.

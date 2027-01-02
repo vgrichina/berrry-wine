@@ -3562,18 +3562,17 @@
     (store.field WSAHostRequest handle (local.get $r) (i32.const 0))
     (drop (i32.atomic.rmw.sub (call $g2w (i32.add (local.get $base) (i32.const 1540))) (i32.const 1))))
 
-  ;; Microsoft winsock.h: HWND, UINT, LPCSTR, char*, int; HANDLE result.
-  ;; A nonzero handle admits the operation, not its eventual lookup result.
-  (func $handle_WSAAsyncGetHostByName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
-      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  ;; Publish only a complete request under LOCK_SOCKET. Name and reverse
+  ;; lookups share cancellation, buffer leases and the existing message pump.
+  (func $vsock_lookup_enqueue (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+      (param $arg3 i32) (param $arg4 i32)
+      (param $preset_error i32) (param $reverse i32) (result i32)
     (local $base i32) (local $i i32) (local $r i32) (local $seq i32)
     (local $n i32) (local $ch i32) (local $error i32)
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-    (i32.store (global.get $reg_base) (i32.const 0))
     (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED))) (then
-      (call $vsock_set_error (i32.const 10093)) (return)))
+      (call $vsock_set_error (i32.const 10093)) (return (i32.const 0))))
     (if (i32.eqz (call $vsock_async_rec (i32.const 0))) (then
-      (call $vsock_set_error (i32.const 10035)) (return))) ;; WSAEWOULDBLOCK
+      (call $vsock_set_error (i32.const 10035)) (return (i32.const 0)))) ;; WSAEWOULDBLOCK
     (local.set $base (i32.atomic.load (global.get $VSOCK_ASYNC_SHARED)))
     (call $lock_acquire (global.get $LOCK_SOCKET))
     (block $full (loop $find
@@ -3589,33 +3588,78 @@
         (store.field WSAHostRequest msg (local.get $r) (local.get $arg1))
         (store.field WSAHostRequest buffer (local.get $r) (local.get $arg3))
         (store.field WSAHostRequest capacity (local.get $r) (local.get $arg4))
-        ;; Copy the query now; later completion never retains the caller's
-        ;; input pointer. Validate every byte, including the terminating NUL.
-        (local.set $error (i32.const 10014))
-        (block $bad_name (loop $copy
-          (br_if $bad_name (i32.ge_u (local.get $n) (i32.const 256)))
-          (br_if $bad_name (i32.eqz (call $vsock_catalog_span_valid
-            (i32.add (local.get $arg2) (local.get $n)) (i32.const 1))))
-          (br_if $bad_name (call $ptr_range_access_bad
-            (i32.add (local.get $arg2) (local.get $n)) (i32.const 1) (i32.const 0)))
-          (local.set $ch (call $gl8 (i32.add (local.get $arg2) (local.get $n))))
-          (i32.store8 (i32.add (local.get $r) (i32.add (i32.const 32) (local.get $n))) (local.get $ch))
-          (if (i32.eqz (local.get $ch)) (then
-            (local.set $error (i32.const 0)) (br $bad_name)))
-          (local.set $n (i32.add (local.get $n) (i32.const 1)))
-          (br $copy)))
-        (if (i32.eq (local.get $n) (i32.const 256)) (then
-          (local.set $error (i32.const 11001)))) ;; exceeds hostname limit
+        (local.set $error (local.get $preset_error))
+        (if (i32.eqz (local.get $error)) (then
+          (if (local.get $reverse) (then
+            ;; Match the authoritative virtual-machine record used by
+            ;; gethostbyaddr/gethostname. Never query the host network.
+            (i32.store16 offset=32 (local.get $r) (i32.const 0x4350)) ;; PC
+            (i32.store8 offset=34 (local.get $r) (i32.const 0))
+            (local.set $n (i32.const 2)))
+            (else
+              ;; Copy the query now; later completion never retains the caller's
+              ;; input pointer. Validate every byte, including the terminating NUL.
+              (local.set $error (i32.const 10014))
+              (block $bad_name (loop $copy
+                (br_if $bad_name (i32.ge_u (local.get $n) (i32.const 256)))
+                (br_if $bad_name (i32.eqz (call $vsock_catalog_span_valid
+                  (i32.add (local.get $arg2) (local.get $n)) (i32.const 1))))
+                (br_if $bad_name (call $ptr_range_access_bad
+                  (i32.add (local.get $arg2) (local.get $n)) (i32.const 1) (i32.const 0)))
+                (local.set $ch (call $gl8 (i32.add (local.get $arg2) (local.get $n))))
+                (i32.store8 (i32.add (local.get $r) (i32.add (i32.const 32) (local.get $n))) (local.get $ch))
+                (if (i32.eqz (local.get $ch)) (then
+                  (local.set $error (i32.const 0)) (br $bad_name)))
+                (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                (br $copy)))
+              (if (i32.eq (local.get $n) (i32.const 256)) (then
+                (local.set $error (i32.const 11001)))) ;; exceeds hostname limit
+            ))))
         (store.field WSAHostRequest length (local.get $r) (local.get $n))
         (store.field WSAHostRequest error (local.get $r) (local.get $error))
         (local.set $seq (i32.or (local.get $seq) (i32.const 0x54000000)))
         (store.field WSAHostRequest handle (local.get $r) (local.get $seq))
         (drop (i32.atomic.rmw.add (call $g2w (i32.add (local.get $base) (i32.const 1540))) (i32.const 1)))
         (call $lock_release (global.get $LOCK_SOCKET))
-        (i32.store (global.get $reg_base) (local.get $seq)) (return)))
+        (return (local.get $seq))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $find)))
     (call $lock_release (global.get $LOCK_SOCKET))
-    (call $vsock_set_error (i32.const 10035)))
+    (call $vsock_set_error (i32.const 10035))
+    (i32.const 0))
+
+  ;; HWND, UINT, LPCSTR, char*, int. Admission is not lookup success.
+  (func $handle_WSAAsyncGetHostByName (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+    (i32.store (global.get $reg_base) (call $vsock_lookup_enqueue
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $arg3) (local.get $arg4) (i32.const 0) (i32.const 0))))
+
+  ;; HWND, UINT, address, length, family, result buffer, capacity (7 x86 args).
+  ;; Copy the address decision before admission; never retain its pointer.
+  (func $handle_WSAAsyncGetHostByAddr (param $arg0 i32) (param $arg1 i32) (param $arg2 i32)
+      (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $buf i32) (local $cap i32) (local $error i32)
+    (local.set $buf (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+    (local.set $cap (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
+    (if (i32.eqz (i32.atomic.load (global.get $WSA_STARTED_SHARED))) (then
+      (call $vsock_set_error (i32.const 10093))
+      (i32.store (global.get $reg_base) (i32.const 0)) (return)))
+    (block $address
+        (local.set $error (i32.const 10047)) ;; WSAEAFNOSUPPORT
+        (br_if $address (i32.ne (local.get $arg4) (i32.const 2)))
+        (local.set $error (i32.const 10014)) ;; WSAEFAULT
+        (br_if $address (i32.ne (local.get $arg3) (i32.const 4)))
+        (br_if $address (i32.eqz (call $vsock_catalog_span_valid (local.get $arg2) (i32.const 4))))
+        (br_if $address (call $ptr_range_access_bad (local.get $arg2) (i32.const 4) (i32.const 0)))
+        (local.set $error (i32.const 11001)) ;; WSAHOST_NOT_FOUND
+        (br_if $address (i32.ne (call $bswap32 (call $gl32 (local.get $arg2)))
+          (global.get $vsock_local_ip)))
+        (local.set $error (i32.const 0)))
+    (i32.store (global.get $reg_base) (call $vsock_lookup_enqueue
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)
+      (local.get $buf) (local.get $cap) (local.get $error) (i32.const 1))))
 
   (func $vsock_lookup_cancel (param $handle i32) (param $all i32) (result i32)
     (local $base i32) (local $i i32) (local $r i32) (local $found i32)

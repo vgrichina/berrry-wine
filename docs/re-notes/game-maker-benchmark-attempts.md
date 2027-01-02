@@ -535,3 +535,357 @@ the GMS1.4 HD port is the slow one.
   speed for room speed 30. The guest main Worker used 590-612 ms/s, so it
   has headroom. rpcWait was still 30 ms/s (the reg_open_key above). The low
   fps was the loaded laptop, not the game.
+
+## Popular freeware/demo batch (2026-12-29, run 20261229-gm-popular)
+
+Twelve popular Game Maker titles, registered `localOnly` in `lib/apps.js`;
+sources and terms are in `test/binaries/SOURCES.md`. All runs are
+headless on a cloud box (`--d3d9-gps=software`), not a browser, and say nothing
+about fps. "Moves" means held direction keys moved the player between frames.
+
+| App | Reached | Route |
+|---|---|---|
+| `undertale_demo_gm8` | Moves in the first room | Z / arrows through name entry |
+| `untitled_story_gm7` | Moves, leaves the nest | Enter: mode, slot; type a name (WM_CHAR); Enter |
+| `jumper_gm`, `jumper_two_gm5` | Moves | title, then arrows |
+| `jumper_three_gm7` | Moves in Sector 1 | name needs `keypress`; several S presses pass the level card |
+| `karoshi_gm7`, `karoshi2_gm7` | Moves | title, then arrows |
+| `garden_gnome_carnage_gm7` | Moves | title, then arrows |
+| `princess_remedy_gm7` | Moves | dialogue advances with Z/Space, not Enter; extra presses restart it |
+| `hyper_princess_pitch_gm5` | First room and controls shown | Enter x4 through the intro |
+| `karoshi_factory_gm7` | Moves in level 1 | N starts a new game; Z jumps |
+| `flail_gm7` | Stage 1-1 loads | 4-letter name by `keypress`, Enter, RIGHT LEFT UP DOWN JUMP FLY CANCEL keys, Enter x4; play icon is 5 right, zone 1 is Down |
+
+Emulator fixes that came out of it:
+
+- **INI flush.** GM's `ini_close` ends with
+  `WritePrivateProfileStringA(NULL, NULL, NULL, file)`. We created an empty
+  file, and An Untitled Story then reported "Record File Corrupt". An all-NULL
+  call now returns 0 and touches nothing.
+- **Negative client area.** A GM7 window is born 0x0 and clamped to the
+  112x27 minimum, one pixel shorter than our 28px frame. The client height came
+  out as -1, read back as 65535, and the game centred itself off screen.
+  `$defwndproc_do_nccalcsize` now never goes below an empty client.
+- **Present to another window.** GM7 passes its form's current HWND as
+  `hDestWindowOverride` on every `Present`. Delphi destroys and recreates that
+  window when the form goes borderless, and we kept drawing to the destroyed
+  one: the game ran, the screen was black. `$d9g_present` now honours it.
+- **FLaiL audio.** The WAT BASS has no compressed streams. The row loads the
+  game's own `bass.dll` through `dlls:`.
+- Also DirectMusic GSM segments, `waveInMessage` and D3D8 `CopyRects`
+  read-back.
+- **Karoshi, "Failed to initialize drawing surfaces" (browser only).** The game
+  holds about 60 MB of GDI bitmaps when it creates its D3D8 device. The 63 MB
+  DIB arena had 242 contiguous pages left and a 640x480x4 back buffer needs
+  300, so `CreateDevice` returned out of video memory.
+  `$d3d9_create_surface` now retries from the heap, as GDI bitmaps and
+  DirectDraw surfaces already did (`test-d3d8-device-full-dib-arena.js`).
+- **An Untitled Story drew outside its window.** WebGL frames now show only the
+  part the game presents.
+
+Open:
+
+- GM's own "Error Messages" window comes up black although its paint calls run.
+- FLaiL crashes on exit after such an error (a call through a freed object).
+- On a 640x480 desktop An Untitled Story puts its own caption at y=-24: it
+  centres a 508px window on 480 lines. That is the game's arithmetic.
+- An end-of-run `--png` reads the D3D back buffer, not the screen, so it hid
+  the black-window bug above. Check `--input=B:png:F` or `--png-canvas`.
+- `test-d3d9-gps-caps` and `test-d3d9-state-guard` fail on unmodified main
+  6e0940260 as well.
+
+### Browser fps and CPU (2026-12-30, run 20261229-gm-popular-fps)
+
+Headful Chrome on an M1 laptop with its real GPU, one game at a time, 20 s of
+held movement keys, each checked by screenshot to be in play. "Thread" is the
+CPU use of the renderer thread that runs the guest. "Own cap" is presents per
+guest second with surplus CPU, headless; a "~" marks a cap only inferred from a
+flat reading. Load average was 2-6 except where noted.
+
+| App | Median fps | p10 | Own cap | Thread | Verdict |
+|---|---|---|---|---|---|
+| `karoshi_gm7` | 60 | 59 | ~60 | 66% | at cap |
+| `karoshi2_gm7` | 60 | 59 | 60 | 75% | at cap |
+| `karoshi_factory_gm7` (load 15-18) | 60 | 58 | 60 | 72% | at cap |
+| `undertale_demo_gm8` | 60 | 59 | ~60 | 23% | at cap |
+| `jumper_three_gm7` | 54 | 53 | 60 | 99% | CPU |
+| `flail_gm7` | 53 | 50 | not measured | 99% | CPU |
+| `hyper_princess_pitch_gm5` | 38 | 34 | not measured | 75% | not CPU; may be a 40 fps cap |
+| `jumper_gm` | 30 | 30 | ~30 | 67% | at cap |
+| `jumper_two_gm5` | 30 | 30 | ~30 | 53% | at cap |
+| `princess_remedy_gm7` | 30 | 30 | ~30 | 32% | at cap |
+| `garden_gnome_carnage_gm7` | 30 | 30 | 30 | 80% | at cap |
+| `untitled_story_gm7` (load 44-62) | 30 | 30 | ~30 | 27% | at cap |
+
+Readings taken the day before under load 20-150 put Karoshi 2.0, Garden Gnome
+Carnage, Jumper Three and Hyper Princess Pitch 12-60% lower, with the thread at
+94-99%, so all four looked CPU bound. Only Jumper Three still does.
+Do not judge a cap from a loaded machine. The key routes are in the run's
+`scripts/gm-fps.js`. Run it under `caffeinate`: idle sleep spoils a reading.
+
+### Where the CPU-bound two spend their time (2026-12-30, run 20261230-gm-cpu-profile)
+
+15 s Chrome CPU profiles in play, functions named from a `--names` build
+(`func-index` misnames them: the compiler does not number functions in source
+order). Before any change:
+
+| | Jumper Three | FLaiL |
+|---|---|---|
+| x86 engine (`$uop_fast` alone 19-22%) | 42% | 48% |
+| GPU stream drain, WebGL calls included | 20.5% | 13.4% |
+| D3D front end in wasm | 7.5% | 4.6% |
+
+GM issues one small indexed `DrawPrimitiveUP`-style quad per sprite or tile.
+Three per-draw costs were waste and are gone: the six-entry index list was
+uploaded on every draw, all 32 pixel constants were rechecked on every draw,
+and every final `LeaveCriticalSection` paid for the host-write wrapper. The
+drain fell to 16.3% and 10.9%. Median fps went 54.8 -> 57.6 and 46.2 -> 50.0,
+one run each at load 3-13, so read the shares and not the fps.
+
+Left: the vertex upload and the draw call itself. Merging consecutive quads
+that share all state would remove most of the remaining drain.
+
+## Locomalito games in play, Chrome (2026-12-30, run 20261230-gm-loco-play)
+
+The table in "GM corpus growth" stopped at titles and intros. All of them reach
+gameplay and answer the controls. One 23 s sample each on an M1 laptop GPU, one
+Chrome run at a time, load 1.5-13. Busy = busiest renderer thread, % of a core.
+
+| App id | Median / p10 fps | Busy | Seen in play | Keys |
+|---|---|---|---|---|
+| `maldita_castilla_gms1` | 58 / 52 | 84% | walks, jumps, takes damage, loses lives | Z (about 11 screens), arrows, X |
+| `gaurodan_gms1` | 60 / 59 | 81% | egg rolls, score counts | Z, arrows, X |
+| `curse_of_issyos_gms1` | 59 / 59 | 82% | walks, turns, jumps | Z, arrows |
+| `viriax_gm8` | 59 / 57 | 99% | level 1, moves and jumps (clearest headless) | |
+| `efmb_gm81` | 59 / 59 | 72% | round starts, timer runs, lives drop; moves and teleports headless | Enter, arrows |
+| `hydorah_gm81` | 59 / 59 | 70% | stage 1, enemies | Z, arrows |
+| `verminian_trap_gms1` | 58 / 15 | 91% | plays to game over; the p10 dip was under load 12, not repeated | |
+| `abbaye_des_morts_gms1` | 41 / 40 | 99% | walks, jumps, loses hearts. **CPU bound** | Space, arrows |
+| `verminest_gm81` | 31 / 29, now 44 / 40 | 100% | wave 1. **CPU bound**, own limit 60 (see below) | Z, arrows |
+| `eightbit_killer_gm7` | 28 / 25 | 92% | level 1-1: walks, turns, shoots. Under its own 60 (`room_speed`, read 2026-12-31; "30" here was a wrong inference) | Space x3, click through the dialog, WASD/QE, mouse |
+
+8bit Killer reads 59 fps on its title and controls screens, so only an in-level
+sample counts. Enter toggles its screen mode; use Space to start.
+
+**GM8.1 needs COMCTL32 calls the browser build lacked.** The GM8.1 runner is
+Delphi 2009+ VCL and imports the flat scroll bar family statically, so the
+`GetProcAddress` refusal that sends older runners to USER32 never applies.
+Headless runs hid this: `test/run.js` loads the real `comctl32.dll` from the
+gitignored `test/binaries/dlls`, while the browser deliberately has only the
+builtin one. EFMB trapped on `InitializeFlatSB`, then `ImageList_SetImageCount`
+(VCL re-sets the count to itself as a workaround). Both are builtin now:
+`InitializeFlatSB` reports failure and `FlatSB_*` are their USER32 twins. To
+reproduce browser behaviour headless, move `comctl32.dll` out of `dlls/`.
+Still absent from the builtin and imported by GM8.1: `ImageList_Copy`,
+`_Replace`, `_Write` and the drag family; none was called in these runs.
+
+## Locomalito play-through: sound and saving (2027-01-01, run 20270101-loco-playthrough)
+
+One 60 s scripted Chrome play-through each, M1 laptop, load 3-27, sound measured
+before the mute, then quit from inside the game, reload the page and compare.
+No crash or unimplemented API in any run.
+
+| App id | Median / p10 fps | Sound audible | Restored after reload |
+|---|---|---|---|
+| `gaurodan_gms1` | 60 / 57 | 120/120 samples | `config.ini`, `hiscore.ini` |
+| `maldita_castilla_gms1` | 51.5 / 40 (58 / 46.5 on a quieter repeat) | 117/123 | `config.ini` |
+| `curse_of_issyos_gms1` | 55.5 / 52.5 | 107/120 | `config.ini` |
+| `hydorah_gm81` | 59.5 / 56.7 | 111/124 | `key_config.ini` |
+
+Not reached: finishing a stage in any of them, Hydorah's `LOAD GAME`, a
+Maldita high score.
+
+**They write on exit, not on change.** Settings and scores reach disk only from
+the game's own Quit. Closing the tab first loses them. Quit from the pause menu:
+Gaurodan is item 7, Maldita and Issyos item 8, and no menu wraps. Hydorah's
+`[Q]` only returns to the title; its Key Config creates the file at once but
+fills it after six letters **and two digits** (joystick buttons).
+
+**Three emulator bugs kept Studio games from saving at all.**
+- `GetCurrentDirectory`/`GetTempPath` must return the size *with* the NUL, and
+  write nothing, when the buffer is short. The runner sizes its buffer that way.
+- `GetCurrentDirectory` gave `c:\...` and `GetFullPathName` `C:\...`. The runner
+  finds its save folder by a case-sensitive prefix match of one on the other.
+- `WritePrivateProfileString` refused a folder known only through its mounted
+  files (`vfs.dirs` lacks it until something enumerates it).
+
+Also, the runner drops "<current folder>\\" by length, so from `C:\` it eats a
+letter (`onfig.ini`). `gmStudioApp` in `lib/apps.js` runs these from
+`C:\games\<name>` and persists their Local AppData folder. That name is the
+project's, not the title: Verminian Trap uses `verminian_trap_1_1`.
+
+## Verminest and 8bit Killer profiled (2026-12-31, run 20261231-gm-loco-profile)
+
+**Verminest: the GM8.1 runner links different Delphi helpers.** Its RTL is
+Delphi 2009+ (UnicodeString), so none of the record and string helpers matched
+the signatures in `10-helpers-delphi-fold.wat`; only `Move` did. With the uop
+tier off, 67% of all blocks per frame were record initialise/finalise/copy over
+16-Value GML argument arrays, and 9% `_LStrClr`/`_LStrAsg`.
+`src/10-helpers-delphi2009-fold.wat` adds the seven bodies (ids 31-37) and runs
+them through the existing native forms with op bit 12. The same bytes are in
+EFMB and Hydorah, and should be in any GM8.1 game.
+
+| Fixed work, batches 5000-5600, null GPU, Boat | Old | New |
+|---|---|---|
+| user CPU, two runs each, load 5-8 | 9.73, 10.66 s | 5.51, 5.77 s |
+
+Blocks retired, draws, presents and two software-rendered frames are identical.
+Chrome on the M1 laptop, one run each: 25.2 -> 43.6 fps (load 5-7). Hydorah and
+EFMB still read 60. Native code (V8 and SpiderMonkey, x86-64 only, Boat; arm64
+was not captured): the handler grows 2% in V8 and 9% in Ion, with a few more
+calls and spills on its colder paths. The gain is guest work not run, not
+better code. Test: `test/test-delphi2009-fold.js`.
+
+**8bit Killer misses its slot by a little and then waits.** (Corrected
+2026-12-31: its limit is 60, not the 30 first written here.) It sampled 20-28 fps with 22% idle. In the Chrome profile a frame is
+about 37 ms busy, then about 12 ms idle, 50 ms in all (`scripts/gaps.js` in the
+run folder). That fits a wait for the next 60 Hz refresh (inferred, the wait
+itself was not traced): over 33.3 ms of work costs a whole extra refresh, so
+trimming roughly 10-15% should give a steady 30. The record helpers already run
+natively here. What is left is the collision scan: `0x4b04f0` (instance N of
+object M) is 21% of all blocks, called from the loops at `0x4d7674` and
+`0x4d73b6`, which test every instance of an object in turn; `0x4d7xxx` is
+another 27%. A native form of those two loops is the candidate.
+
+### GM7 collision scan: measured, not folded (run 20261231-gm7-collision)
+
+17 corpus games carry the same GM7 collision loops (`scripts/corpus.js` in the
+profile run); 8bit Killer, FLaiL and Jumper Three have them at identical
+addresses. Shared code is not shared cost, though. Guest blocks over 6 s of play
+in Chrome, uop tier off for the count, one run each:
+
+| Part | Jumper Three | FLaiL | 8bit Killer |
+|---|---|---|---|
+| Collision scan (`0x4d6e00-0x4d7800`, `0x4b04c4`, `0x4b04f0`, `0x4adea0`) | 0.3% | 0.6% | 23.7% |
+| Delphi SysGetMem/SysFreeMem (`0x401c58`-`0x402794`) | 18.3% | 26.2% | 0.3% |
+
+So a collision fold would serve one measured game and was not built. This also
+lowers the 48% read from the tier-on histogram above (21% + 27%): with the
+tier on, compiled blocks are missing from the total. The allocator is the shared
+cost of the two CPU-bound games. FLaiL's exact allocator bytes are in the same
+17 programs and no others of 4,060; other Delphi versions may carry a variant
+that would need its own signature (not checked). Shares are blocks, not time.
+
+## What still limits the CPU-bound GM games (2026-12-31, run 20261231-gm-remaining-perf)
+
+Chrome on the laptop, 8 s profile in play, one run each, before the change below.
+Shares are of the main thread.
+
+| Game | fps | x86 engine | Drawing (JS + WebGL) | Idle | Main cost |
+|---|---|---|---|---|---|
+| L'Abbaye des Morts | 35.5 | 74% | <1% | 1% | one list search, 70% of blocks |
+| Viriax | 58 | 70% | 5% | <1% | at its rate |
+| Verminest | 40 | 61% | 5% | 1% | spread over the runner |
+| 8bit Killer | 17 | 59% | 3.5% | 9.5% | collision scan (section above) |
+| FLaiL | 35.5 | 50% | 9.5% | <1% | Delphi allocator; lock releases in JS |
+| Jumper Three | 46 | 46% | 14.6% | 1% | allocator; one draw per sprite |
+
+**L'Abbaye: 35.5 and 37.5 -> 44.4 and 44.6 fps.** Its "add to list if absent"
+loop (`0x407a30`) now skips to the match in the uop tier (uop-tier-design
+§59). The main thread is 15% idle afterwards. The rest is flat: outside that
+loop the hottest 256-byte page holds 14% of blocks, and SSE handlers that run
+threaded are about 8% of time.
+
+8bit Killer read 17 fps here against 20-28 earlier; see the next section. FLaiL spends about 3% in `criticalSectionReleased`, which walks the
+threads in JS on every lock release.
+
+## 8bit Killer: late frames waited for the next refresh (2026-12-31, run 20261231-8bit-killer)
+
+The runner calls `IDirectDraw::WaitForVerticalBlank` (`0x49e458`, called at
+`0x4a4406`) before every Present. Its work per frame is steady (about 0.77M
+blocks in every run), but each frame was then held to the next 60 Hz refresh
+even when it was already late. So fps moved in steps of 30, 20 and 15: the "drop
+to 17" was the same work on a busier laptop landing one step lower, not a
+regression. At load 2 the old build already read 28-30.
+
+`$vblank_caller_late` now returns at once when 17-249 ms have passed since the
+last wait ended, on display-driven hosts only. Six seconds of play, Chrome, one
+run each:
+
+| | Waits / frames, old | Waits / frames, new | fps old -> new |
+|---|---|---|---|
+| **Laptop, load 5-6** | not probed | not probed | **21.9 -> 29.1** |
+| Laptop, load 60-70 | 75 / 75, 9-12 ms each | 0 / 77 | 12.3 -> 12.8 |
+| Boat, no GPU, load 5-10 | 31 / 30, 12-55 ms each | 6 / 45 | 5 -> 6.5 |
+
+At load 5-6 the new build held 27-30 fps in every 2 s sample (p10 28.6) and the
+old one 20-23, with the same blocks per frame. An earlier pair at load 10-19 read
+20 (old) and 17.7 (new), with load rising during the new run.
+
+(Corrected later the same day: the game's own rate is 60, so 30 fps is half
+speed; the scans were then folded, see the next section.) The collision scan
+was not folded here: only this game would gain. A slower device, or heavier levels
+than the opening one, could still need it.
+
+## Collision scans and _LStrArrayClr, all GM versions (2026-12-31, run 20261231-gm7-headroom)
+
+**8bit Killer's own rate is 60, not 30.** `room_speed` is
+`[[[0x589d70]]+8]` in this GM7 runner build (getter `0x5236c0`); it read 60
+during play in 8bit Killer, FLaiL and Jumper Three. The earlier 30 was inferred
+from fps steps. GM 7 logic runs once per frame, so 30 fps here is half speed.
+Read the variable before calling a rate "the game's limit".
+
+Two folds, on by default (`src/10-helpers-gm-scan-fold.wat`, `--gm-fold`
+bits 10 and 11):
+
+- **Every box/point collision scan** of the runner (fifteen loops), found by one
+  structural parser, not by address. Present in 18 GM7, 4 GM8 and 5 GM8.1
+  programs of the corpus. GM5's (9 programs) is built differently: not taken.
+- **`_LStrArrayClr`**, Delphi's release of a string array, old and 2009+ unit.
+  In all 37 GM7/8/8.1 programs checked, and hot in every one profiled.
+
+Same work on Boat (branch clock, null GPU, equal blocks/presents/draws; user CPU
+of the play window, two pairs run side by side):
+
+| | Old | New | |
+|---|---|---|---|
+| 8bit Killer, 100 frames | 4.04 / 4.52 s | 2.90 / 3.45 s | -28% / -24% |
+| Verminest, 180 frames | 3.62 / 4.06 s | 3.52 / 3.94 s | -3% / -3% |
+| Viriax, menu only (0 presents) | 0.51 / 0.60 s | 0.52 / 0.56 s | noise |
+
+8bit Killer pictures are identical old to new. Chrome on the laptop, one run each:
+29.5 (old, load 7) -> 36 fps (new, load 10), and 21.4 -> 28.1 at load 27-32.
+Jumper Three, new build only: 55 fps.
+
+Verminest's window ran no scans: its gain is the string arrays alone. The scans
+are hot only in 8bit Killer so far. What is left of its frame is the GML
+interpreter (`0x52b7xx`, `0x52b4xx`, `0x52aecc`), spread thin; 60 fps would need
+that evaluator run natively (bit 7 does it for GM8 only, off by default).
+
+Native code of the new functions (x64): `$g7_scan` 5.3 KB Ion / 11.6 KB V8, no
+indirect calls, 37 / 39 direct ones (page translation, budget, exits);
+`$g7_aclr` 0.9 KB / 7.6 KB. Test: `test/test-gm-scan-fold.js` (three runners, all
+45 loops, every batch budget).
+
+## Native GML evaluator, GM 8 and GM 7 (2027-01-01): not worth turning on
+
+Question: does evaluating GML expression trees natively (`--gm-fold` bit 7,
+`src/10-helpers-gml-eval.wat`, off by default) pay, and should it cover GM 7?
+Same wasm, mask 0xC7F (off) vs 0xCFF (on), `--branch-clock`, equal blocks,
+presents and draws in every pair. User CPU, runs of a pair side by side on Boat.
+
+| game | window | off (s) | on (s) | change | calls native |
+|---|---|---|---|---|---|
+| Viriax (GM 8, level 1) | 4000..6000, 250 presents | 15.90 / 13.37 / 12.55 | 15.35 / 13.10 / 12.34 | -3.5 / -2.0 / -1.7% | 89% |
+| 8bit Killer (GM 7, prototype) | 7000..7500, 100 presents | 3.02 / 2.77 | 3.20 / 3.01 | **+6 / +9%** | 85% |
+
+An off/off null pair of 8bit Killer differed by 1-3%, so Viriax's gain is
+barely outside noise. Spelunky was not rerun: it measured as noise before
+(spelunky-classic.md), as did Mines 3.
+
+- **GM 7 port.** The GM 7 runner's evaluator (0x52b710) is the GM 8 source at
+  other addresses, and the same bytes in every GM 7 game hashed (five; 18 exe
+  files have the entry bytes there). Differences: instance fields (+0x10c
+  variable list, +0x58/+0x60 x/y, +0xd1 visible), the binary node's frame, and
+  comparisons test a-b against 0 exactly where GM 8 has +-1e-13. The prototype
+  evaluated 3.67M of 4.30M calls with no value, register, flag or clock
+  mismatch. Not landed; patch: `scratch/runs/20270101-gml-eval/gm7-evaluator.patch`.
+- **Why it loses.** Profiled, on vs off: the compiled-tier side falls by about
+  0.2 s of 3.06 s, and guest reads (`$gl32`, `$g2w_slow`, page lookups),
+  leaving the tier and refused plans add more than that. A free evaluator would
+  gain about 6%. Calls average 1.5 nodes: too little work per entry.
+- **Open bug if anyone enables it:** `--gml-diff` finds rare x87 status-word
+  mismatches (Viriax 10 of 320,359; 8bit Killer 1,347 of 3,669,399). Cause not
+  investigated.
+- What is left in 8bit Killer's frame is flat: `$uop_fast` 29%, nothing else
+  above about 5%.

@@ -1,5 +1,91 @@
 # Captain Claw Demo
 
+## Fresh 1900 current-package attempt: closed before boot (2026-12-31)
+
+The [current-package attempt](claw-quit-promotions-route-20261231.md#fresh-1900-current-package-attempt-missing-nonce-before-boot)
+staged the published93999 tail/compatibility modules and reused the qualified
+short-path callers. Original59128 exited1 before boot because the actual ROOT
+grant omitted `transportNonce`; admission did not catch the missing field before
+native allocation. All29 unique files and57 complete RAW responses were retained
+and independently verified before classification. There was no guest input,
+new image, promotion, retirement audit or actual finish. A separate local
+inspection found stale tail/compatibility rows in the derived browser inventory;
+these remain an additional preparation defect, not the demonstrated first cause.
+No failed endpoint was retried and no consumed metadata was edited.
+
+The prepared60ms approach/120ms jump and landing checks remain untested. Fresh
+upper-flag transition, blue guard/rat consequence and onward gameplay remain
+open. The1740 six-promotion retirement and normal joins remain historical PASS,
+with its fall/flag-rat shortfall and later54791 closed-scope pre-fetch failure
+preserved. No production code, guard or guest state changed in1900.
+
+## Fresh short-namespace original: six-promotion Quit and retirement pass (2026-12-31)
+
+The [fresh1740 original](claw-quit-promotions-route-20261231.md#fresh-1740-short-namespace-original-six-promotions-and-retirement-pass)
+proved the full Chromium socket template is76 bytes before staging, then
+launched current-source original46273. It earned the Officer pistol consequence,
+ladder ascent and upper-crate clearance, but the reviewed short crossing fell;
+upper-flag transition and rat remain unproved. Ordinary End Game/Yes/Quit/Yes
+and all six distinct promotions led to actual natural retirement, both full
+RAW host/alias/input audits, exactly one awaited client.finish and normal
+browser/native/desktop/whole joins. All151 unique files and38 named images
+were retained; final436-pin/208-PID/seven-lock physical closure passed.
+The later54791 command failed before fetch after normal closure and was never
+retried; it was not another actual finish. Prior17378 stays closed FAIL on
+its112-byte pathname. No production change or emulator defect is claimed.
+
+## Fresh 1715 original: browser pathname prerequisite (2026-12-31)
+
+The [fresh original follow-up](claw-quit-promotions-route-20261231.md#fresh-1715-original-browser-workspace-pathname-rejected)
+verified a new279-row stage, current288-pin physical closure and explicitly
+historical native23572 import on a fresh host, then launched original17378.
+Its first boot command failed before Chrome or the guest launched: the assigned
+namespace makes Chromium's socket pathname112 bytes, exceeding the unchanged
+107-byte guard. The original exited1; no retry, gameplay, Quit, finish or final
+RAW census followed. All58 actual unique files and full RAW custody were retained;
+final343-pin/14-PID/seven-lock physical closure passed. A shorter namespace is
+a prospective binding repair only. No emulator change or gameplay credit;
+earlier33475 remains FAIL and1615 remains originalUNRUN.
+
+## 1615 byte stage verified; original admission window closed (2026-12-31)
+
+The [Quit-chain route follow-up](claw-quit-promotions-route-20261231.md#1615-follow-up-byte-stage-only-original-unrun)
+completed an actual file-only stage and lossless custody, then verified ROOT's
+current physical closure. Its assigned host expired at17:44:14.375Z; the full
+30+10+5-minute window required admission before16:59:14.375Z, with additional
+custody margin. The higher-priority LF2 physical release and Claw handoff were
+not ready by that boundary. ROOT closed admission without an original grant.
+The improved upper-flag/rat inputs and six-promotion Quit procedure remain
+untested. No current gameplay, natural retirement or emulator defect is proved;
+earlier original33475 remains whole FAIL/finish0/final RAW absent. A fresh task
+needs a new authorized host window and actual runtime handoff.
+
+## Ordinary Quit chain and smaller crossing route: no new original (2026-12-31)
+
+[Quit-chain and route finding](claw-quit-promotions-route-20261231.md) verifies
+the previous two actual promotional dismissals and identifies the original
+PREVIEW1..6 loader/posted-close path. The improved candidate separates crate
+clearance, edge approach, released short jumps and landing reviews, reserving
+14 minutes for ordinary Quit and its promotions. These inputs remain untested;
+button count is not retirement. ROOT closed this scope without staging or an
+original because the full runtime, cleanup and postflight cannot fit after
+priority SimCity before the retained host expiry. Historical native proofs
+remain historical; original33475 stays whole FAIL/finish0/final RAW absent.
+No emulator defect or production-source change is established.
+
+## Current-module rat/onward attempt: partial, closure failed (2026-12-31)
+
+[Fresh current-module route](claw-rat-onward-current-20261231.md) authenticates
+the current P0 source/modules/original assets and visibly earns first-Officer
+pistol removal and the hanging-ladder upper approach. The crossing falls into
+the recess and Claw naturally dies/respawns; upper flag, rat encounter/defeat
+and new onward traversal remain unproved. Original audio activity and ordinary
+End Game/Yes/Quit/Yes plus two reviewed promotional dismissals are retained,
+but the fixed deadline terminates the run before natural retirement: finish0,
+both final original RAW censuses absent, normal closure FAIL. Complete file
+custody, its explicit collector-binding correction and141-PID physical cleanup
+are retained. No emulator-source change or new original follows.
+
 ## Completed play-update boundary and limiter (2026-12-25)
 
 [Original-byte completion qualification](claw-update-light-20261225.md) separates
@@ -447,3 +533,41 @@ mismatch without loosening guards. The reusable raw perf-suite entry and
 recovery are linked in the report. The longer 12,902-ms capture is retained
 but rejected by the unchanged 8–12-second suite policy. CPU/PMU and Boat are
 null; no app gate, optimization win or browser qualification is claimed.
+
+## Required grant fields and current module inventory (2026-12-31,2030)
+
+[Fresh local caller correction](claw-quit-promotions-route-20261231.md#fresh-2030-caller-mandatory-fields-and-current-inventory-repaired-locally)
+requires the actual 32-hex transport nonce and all mandatory consumed grant
+fields before upload or native allocation. Both inventory module rows now
+match current bb0377/25b90f artifacts, with 694 byte/metadata agreements and
+stale-module/media/READY negative controls. Node24.18.1 passes 258 entry/schema
+controls, 11 metadata preflights/refusals and 47 caller syntax checks. All runtime,
+actor, input, source and cleanup contracts remain strict; no production emulator
+change or native/bootstrap campaign was made. Original59128 remains closed FAIL.
+
+ROOT supplied preparation-only authority and no fresh host. Gameplay, current
+upper flag/rat, sound/input, ordinary Quit, both actual RAW audits, one awaited
+finish and normal joins are unrun in this task. The finite correction and
+concrete handoff are retained in
+`scratch/runs/P1-claw-required-grant-fields-gameplay-20261231T2030/`.
+Box ID/state/expiry/create/stop receipt are null; no API or lifecycle call ran.
+
+## Corrected caller rebound for current gameplay (2026-12-31,2100)
+
+[The2100 handoff](claw-quit-promotions-route-20261231.md#fresh-2100-current-gameplay-bindings-prepared-original-unrun)
+preserves the completed2030 correction under the new worker,2040 guards,
+short namespace and fixed23:00 task stop. All48 maintained files, including
+the preallocation helper, derive exactly by identity/context/deadline changes;
+current source/media pins and694 module/inventory/manifest agreements pass.
+Only the needed rebind and syntax verification ran; the269 predecessor controls
+were not repeated. The actual32-hex ROOT nonce and all required consumed fields
+remain mandatory before upload/allocation. No production change was made.
+
+ROOT's preparation record assigned no host or phase grant. The concrete
+handoff includes exact stage/runtime schemas, a local host/cache binder and
+operational entries with80 capture names. Actual New Game, landing/upper flag,
+rat consequence, audio/input, ordinary Quit/promotions, both RAW censuses,
+awaited finish and whole joins remain unrun. Earlier59128/54791 failures and
+the1740 fall/flag-rat shortfall remain unchanged. Evidence/recovery is in
+`scratch/runs/P1-claw-corrected-current-gameplay-20261231T2100/`.
+Box ID/state/expiry/create/stop receipt are null; API and lifecycle calls are0.

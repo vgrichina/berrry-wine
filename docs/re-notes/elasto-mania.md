@@ -1,5 +1,23 @@
 # Elasto Mania 1.0
 
+[2026-12-31 fresh public regression preparation](elasto-fresh-public-20261231.md):
+49 byte-identical caller files plus seven identity changes; 22 affected
+entry, guard and host-binding cases pass with qualified proofs reused.
+ROOT accepts the bounded preparation disposition: current original UNRUN,
+no host or runtime phase admitted, no current gameplay/audio/Quit/ACK/closure
+credit. Perf and fixedwork remain parked.
+
+[2026-12-31 durable current public regression preparation](elasto-durable-current-public-20261231.md):
+49 byte-identical caller files plus seven identity changes; ten fresh affected
+entry cases pass and qualified proofs are reused. ROOT closes this lane with
+current original UNRUN: no eligible new host before its fixed start limit.
+No current gameplay, advancing audio, Quit, final ACK or closure credit.
+
+[2026-12-30 current-source public regression preparation](elasto-current-source-preparation-20261230.md):
+current IRC release authenticated; omitted static-probe dependency repaired;
+actual extracted package and current caller controls pass. Light preparation
+only: no current original/runtime grant, box or gameplay/closure claim.
+
 [2026-12-12 browser first-acceleration attempt: primary SIGTERM at level menu](elasto-mania-browser-first-acceleration-20261212.md).
 
 Registered executable: `test/binaries/candidates/elasto-mania/Elma/Elma.exe`,
@@ -217,3 +235,139 @@ memory release. The historical claim that no order page appears must not be
 generalized to this run. Source pins, failed closure
 checks and remaining performance gaps are in
 [the public regression report](elasto-public-regression-20261220.md).
+
+## 2026-12-31 current-module light CLI regression
+
+Run `scratch/runs/P1-elasto-current-light-cli-regression-20261231T2110/`
+passes a bounded rendering/input check of the existing original Shareware
+1.11a files (`elasto_mania_sw`), using maintained `test/run.js`, Node24.18.1
+and module `bb0377163d548463016d8f07a5c66a18a4b114618de1885ed62dbb38a7688c29`.
+All167 compiler and196 canonical input hashes match the retained published
+P0 build receipt. Runtime HEAD is `fea9968ecabdca80f28de3ce13ba11448a6981ba`.
+No verified current-module hermetic Elasto snapshot was identified in the
+relevant maintained notes; the historical current-entry seed uses an older
+module. This run uses a small fresh boot and never rewrites snapshot identity.
+
+Personally reviewed640x480 frames show Shareware1.11a title, empty name
+prompt at350, actual `box` text at394 after balanced guest key/WM_CHAR
+input, and Main Menu at440. Warm Up at1075 shows the rider beside the
+starting tree and timer `00:10:40`; at1160 the rider faces the other way,
+the tree/camera position has changed and the timer reads `00:13:24`.
+Ordinary Space1085–1100 and Up1110–1140 inputs precede that later frame.
+The name pair proves a direct ordinary input consequence; the gameplay pair
+also shows visible progress, without claiming a neutral control comparison
+or level completion. All input is emulated Windows guest API compatibility.
+
+Separate ROOT CLI authority allowed exactly one run. Nonblocking emulator
+slot1 and `tools/native-supervise.cjs` bounded it to55seconds with60seconds
+for cleanup; actual whole invocation took5.188seconds. CLI stopped at the
+1170-batch bound, exit0/null signal. Supervisor reports `leaked:false`,
+completed output pipes and a released slot; disk sampling stayed above
+9.49GB, with the existing memory/disk guards preserved. Command, exact
+input, six selected frames, module, source/media pins, exits and cleanup
+evidence are retained in the run. No production change or rebuild occurred.
+
+This establishes only the named CLI rendering/input route. It supplies no
+browser, audio, normal Quit, speed/performance or whole-P1 qualification.
+Earlier public-browser results and all closed scopes remain unchanged.
+
+## 2026-12-31 published menu-repair build: ordinary CLI input and bounded Quit attempt
+
+Run `scratch/runs/P1-elasto-current-build-ordinary-cli-20261231T2250/`
+uses actual published `0b876299c5973fa6ac6899772f77bbebc9366c81` and normal
+module `238e520f9562de85eb90bb458a07ba13eaa29f43f4203c964059899f9d33426f`.
+The SimCity repair author's normal locked Node24 FULL and affected checks
+pass, with actual zero exits and publication confirmed. All167 compiler
+and196 canonical physical hashes match Git and that author's source binding;
+only `src/09c5-menu.wat` changed from the previous Elasto CLI build. Both
+shipped modules and compiler facts match the FULL receipt. Candidate6889
+and historicalBB are not presented as this new build. Relevant production
+working-tree diff is empty. This worker changes only this note.
+
+The maintained Shareware1.11a route and13 existing media pins authenticate.
+ROOT's distinct local native grant admits exactly one original. Personally
+reviewed current640x480 frames show title, empty name, typed `box`, Main Menu
+and Warm Up. Space1085–1100 and Up1110–1140 are actually dequeued/dispatched;
+the1075/1160 pair shows rider reversal, shifted tree/camera and timer
+`00:10:40`→`00:13:24`. These exercise emulated Windows guest-input
+compatibility. No level completion or controlled physics comparison is claimed.
+
+Four balanced ordinary Escape presses at1170,1210,1250,1290 are dispatched.
+Personally reviewed screens show “You Failed to Finish”, Select Level,
+Main Menu and “Do you want to quit?” with Yes selected at1330. **Normal Quit
+remains unproved.** Enter was only queued while frozen at23:01:51.359UTC.
+The180-second controller deadline fired at23:01:52.893 before another guest
+batch, sending SIGTERM. The subsequent outer tool attempt to resume was not
+admitted: neither the command journal nor CLI log contains frozen-off or
+delivery of that final Enter. There is no guest `[Exit]` record. The CLI's
+process code0 follows its logged orderly SIGTERM handler, so it is not
+evidence of guest Quit. Controller, native supervisor and whole invocation
+exit1/null; this failed scope is closed and was not repeated.
+
+The author spent the finite lifetime reviewing frames and issuing separate
+commands; no emulator defect or production fix follows from this shortfall.
+Whole invocation was180.512seconds including frozen review, not a performance
+measurement. Maintained `runControlled` inside `tools/native-supervise.cjs`
+retains both actual EOFs, gzip completion and fsync. Native receipt reports
+no tracked leaks; all four recorded local processes are subsequently absent
+and the nonblocking emulator slot is free. Disk sampled minimum7.932GB
+exceeds the unchanged6GB floor. Fresh2218 guards and finite185/195-second
+native runtime/cleanup bounds remain unchanged. Ten selected named frames,
+exact22 command exchanges, tested module, source/media proof and honest
+terminal receipts remain ignored in the run; `result.json` is written last.
+
+The prior2110 run remains a5.188-second max-batches stop, not normal Quit.
+This new run proves the named current-build rendering/input/menu path only;
+the requested whole Quit check is **incomplete**. Browser, audio, performance,
+earned completion and final guest retirement are not established. No API,
+remote host, box, lifecycle operation, download or media generation occurs.
+Box ID, state, expiry and stop receipt are all null.
+
+## 2026-12-31: reserved ordinary Quit, delivered Enter and guest Exit 0
+
+Run `scratch/runs/P1-elasto-quit-queue-resume-20261231T2314/` fixes the
+run-local operator procedure from the closed2250 failure. No shipped emulator
+source changed. The operator reserves gameplay review before60seconds, the
+Escape route before100seconds and final confirmation before120seconds.
+One confirmation action serially awaits queued Enter and immediately resumes
+through the existing bounded driver, removing the separate operator/tool gap.
+These are two existing protocol commands; an intervening failure still closes
+the scope without delivery credit. Controller180/native185/cleanup195 limits
+and the2218 resource guards remain unchanged.
+
+Five in-process cases execute the maintained driver and control-session
+framing/serialization with stream transport doubles: queued-only completion,
+the combined delivery sequence, serialization crossing the driver deadline,
+late gameplay review and late final confirmation. They pass without native
+fixtures or game runs. The proof parser also rejects the actual2250 SIGTERM
+log, missing delivery, nonzero guest exit and incomplete EOF. Its positive
+trace is only a parser test vector. A first test clock-double error was
+corrected and its output retained before the passing tests.
+
+ROOT separately admitted exactly one fresh local original. Actual normal
+module `238e520f9562de85eb90bb458a07ba13eaa29f43f4203c964059899f9d33426f`
+and the published0b876 engine authenticate against the existing author's
+locked FULL and focused receipts, all167 compiler/196 canonical inputs and
+the13 media files. Runtime HEAD23bcade changes only documentation. The
+maintained seed supplies ordinary emulated Windows guest input. No rebuild,
+snapshot, media download or earlier endpoint reuse occurred.
+
+The same author personally reviewed Warm Up1075/1160 before starting Quit:
+rider reversal, shifted tree/camera and timer `00:10:40`→`00:13:24` follow
+Space/Up delivery. Empty name→`box` also shows an ordinary input consequence.
+Four balanced Escapes reach failed-finish results, Select Level, Main Menu
+and Quit Yes. The author personally reviewed Yes before confirming.
+Final Enter's queued ACK at23:22:45.907UTC is followed by the resume request
+at23:22:45.910 and frozen-off ACK at23:22:45.913. The actual CLI log then
+records batch1330 Enter injection, dequeue32, focus routing and
+DispatchMessageA, followed by **`[Exit] code=0`**. No signal shutdown appears.
+Matching MSG fields are observations, not a claimed cross-stage event ID.
+
+The whole invocation completes in38,219ms, exit0/null signal; controller
+passes, both pipes reach real EOF, gzip/fsync complete, and the native owner
+joins0/null with `leaked:false`. All four recorded process identities are
+absent, the nonblocking slot is free and sampled disk stays above8.816GB.
+The prior2250 queued-only/deadline failure remains failed and closed. This
+fresh run establishes the named CLI gameplay/input and ordinary guest Quit
+route; it adds no level-completion, audio, browser, performance or whole-P1
+qualification claim. Box ID/state/expiry/stop receipt are all null.

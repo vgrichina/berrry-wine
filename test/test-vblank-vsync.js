@@ -166,6 +166,28 @@ async function main() {
   check('a host-driven wait still gives up if no display tick ever arrives',
     (bits & PARKED) === 0 && (bits & DD_OK) !== 0, `bits=${bits}`);
 
+  // ---- 6. a caller that is already late --------------------------------
+  // Waiting once a frame with more than a refresh of work in between: the
+  // refresh it wanted has gone, so the call returns at once instead of
+  // rounding the frame up to the next one (8bit Killer: 37 ms -> 50 ms).
+  const parks = ms => { clock.now = ms; return (e.test_vblank_wait_once() & PARKED) !== 0; };
+  const finish = () => { e.vblank_tick(); e.test_vblank_wait_once(); };
+  e.test_vblank_reset();
+  check('the first wait is always real', parks(1000)); finish();   // ends at 1000
+  check('under one refresh later the wait is real', parks(1016)); finish();
+  clock.now = 1016 + 37;
+  bits = e.test_vblank_wait_once() >>> 0;
+  check('37 ms later it returns at once, DD_OK, frame popped',
+    (bits & PARKED) === 0 && (bits & DD_OK) !== 0 && (bits & POPPED) !== 0, `bits=${bits}`);
+  check('a second wait in the same frame is real', parks(1053)); finish();
+  check('a wait parked across a refresh still ends on a tick, not on lateness',
+    parks(1060) && parks(1085)); finish();
+  check('after a long gap the wait is real (the caller may be timing it)',
+    parks(1085 + 250)); finish();
+  e.test_vblank_reset();                 // headless: the guest clock is the display
+  clock.now = 2000; e.test_vblank_wait_once(); clock.now = 2017; e.test_vblank_wait_once();
+  check('on the guest-clock grid a late caller still waits for the boundary', parks(2054));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

@@ -14,6 +14,12 @@ const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex'
 // TODOS owners are written both as the full session id and as its first UUID
 // group (claude:d10ba697); both name the same agent.
 const sameAgent=(owner,agentId)=>!!owner && !!agentId && (owner===agentId || agentId.startsWith(owner+'-'));
+async function readWorkState(request,now=Date.now()) {
+  const [snapshot,terminals]=await Promise.all([request('/api/work-state'),request('/api/work-status')]);
+  const stamp=Date.parse(snapshot.generatedAt);
+  if(!Number.isFinite(stamp) || now-stamp>120000)throw Error('Stale dashboard snapshot');
+  return {snapshot,terminals};
+}
 function eligible(tasks,agentId,config={}) {
   const byId=new Map(tasks.map(t=>[t.id,t]));
   return tasks.filter(t=>sameAgent(t.owner,agentId) && ['active','ready','review'].includes(t.status) && !t.blocker &&
@@ -231,8 +237,7 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
       // engine locally: final CPU belongs exclusively to the quietrunner inbox.
       try { state.performanceGate=await require('../tools/perf-gate-job.cjs').tick({root,config:config.performanceGate||{}}); }
       catch(e) { state.performanceGate={status:'error',reason:e.message}; }
-      const [snapshot,terminals]=await Promise.all([request('/api/state'),request('/api/work-status')]);
-      if(!snapshot.generatedAt || Date.now()-Date.parse(snapshot.generatedAt)>120000)throw Error('Stale dashboard snapshot');
+      const {snapshot,terminals}=await readWorkState(request);
       const watched=terminals.filter(t=>(config.terminals||[]).includes(t.id));
       for(const terminal of watched){
         const previous=state.targets[terminal.id]||{};
@@ -272,4 +277,4 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
   }}finally{fs.rmSync(lock,{recursive:true,force:true});}
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={run,eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision,idleRollouts,gzipIdleRollouts,RUN_PRUNE_ARGS,runPruneDue,pruneRuns};
+module.exports={run,readWorkState,eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision,idleRollouts,gzipIdleRollouts,RUN_PRUNE_ARGS,runPruneDue,pruneRuns};

@@ -90,6 +90,21 @@ const adpcm = riff([adpcmFmt, chunk('data', [...msBlock(0, 1000, 500), ...msBloc
 const adpcmPcm = Buffer.alloc(52 * 2 * 2);
 for (let i = 0; i < 52; i++) adpcmPcm.writeInt16LE(i === 0 ? 500 : 1000, i * 2);
 for (let i = 0; i < 52; i++) adpcmPcm.writeInt16LE(Math.min(32767, 50 * (i + 1)), 104 + i * 2);
+// GSM 6.10 (tag 0x31, 65-byte blocks of 320 samples), as Game Maker 8 stores
+// compressed sounds. Every bit pattern is a valid frame, so 40 pseudo-random
+// blocks cover all field values and the saturation paths; the expected decode
+// is macOS AudioToolbox's (ffmpeg -c:a gsm_ms_at -i X.wav -f s16le X.pcm),
+// which a separate model of ETSI 06.10 reproduces. ffmpeg's own gsm_ms decoder
+// does not saturate the residual, so it drifts off after sample 120.
+const gsmData = Buffer.alloc(65 * 40);
+for (let i = 0, x = 0x12345678; i < gsmData.length; i++) {
+  x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+  gsmData[i] = x >>> 16;
+}
+const gsmWave = ({ ch = 1, align = 65 } = {}) => riff([chunk('fmt ', [...le16(0x31), ...le16(ch),
+  ...le32(44100), ...le32(8957), ...le16(align), ...le16(0), ...le16(2), ...le16(320)]),
+chunk('data', [...gsmData, 1, 2, 3])]);
+const gsmSha256 = 'bc05149f6924318d67572e0db0baad43da05d3d33ce45040b6f3ec58ceeabb8a';
 const mp3 = riff([fmt({ tag: 0x55, ch: 1, rate: 22050, bits: 0 }), chunk('data', Array(64).fill(0))]);
 const noData = riff([fmt({ ch: 1, rate: 22050, bits: 16 })]);
 const zeroRate = riff([fmt({ ch: 1, rate: 0, bits: 16 }), chunk('data', [0, 0])]);
@@ -241,6 +256,11 @@ async function main() {
   const adpcmSeg = u32(out);
   check('a malformed MS-ADPCM format is DMUS_E_INVALIDFILE',
     loadDesc(adpcmBad).hr === 0x88781200 && u32(out) === 0);
+  check('a GSM 6.10 WAVE loads; 40 whole blocks at 44100 Hz round up to 291 ms', loadDesc(gsmWave()).hr === 0 &&
+    vcall(u32(out), S.GetLength, out2).hr === 0 && u32(out2) === Math.floor(291 * 768 / 500), u32(out2));
+  const gsmSeg = u32(out);
+  check('GSM 6.10 that is not mono in 65-byte blocks is DMUS_E_INVALIDFILE',
+    loadDesc(gsmWave({ ch: 2 })).hr === 0x88781200 && loadDesc(gsmWave({ align: 64 })).hr === 0x88781200);
   check('a WAVE with no data chunk is DMUS_E_INVALIDFILE',
     loadDesc(noData).hr === 0x88781200 && u32(out) === 0);
   check('a WAVE with a zero sample rate is DMUS_E_INVALIDFILE',
@@ -273,6 +293,18 @@ async function main() {
     vcall(perf, P.StopEx, adpcmSeg, 0, 0, 0);
     vcall(loader, L.ReleaseObjectByUnknown, adpcmSeg);
     check('the MS-ADPCM segment releases to zero', vcall(adpcmSeg, S.Release).hr === 0 && v > 0);
+  }
+  {
+    const m = calls.length;
+    vcall(perf, P.PlaySegmentEx, gsmSeg, 0, 0, 0x80, 0, 0, 0, 0, path);
+    const p = calls.slice(m).find(c => c[0] === 'play');
+    check('the GSM 6.10 segment plays as 44100 Hz mono 16-bit PCM, bit-exact with the standard',
+      calls[m] && js(calls[m]) === js(['open', 44100, 1, 16]) && p &&
+      require('crypto').createHash('sha256').update(p.pcm).digest('hex') === gsmSha256,
+      p && js([p.pcm.length, ...new Int16Array(p.pcm.buffer.slice(p.pcm.byteOffset, p.pcm.byteOffset + 32))]));
+    vcall(perf, P.StopEx, gsmSeg, 0, 0, 0);
+    vcall(loader, L.ReleaseObjectByUnknown, gsmSeg);
+    check('the GSM 6.10 segment releases to zero', vcall(gsmSeg, S.Release).hr === 0);
   }
   const state1 = u32(pState);
   now = 1499; e.test_dm_service();

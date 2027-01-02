@@ -51,5 +51,16 @@ for (const wide of [0, 1]) {
       [0xcc, ...encoded, 0xcc]);
     assert.deepStrictEqual(notices, [[out, encoded.length]], 'string includes terminator in notification');
   }
+  // Sizing calls: a buffer with no room for the NUL gets the required size
+  // (NUL included) and is not written.
+  for (const [name, value] of [['fs_get_current_directory', text], ['fs_get_temp_path', vfs.getTempPath()]]) {
+    for (let i = -1; i <= 600; i++) bytes[translate(aligned + i)] = 0xcc;
+    notices.length = 0;
+    assert.strictEqual(host[name](0, 0, wide), value.length + 1, `${name} size query, wide=${wide}`);
+    assert.strictEqual(host[name](value.length, aligned, wide), value.length + 1, `${name} one short, wide=${wide}`);
+    for (let i = -1; i <= 600; i++) assert.strictEqual(bytes[translate(aligned + i)], 0xcc);
+    assert.deepStrictEqual(notices, []);
+    assert.strictEqual(host[name](value.length + 1, aligned, wide), value.length, `${name} exact fit, wide=${wide}`);
+  }
 }
 console.log('PASS  filesystem A/W find-data and string output sparse boundaries and notifications');

@@ -3256,13 +3256,56 @@ class WineAssembly {
     // Memory is set later in init()
     h.memory = null;
 
+    this._wrapHostImports(h);
+    return { host: h, gdi: base.gdi, __captureWin16FarFault: captureWin16FarFault };
+  }
+
+  _wrapHostImports(h) {
+    const self = this;
     for (const [name, fn] of Object.entries(h)) if (typeof fn === 'function') {
+      // Pure scalar imports cannot reenter the guest or leave a write
+      // outstanding. Keep the epoch lookup dynamic: a writer can attach
+      // after instantiation, when replacing entries in h has no effect.
+      if (name === 'get_ticks') {
+        h[name] = function() {
+          const epoch = self._d3dimWriterObservation;
+          return epoch ? RenderWorker.observeCall(epoch, fn, this, []) : fn();
+        };
+        continue;
+      }
+      // Asked on every final LeaveCriticalSection; it only reads which
+      // thread waits on the section.
+      if (name === 'cs_released') {
+        h[name] = function(cs) {
+          const epoch = self._d3dimWriterObservation;
+          return epoch ? RenderWorker.observeCall(epoch, fn, this, [cs]) : fn(cs);
+        };
+        continue;
+      }
+      if (name === 'math_pow' || name === 'math_atan2') {
+        h[name] = function(x, y) {
+          const epoch = self._d3dimWriterObservation;
+          return epoch ? RenderWorker.observeCall(epoch, fn, this, [x, y]) : fn(x, y);
+        };
+        continue;
+      }
+      if (name === 'math_sin' || name === 'math_cos' || name === 'math_tan' ||
+          name === 'math_log2' || name === 'math_pow2') {
+        h[name] = function(x) {
+          const epoch = self._d3dimWriterObservation;
+          return epoch ? RenderWorker.observeCall(epoch, fn, this, [x]) : fn(x);
+        };
+        continue;
+      }
+      // gpu_gl_call can return an asynchronous render bridge request.
+      // Count it even before observation starts to exclude a racing attach.
+      const surfaceCreate = name === 'gdi_surface_create';
+      const writes = !surfaceCreate && name !== 'gpu_gl_call' && name !== 'dx_trace' &&
+        name !== 'gdi_surface_upload' && name !== 'gdi_surface_attach' && !name.startsWith('math_');
       h[name] = function(...args) {
         self._d3dimHostWritesInFlight = (self._d3dimHostWritesInFlight || 0) + 1;
         const epoch = self._d3dimWriterObservation;
-        const hostWrite = ((!['gpu_gl_call', 'dx_trace', 'gdi_surface_create', 'gdi_surface_upload',
-          'gdi_surface_attach', 'get_ticks'].includes(name) && !name.startsWith('math_')) ||
-          (name === 'gdi_surface_create' && args[0] >= 0x00610001 && args[0] <= 0x00610100));
+        const hostWrite = writes || (epoch && surfaceCreate && args[0] >= 0x00610001 && args[0] <= 0x00610100);
         try {
           const result = epoch ? (hostWrite ? RenderWorker.observeHostWrite : RenderWorker.observeCall)(epoch, fn, this, args) : fn.apply(this, args);
           if (result && typeof result.then === 'function') result.then(
@@ -3280,7 +3323,6 @@ class WineAssembly {
       // so a guest Worker can answer it without a round trip.
       if (Number.isInteger(fn.constantResult)) h[name].constantResult = fn.constantResult;
     }
-    return { host: h, gdi: base.gdi, __captureWin16FarFault: captureWin16FarFault };
   }
 
   // Every non-mousemove input event, every CreateWindow/SetWindowText and the
@@ -3400,7 +3442,7 @@ class WineAssembly {
     // trying: Warcraft III makes ~690k Win32 calls in 40s, and every input
     // event logs a line of its own.
     //
-    // So buffer the text and touch the DOM once per animation frame: one
+    // Buffer the text and touch the DOM at most every 100ms: one
     // append and one scroll for the whole frame, however many lines arrived
     // in it. Where there is no requestAnimationFrame -- the vm context
     // test-runtime-log-toggle.js runs host.js in -- write through
@@ -3416,6 +3458,7 @@ class WineAssembly {
     if (this._logFlushQueued) return;
     const flush = () => {
       this._logFlushQueued = false;
+      if (typeof requestAnimationFrame === 'function') this._nextLogPaint = performance.now() + 100;
       const pane = document.getElementById('log');
       const lines = this._logQueue;
       this._logQueue = [];
@@ -3438,7 +3481,9 @@ class WineAssembly {
     };
     if (typeof requestAnimationFrame !== 'function') { flush(); return; }
     this._logFlushQueued = true;
-    requestAnimationFrame(flush);
+    const delay = (this._nextLogPaint || 0) - performance.now();
+    if (delay > 0) setTimeout(() => requestAnimationFrame(flush), delay);
+    else requestAnimationFrame(flush);
   }
 
   async ensureUiFontsReady() {
@@ -3480,6 +3525,8 @@ class WineAssembly {
   }
 
   async init(canvas) {
+    const bootPerf = typeof window !== 'undefined' && window.WinePerf;
+    bootPerf?.markBoot?.('init');
     // An explicitly armed Redline launch cannot drop its admission request
     // across an await or silently continue through cooperative fallback.
     const redlineStartup = typeof window !== 'undefined' && window.WINE_REDLINE_STARTUP;
@@ -3641,7 +3688,11 @@ class WineAssembly {
       }
     }
 
+    bootPerf?.markBoot?.('moduleReady');
+    if (bootPerf?.probeOptions) this._perfProbe = GuestRpc.instrumentGuest(imports, bootPerf.probeOptions);
     this.instance = await WebAssembly.instantiate(wasmModule, imports);
+    if (this._perfProbe) this._perfProbe.attach(this.instance.exports);
+    bootPerf?.markBoot?.('instantiated');
     this.instance = RenderWorker.observeInstance(this.instance, () => this._d3dimWriterObservation);
     if (this.renderer) {
       (this.renderer._pointerProcessOwners ||= new WeakMap()).set(this.instance, this._processObject);
@@ -8739,6 +8790,7 @@ class WineAssembly {
       this._browserSnapshotOwner.restored = false;
     }
     this.stepsPerSlice = stepsPerSlice;
+    if (typeof window !== 'undefined') window.WinePerf?.markBoot?.('run');
     if (this.guestWorker) return this._runThreaded(stepsPerSlice);
     this.running = true;
     this._frozenRegister();
@@ -8833,6 +8885,7 @@ class WineAssembly {
           const perfMainStart = perf ? performance.now() : 0;
           const mainStats = self._runCooperativeSlice(activeStepsPerSlice);
           if (perf) {
+            if (self._perfProbe) perf.addGuestSample(self._perfProbe.take(self.instance.exports));
             perf.countBlocks(mainStats.blocks);
             perf.markThrottled(mainStats.hitDeadline);
           }

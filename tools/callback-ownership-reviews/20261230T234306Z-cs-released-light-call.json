@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "9d8fc10754a93f5b76c6c4f5b43eadbcc040c720083cc05969f7ed081197599e",
+      "sha256": "19922a29d8c600f1a09ae99d96bfd8cdc54e172ff928115ed2d77cef5fdb750b",
+      "reason": "_wrapHostImports gives cs_released the per-arity pass-through get_ticks already has. The import only reads get_cs_wait_addr and thread states, returns a number, never re-enters the guest, never returns a promise and writes nothing, so it needs no in-flight write count or host-write invalidation. The observation epoch is still looked up per call. No new callback, retained guest context or lifetime."
+    }
+  ]
+}

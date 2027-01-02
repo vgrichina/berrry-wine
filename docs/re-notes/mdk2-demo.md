@@ -1,5 +1,18 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+### 2026-12-31: current caller prepared; adequate admission window already closed
+
+The [current LIGHT preparation report](mdk2-current-light-20261231.md) authenticates
+the actual P0 normal FULL plus two focused PASS receipts, current167 compiler
+inputs/196 canonical files, e5c5/c544 modules and all34 local media inputs.
+Forty recovered controls (35 byte exact/five identity-only) and15 affected entry
+checks pass. The unchanged60+10+5 envelope plus guard reserve required admission
+before10:41:48Z, earlier than assignment. ROOT accepted bounded prerequisite
+closure without runtime or deadline changes. Tutorial/audio/input, ordinary Quit,
+actual census/finish and normal whole remain UNRUN; failed predecessors stay
+closed. No box was created. Final recovery sealing was automatically rejected
+before execution and was not retried; its missing outputs are explicit.
+
 ### 2026-12-25: entry readiness caller failed its first original startup query
 
 The [ordinary entry-readiness report](mdk2-load-ready-checkpoint-20261225.md)

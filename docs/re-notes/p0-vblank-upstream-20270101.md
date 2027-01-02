@@ -1,0 +1,5 @@
+# P0 VBlank upstream build, 2027-01-01
+
+Tested source 228a14c348d713e7b188a05a2ed59ed643b99747 after published e96879174. Pinned Node24.18.1 normal `flock /tmp/wine-build.lock bash tools/build.sh` passed all 53 steps without gate or budget overrides. Actual exit/close 0, both pipes EOF and fsynced. Facts provenance and current VBlank functional tests passed on both tail and compatibility modules. Compatibility helper changes only the test module filename; no tracked test changes.
+
+Evidence: `scratch/runs/P0-after-vblank-upstream-20270101T0530/`. Current binding authenticates 168 compiler inputs, 196 canonical files and 896 Git/physical source entries (including the newly relevant VBlank test). Tail SHA256 ad455ae06cab4400d6a38e9be3460a46e51d8df54779990edd9b01ade1f3ad5d; compatibility 941266bc156db28bea46999855cde81b13495f260e10a62d2edb5362166e77ed. Exact prior modules preserved. No game runtime, performance or release qualification is implied; older game proofs remain tied to their tested module.

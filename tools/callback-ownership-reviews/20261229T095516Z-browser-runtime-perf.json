@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "4fc17a462d66b94e204e009a142ee3095791c76cd123fb61591f9dd8f6dd6672",
+      "sha256": "9d8fc10754a93f5b76c6c4f5b43eadbcc040c720083cc05969f7ed081197599e",
+      "reason": "Scalar math and clock wrappers look up the current observer per synchronous call. Async and surface writers retain admission and settlement accounting. The one-shot log flush owns only the existing UI queue. The optional probe lives on its instance and publishes numeric samples, with no guest callbacks."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "692826f56e131de1f9eb6eb20bf4ad65d9a67f0dcf276b0de45fda172898569a",
+      "sha256": "d68e2038ee3df229f459ed0190bd78c29a7cb035e979d32ab17aa6345a3e00bb",
+      "reason": "Pass plain probe flags at worker start and collect numeric deltas on the existing live slice reply. No new endpoint, guest pointer or callback lifetime."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "fe59d9a98c159440cae705507c58b46368b25e5d20be7fcf513d3053db95b392",
+      "sha256": "af10b738c9300b04d3d286f9c6894ba5a33e45c99c57186c90125e539279c8b4",
+      "reason": "Optional counters belong to the worker instance and send only numeric totals via the existing sliceDone message. No extra listeners or retained guest references."
+    },
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "baseSHA256": "6106c72d3c54cc29dc35dc4a8f76914b092c2acc01757a66564a5b6cc7e30197",
+      "sha256": "ad5c414789530395b68bdb48954f65877d604193702acf9c67eb0cc77d1166fe",
+      "reason": "The Node require path follows the browser-compatible filename of the same byte transform. Snapshot ownership and callback lifetimes are unchanged."
+    },
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "82e7c04e052c858d0aa90b1927cd5e1e708a1b8781e184119ba756f192350e21",
+      "sha256": "614b72fe87f4461c6f466f8cd57deed921ecbd4822eb0d81aa8167a8c11f77cd",
+      "reason": "Reads opaque canvas metadata synchronously during existing frame composition. No new listener, callback, retained surface or change to ownership."
+    }
+  ]
+}

@@ -16094,27 +16094,112 @@
     (call $win16_api_return (i32.const 4)))
 
   ;; USER.416 TrackPopupMenu(hMenu, wFlags, x, y, nReserved, hWnd, lpRect).
+  ;; USER.416: synchronous notification delivery matters as well as lifetime.
+  ;; RMTOOLS remembers the active HMENU in WM_INITMENU, the picked tool in
+  ;; WM_MENUSELECT, and commits it on the closing WM_MENUSELECT (FFFF, NULL).
+  ;; A queued WM_COMMAND alone cannot implement that owner protocol.
+  (global $WIN16_CONT_TRACKPOPUP i32 (i32.const 0xFF5C))
   (func $win16_TrackPopupMenu
     (local $menu i32) (local $flags i32) (local $x i32) (local $y i32)
-    (local $reserved i32) (local $hwnd i32) (local $rect i32)
+    (local $hwnd i32) (local $sp i32)
     (local.set $menu (call $win16_h32 (call $win16_arg16 (i32.const 7))))
     (local.set $flags (call $win16_arg16 (i32.const 6)))
     (local.set $x (call $win16_coord (call $win16_arg16 (i32.const 5))))
     (local.set $y (call $win16_coord (call $win16_arg16 (i32.const 4))))
-    (local.set $reserved (call $win16_arg16 (i32.const 3)))
     (local.set $hwnd (call $win16_h32 (call $win16_arg16 (i32.const 2))))
-    (local.set $rect (call $win16_far_to_guest
-      (call $win16_arg16 (i32.const 1)) (call $win16_arg16 (i32.const 0))))
-    (if (i32.eqz (call $win16_arg16 (i32.const 1)))
-      (then (local.set $rect (i32.const 0))))
-    (call $win16_call32_begin (i32.const 7))
-    (call $win16_call32_arg (i32.const 5) (local.get $hwnd))
-    (call $win16_call32_arg (i32.const 6) (local.get $rect))
-    (call $handle_TrackPopupMenu (local.get $menu) (local.get $flags)
-      (local.get $x) (local.get $y) (local.get $reserved) (i32.const 0))
-    (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFFFF)))
-    (call $win16_api_return (i32.const 16)))
+    (if (i32.lt_s (call $menu_handle_item_count (local.get $menu)) (i32.const 0))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (call $win16_api_return (i32.const 16)) (return)))
+    (call $win16_cont_push (call $win16_take_return (i32.const 16)) (i32.const 0))
+    ;; Invocation-owned record survives guest callbacks and normal tracker
+    ;; yields: menu,flags,x,y,owner,phase,pick,padding, then owner generation.
+    (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 40)))
+    (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+    (call $gs32 (local.get $sp) (local.get $menu))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $flags))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (local.get $x))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 12)) (local.get $y))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (local.get $hwnd))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 24)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $sp) (i32.const 28)) (i32.const 0))
+    (i64.store (call $g2w (i32.add (local.get $sp) (i32.const 32)))
+      (call $wnd_lookup_generation (local.get $hwnd)))
+    (call $win16_track_popup_continue))
+
+  (func $win16_track_popup_continue
+    (local $sp i32) (local $menu i32) (local $flags i32) (local $hwnd i32)
+    (local $phase i32) (local $selected i32) (local $closed i32)
+    (local $msg i32) (local $wp i32) (local $lp i32) (local $proc i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $menu (call $gl32 (local.get $sp)))
+    (local.set $flags (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (local.set $hwnd (call $gl32 (i32.add (local.get $sp) (i32.const 16))))
+    (block $done (loop $next
+      (br_if $done (i32.eqz (call $wnd_lookup_live (local.get $hwnd))))
+      (br_if $done (i64.ne
+        (i64.load (call $g2w (i32.add (local.get $sp) (i32.const 32))))
+        (call $wnd_lookup_generation (local.get $hwnd))))
+      (local.set $phase (call $gl32 (i32.add (local.get $sp) (i32.const 20))))
+      (local.set $selected (call $gl32 (i32.add (local.get $sp) (i32.const 24))))
+      (if (i32.eq (local.get $phase) (i32.const 5))
+        (then
+          (if (i32.and (i32.ne (local.get $selected) (i32.const 0))
+                (i32.eqz (i32.and (local.get $flags) (i32.const 0x0180))))
+            (then (call $menu_post (local.get $hwnd) (i32.const 0x0111)
+              (local.get $selected) (i32.const 0))))
+          (br $done)))
+      (if (i32.eq (local.get $phase) (i32.const 2))
+        (then
+          (local.set $closed (i32.eq (call $menu_track_state_get) (i32.const 2)))
+          (call $win16_set_sreg (i32.const 1) (global.get $WIN16_THUNK_SEL))
+          (global.set $current_thunk_eip (call $win16_far_to_guest
+            (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_TRACKPOPUP)))
+          (if (i32.eqz (call $menu_track_call (local.get $menu)
+                (i32.or (local.get $flags) (i32.const 0x0100))
+                (call $gl32 (i32.add (local.get $sp) (i32.const 8)))
+                (call $gl32 (i32.add (local.get $sp) (i32.const 12))) (local.get $hwnd)))
+            (then (return)))
+          (local.set $selected (i32.load (global.get $reg_base)))
+          (call $gs32 (i32.add (local.get $sp) (i32.const 24)) (local.get $selected))
+          (call $gs16 (i32.add (local.get $sp) (i32.const 40))
+            (select (local.get $selected) (local.get $closed)
+              (i32.ne (i32.and (local.get $flags) (i32.const 0x0100)) (i32.const 0))))
+          (br_if $done (i32.eqz (local.get $closed)))
+          (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (i32.const 3))
+          (br $next)))
+      ;; Advance before entering guest code: the callback's far return lands
+      ;; here with this record, rather than a second API argument frame.
+      (call $gs32 (i32.add (local.get $sp) (i32.const 20)) (i32.add (local.get $phase) (i32.const 1)))
+      (br_if $next (i32.ne (i32.and (local.get $flags) (i32.const 0x0080)) (i32.const 0)))
+      (local.set $msg (i32.const 0x011F))
+      (local.set $wp (i32.const 0))
+      (local.set $lp (i32.const 0))
+      (if (i32.lt_u (local.get $phase) (i32.const 2))
+        (then
+          (local.set $msg (i32.add (i32.const 0x0116) (local.get $phase)))
+          (local.set $wp (call $win16_h16 (local.get $menu))))
+        (else
+          (if (i32.eq (local.get $phase) (i32.const 3))
+            (then
+              (br_if $next (i32.eqz (local.get $selected)))
+              (local.set $wp (local.get $selected))
+              (local.set $lp (i32.or
+                (i32.shl (call $win16_h16 (local.get $menu)) (i32.const 16))
+                (i32.or (i32.and (call $menu_handle_state_by_id
+                  (local.get $menu) (local.get $selected)) (i32.const 0xFFFF)) (i32.const 0x0080)))))
+            (else (local.set $lp (i32.const 0xFFFF))))))
+      (local.set $proc (call $win16_send_resolved_proc (local.get $hwnd)))
+      (if (local.get $proc)
+        (then
+          (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $hwnd))
+            (local.get $msg) (local.get $wp) (local.get $lp)
+            (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_TRACKPOPUP))
+          (return)))
+      (br $next)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 40)))
+    (call $win16_cont_resume))
 
   (func $win16_ReleaseCapture
     (call $win16_call32_begin (i32.const 0))
@@ -21227,6 +21312,11 @@
   ;; Posted messages and guest subclasses need a real continuation; fail fast
   ;; rather than pretending that their procedures have run synchronously.
   (func $win16_DlgDirListComboBox
+    (call $win16_dlgdir_native (i32.const 5)))
+
+  ;; USER.100/.195 share pathname mutation, current-directory and static-path
+  ;; semantics. Only the native control class and directory messages differ.
+  (func $win16_dlgdir_native (param $class i32)
     (local $dlg i32) (local $id i32) (local $sid i32) (local $attrs i32)
     (local $sel i32) (local $off i32) (local $idx i32) (local $path i32)
     (local $combo i32) (local $label i32) (local $buf i32) (local $bw i32)
@@ -21254,7 +21344,7 @@
         (then
           (local.set $combo (call $ctrl_find_by_id (local.get $dlg) (local.get $id)))
           (br_if $done (i32.eqz (local.get $combo)))
-          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $combo)) (i32.const 5)))
+          (br_if $done (i32.ne (call $ctrl_table_get_class (local.get $combo)) (local.get $class)))
           (if (i32.ne (call $wnd_table_get (local.get $combo)) (global.get $WNDPROC_CTRL_NATIVE))
             (then (call $crash_unimplemented (i32.const 0))))))
       (if (local.get $sid)
@@ -21312,9 +21402,16 @@
           (br_if $done (i32.eqz (call $host_fs_set_current_directory (local.get $bw) (i32.const 0))))))
       (if (local.get $combo)
         (then
-          (drop (call $wnd_send_message (local.get $combo) (i32.const 0x014b) (i32.const 0) (i32.const 0)))
-          (local.set $ch (call $wnd_send_message (local.get $combo) (i32.const 0x0145)
-            (local.get $attrs) (local.get $spec)))
+          (if (i32.eq (local.get $class) (i32.const 4))
+            (then
+              ;; Preserve USER.100's native file/drive enumeration policy.
+              (call $win16_dlgdir_fill_native (local.get $combo)
+                (local.get $spec) (local.get $attrs)))
+            (else
+              (drop (call $wnd_send_message (local.get $combo) (i32.const 0x014b)
+                (i32.const 0) (i32.const 0)))
+              (local.set $ch (call $wnd_send_message (local.get $combo) (i32.const 0x0145)
+                (local.get $attrs) (local.get $spec)))))
           ;; An empty listing (-1 from CB_DIR) is still successful USER.195.
           (br_if $done (i32.eq (local.get $ch) (i32.const -2)))))
       (if (local.get $label)
@@ -21823,6 +21920,8 @@
         (call $win16_mdi_create_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_MDICREATE))
       (then (call $win16_mdi_create_continue) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_TRACKPOPUP))
+      (then (call $win16_track_popup_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_MDIFRAME))
       (then (call $win16_mdi_activate_continue) (return)))
     ;; A send to another task's window: stay parked until it is answered.

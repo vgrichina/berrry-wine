@@ -750,6 +750,62 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 
+  ;; Resize $list to $count images. Growing appends blank (black, unmasked)
+  ;; cells for the caller to replace; shrinking drops the images past the end
+  ;; and the overlay slots that named them.
+  (func $image_list_set_count (param $list i32) (param $count i32) (result i32)
+    (local $sw i32) (local $old i32) (local $blank i32) (local $first i32)
+    (local $i i32) (local $slot i32) (local $icon i32)
+    (if (i32.eqz (local.get $list)) (then (return (i32.const 0))))
+    (local.set $sw (call $g2w_affine_span (local.get $list) (i32.const 96)))
+    (if (i32.or (i32.eq (local.get $sw) (global.get $NULL_SENTINEL))
+          (i32.ne (i32.load offset=32 (local.get $sw)) (i32.const 0x4C4D4948)))
+      (then (return (i32.const 0))))
+    ;; The shared system lists are not the application's to change.
+    (if (i32.or
+          (i32.eq (local.get $list) (i32.atomic.load (global.get $SHELL_FILE_INFO)))
+          (i32.eq (local.get $list) (i32.atomic.load offset=4 (global.get $SHELL_FILE_INFO))))
+      (then (return (i32.const 0))))
+    (local.set $old (i32.load offset=12 (local.get $sw)))
+    (if (i32.gt_u (local.get $count) (i32.const 0x10000)) (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $count) (local.get $old))
+      (then
+        (local.set $blank (call $gdi_bitmap_create_bitmap
+          (i32.mul (i32.sub (local.get $count) (local.get $old)) (i32.load (local.get $sw)))
+          (i32.load offset=4 (local.get $sw)) (i32.const 1) (i32.const 32) (i32.const 0)))
+        (if (i32.eqz (local.get $blank)) (then (return (i32.const 0))))
+        (local.set $first (call $image_list_add
+          (local.get $list) (local.get $blank) (i32.const 0) (i32.const -1)))
+        (drop (call $gdi_object_delete_full (local.get $blank)))
+        (return (i32.eq (local.get $first) (local.get $old)))))
+    ;; Release retained cells past the new end; a strip keeps its extra pixels,
+    ;; which no index reaches any more.
+    (local.set $i (local.get $count))
+    (block $freed (loop $free
+      (br_if $freed (i32.ge_u (local.get $i) (i32.load offset=28 (local.get $sw))))
+      (local.set $slot (i32.add (call $g2w (i32.load offset=24 (local.get $sw)))
+        (i32.shl (local.get $i) (i32.const 2))))
+      (local.set $icon (i32.load (local.get $slot)))
+      (if (local.get $icon) (then (drop (call $icon_destroy_handle (local.get $icon)))))
+      (i32.store (local.get $slot) (i32.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $free)))
+    (i32.store offset=12 (local.get $sw) (local.get $count))
+    (local.set $i (i32.const 36))
+    (loop $overlays
+      (local.set $slot (i32.add (local.get $sw) (local.get $i)))
+      (if (i32.gt_u (i32.load (local.get $slot)) (local.get $count))
+        (then (i32.store (local.get $slot) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 4)))
+      (br_if $overlays (i32.lt_u (local.get $i) (i32.const 96))))
+    (i32.const 1))
+
+  ;; ImageList_SetImageCount(himl, uNewCount) — 2 args, returns BOOL
+  (func $handle_ImageList_SetImageCount (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base)
+      (call $image_list_set_count (local.get $arg0) (local.get $arg1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
   ;; ImageList_GetIconSize(himl, *cx, *cy) — 3 args, returns BOOL
   (func $handle_ImageList_GetIconSize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $sw i32)
@@ -2890,3 +2946,38 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
+
+  ;; Flat scroll bars. This COMCTL32 never switches a window to flat bars:
+  ;; InitializeFlatSB reports failure, a documented result, and the rest of the
+  ;; family gives its documented answer for a window without them. The FlatSB_
+  ;; twins of USER32 calls "call the standard API"; the property calls fail.
+  ;; Delphi 2009+ VCL (Game Maker 8.1) imports these statically and calls
+  ;; InitializeFlatSB from every scrolling window's CreateWnd.
+  ;; InitializeFlatSB — 1 arg
+  (func $handle_InitializeFlatSB (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $amstream_finish (i32.const 0) (i32.const 8)))
+  ;; UninitializeFlatSB — 1 arg; S_FALSE: flat bars were not initialized
+  (func $handle_UninitializeFlatSB (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $amstream_finish (i32.const 1) (i32.const 8)))
+  ;; FlatSB_SetScrollProp — 4 args
+  (func $handle_FlatSB_SetScrollProp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $amstream_finish (i32.const 0) (i32.const 20)))
+  ;; FlatSB_GetScrollProp — 3 args
+  (func $handle_FlatSB_GetScrollProp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $amstream_finish (i32.const 0) (i32.const 16)))
+  (func $handle_FlatSB_EnableScrollBar (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_EnableScrollBar (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_ShowScrollBar (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_ShowScrollBar (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_GetScrollRange (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_GetScrollRange (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_GetScrollInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_GetScrollInfo (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_GetScrollPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_GetScrollPos (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_SetScrollPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_SetScrollPos (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_SetScrollInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_SetScrollInfo (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))
+  (func $handle_FlatSB_SetScrollRange (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_SetScrollRange (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr)))

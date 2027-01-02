@@ -66,10 +66,10 @@ function readCString(e, guest, limit = 512) {
   hostCtx.vfs.dirs.add('c:\\games');
   assert.strictEqual(hostCtx.vfs.setCurrentDirectory('C:\\games'), true);
   assert.strictEqual(e.test_getdcwd(0, buffer, 128) >>> 0, buffer);
-  assert.strictEqual(readCString(e, buffer), 'c:\\games',
+  assert.strictEqual(readCString(e, buffer), 'C:\\games',
     'drive 0 follows the mutable process current directory');
   assert.strictEqual(e.test_getdcwd(3, buffer, 128) >>> 0, buffer);
-  assert.strictEqual(readCString(e, buffer), 'c:\\games',
+  assert.strictEqual(readCString(e, buffer), 'C:\\games',
     'an explicit active drive returns the same current directory');
 
   assert.strictEqual(e.test_getdcwd(4, buffer, 128) >>> 0, buffer);
@@ -82,7 +82,7 @@ function readCString(e, guest, limit = 512) {
 
   const allocated = e.test_getdcwd(0, 0, 73) >>> 0;
   assert(allocated, 'a NULL buffer requests CRT allocation');
-  assert.strictEqual(readCString(e, allocated), 'c:\\games');
+  assert.strictEqual(readCString(e, allocated), 'C:\\games');
   const allocatedBlockSize = e.guest_read32((allocated - 4) >>> 0) & ~7;
   assert(allocatedBlockSize - 4 >= 73,
     'the returned allocation has at least maxlen usable bytes');

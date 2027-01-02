@@ -129,6 +129,21 @@ test('approval parser refuses incomplete prompts and historical menus',()=>{
   assert.equal(parseApproval(approvalScreen.split('$ printf')[0]),null);
 });
 
+test('approval endpoint scans live prompts and rejects a replaced pane identity', {timeout:15000},async t=>{
+  const f=await fixture();t.after(()=>f.close());
+  const script=path.join(f.root,'approval-only.js');
+  await fs.writeFile(script,`process.stdin.setRawMode(true);process.stdin.resume();process.stdout.write(${JSON.stringify(approvalScreen)});`);
+  f.tmux('send-keys','-t',f.pane,'node '+script,'Enter');
+  const poll=()=>fetch(f.base+'/api/approvals').then(async r=>{assert.equal(r.status,200);return r.json();});
+  let value;
+  for(let n=0;n<50;n++){value=await poll();if(value.approvals.items.length)break;await new Promise(r=>setTimeout(r,30));}
+  assert.equal(value.approvals.items[0]?.command,'printf fixture');
+  const registry=JSON.parse(await fs.readFile(path.join(f.root,'ops/terminals.json'),'utf8'));
+  registry.terminals[0].panePid+=1;
+  await fs.writeFile(path.join(f.root,'ops/terminals.json'),JSON.stringify(registry));
+  assert.deepEqual((await poll()).approvals.items,[],'stale mapping must not expose an actionable prompt');
+});
+
 test('live approvals require a fresh unchanged pane and explicit decision; browser reviews disposable prompts', {timeout:30000},async t=>{
   const f=await fixture();t.after(()=>f.close());
   const script=path.join(f.root,'prompt.js'),keys=path.join(f.root,'keys');

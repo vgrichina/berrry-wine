@@ -754,6 +754,22 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
 
+  ;; ActivateKeyboardLayout selects an already loaded guest layout. This
+  ;; installation has exactly the US layout returned by Load/GetKeyboardLayout,
+  ;; so the circular NEXT/PREV selections and process-wide selection stay US.
+  ;; Reordering one item does not change it. Other activation modes are refused.
+  (func $handle_ActivateKeyboardLayout (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $answer i32)
+    (if (i32.ne (i32.and (local.get $arg1) (i32.const 0xFFFFFEF7)) (i32.const 0))
+      (then (global.set $last_error (i32.const 1004))) ;; ERROR_INVALID_FLAGS
+      (else
+        (if (i32.or (i32.le_u (local.get $arg0) (i32.const 1))
+              (i32.eq (local.get $arg0) (i32.const 0x04090409)))
+          (then (local.set $answer (i32.const 0x04090409)))
+          (else (global.set $last_error (i32.const 87)))))) ;; unloaded/invalid HKL
+    (i32.store offset=0 (global.get $reg_base) (local.get $answer))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
   ;; CreateIconFromResourceEx(presbits, dwResSize, fIcon, dwVer, cx, cy, Flags)
   ;; — 7 args. Decode the packed RT_ICON/RT_CURSOR bytes into an owned
   ;; CURSOR_TABLE object, preserving Win9x LOCALHEADER hotspots and requested
@@ -2268,6 +2284,23 @@
     (call $wall_clock_to_guest (local.get $arg0) (i32.const 2) (i32.const 8))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
+
+  ;; GetSystemTimeAdjustment — the virtual calendar has millisecond resolution
+  ;; and no programmed periodic slew. Both nominal increments are therefore
+  ;; 10000 100-ns units, with adjustment disabled (TRUE). This is a query of
+  ;; the emulated clock, not the host machine's timer hardware.
+  (func $handle_GetSystemTimeAdjustment (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (i32.or (i32.eqz (local.get $arg0))
+          (i32.or (i32.eqz (local.get $arg1)) (i32.eqz (local.get $arg2))))
+      (then
+        (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+      (else
+        (call $gs32 (local.get $arg0) (i32.const 10000))
+        (call $gs32 (local.get $arg1) (i32.const 10000))
+        (call $gs32 (local.get $arg2) (i32.const 1))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 1))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; API 627: SetLocalTime — process virtual calendar, local SYSTEMTIME input.
   (func $handle_SetLocalTime (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -4795,3 +4828,10 @@
   (func $handle_GetFileAttributesExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $file_attributes_ex (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+
+  ;; Optional imports may be linked by a program whose ordinary execution never
+  ;; calls them. Resolve the declared Win32 entry point, but keep unsupported
+  ;; paths explicit: no invented SCM handles, variant results or socket success.
+  (func $handle_optional_import_unimplemented (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_fallback (local.get $name_ptr)
+      (call $lookup_api_id (local.get $name_ptr))))
