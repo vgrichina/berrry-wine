@@ -1,5 +1,18 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: genuine locket Load and new Shack consequence; new Save failed
+
+The [locket Load and Shack continuation](cave-locket-load-village-20270102.md)
+authenticated quiet21177 and used ordinary F2 Reset/title Load of genuine1540B
+553e455d with HP6 and Polar Star. Toroko visibly recognized the pendant in
+the Shack; Sue-gift/keep-it dialogue and Misery’s abduction ran. Contact
+damage HP6→3 and an overadvanced default Yes into Balrog’s fight led to death.
+No new Save/checkpoint/retry occurred; final Profile stayed553e455d, so the
+fresh consequence is not preserved. Ordinary Quit, one awaited finish,
+CLI/native0 and all tracked PID absences passed. Runtime restore equivalence
+remains UNVERIFIED; prior drowning history is unchanged. No WARP, verifier,
+build or box ran. Evidence: `scratch/runs/P1-cave-locket-load-village-20270102T1430/`.
+
 ## 2027-01-02: Silver Locket returned alive and genuinely saved
 
 The [living locket return](cave-locket-return-save-20270102.md) authenticated
