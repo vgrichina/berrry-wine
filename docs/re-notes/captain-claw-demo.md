@@ -1,5 +1,19 @@
 # Captain Claw Demo
 
+## Current-main local upper flag and blue guard (2027-01-02)
+
+[Fresh local original 1118](claw-current-blueguard-onward-20270102.md) reaches
+the unfurled upper skull flag and visually removes the blue guard with pistol
+fire, leaving two blue pickups (ammo18→15). Claw remains below the next ledge;
+onward rat and next checkpoint are unearned. Ordinary keyboard Quit/Yes leads
+to actual guest Exit1 and native/supervisor0/null without termination or leaks,
+but promotional pages were not separately observed and the caller records a
+post-exit pending-step/capture error. PCM output is zero. Current8bfc/P0472a,
+168 compiler inputs/459 runtime paths and installed originals verified;
+no patch, snapshot, second original, source fix, performance result or box.
+The requested route remains incomplete; the linked report preserves these
+limits and the failed preparation predecessor.
+
 ## Fresh 1900 current-package attempt: closed before boot (2026-12-31)
 
 The [current-package attempt](claw-quit-promotions-route-20261231.md#fresh-1900-current-package-attempt-missing-nonce-before-boot)
