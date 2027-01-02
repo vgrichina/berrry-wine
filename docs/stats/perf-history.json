@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-02T08:52:40.077Z",
+ "generatedAt": "2027-01-02T11:09:16.340Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -217,6 +217,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 84333990422,
+     "cpuMs": 8282.7,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 84334322260,
+     "cpuMs": 8242.45,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -286,6 +304,24 @@
      "value": 3479319993,
      "cpuMs": 811.375,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 3744107027.5,
+     "cpuMs": 737.0450000000001,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 3620906034,
+     "cpuMs": 682.255,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -361,6 +397,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 3724282837,
+     "cpuMs": 835.7750000000001,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 3702439553,
+     "cpuMs": 757.625,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -430,6 +484,24 @@
      "value": 10780856512.5,
      "cpuMs": 1138.165,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 4848727023,
+     "cpuMs": 513.0350000000001,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 4853342918.5,
+     "cpuMs": 530.62,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -505,6 +577,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 85.88213103333334,
+     "cpuMs": 7.638471066666666,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 85.88212737916666,
+     "cpuMs": 7.481873429166667,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -574,6 +664,24 @@
      "value": 100.25980268840085,
      "cpuMs": 10.24676376265032,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 101.50814171084454,
+     "cpuMs": 9.237086980625195,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 101.50841484549647,
+     "cpuMs": 9.432142689498642,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -649,6 +757,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 129.76041516,
+     "cpuMs": 10.3651146,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 129.76026095,
+     "cpuMs": 11.97372815,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -718,6 +844,24 @@
      "value": 0.04229025,
      "cpuMs": 0.04229025,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 0.03214375,
+     "cpuMs": 0.03214375,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 0.0311248,
+     "cpuMs": 0.0311248,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -793,6 +937,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 0.032804299999999995,
+     "cpuMs": 0.032804299999999995,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 0.0443283,
+     "cpuMs": 0.0443283,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -862,6 +1024,24 @@
      "value": 0.23605420000000002,
      "cpuMs": 0.23605420000000002,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 0.21355719999999997,
+     "cpuMs": 0.21355719999999997,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 0.17947095,
+     "cpuMs": 0.17947095,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -937,6 +1117,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 24.33183,
+     "cpuMs": 24.33183,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 27.161887999999998,
+     "cpuMs": 27.161887999999998,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1006,6 +1204,24 @@
      "value": 0.387459875,
      "cpuMs": 0.387459875,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 0.35881385,
+     "cpuMs": 0.35881385,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 0.35090305,
+     "cpuMs": 0.35090305,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1081,6 +1297,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 0.9272909500000001,
+     "cpuMs": 0.9272909500000001,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 1.00994595,
+     "cpuMs": 1.00994595,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1150,6 +1384,24 @@
      "value": 88.92526237857143,
      "cpuMs": 8.186348135714285,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 88.93084369285714,
+     "cpuMs": 7.685778764285714,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 88.98915215,
+     "cpuMs": 7.081988714285714,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1225,6 +1477,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 105.8980502,
+     "cpuMs": 8.906205757142857,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 105.93116741428571,
+     "cpuMs": 8.004058950000001,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1294,6 +1564,24 @@
      "value": 161.84253355723993,
      "cpuMs": 11.911613786515865,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 161.82061716381486,
+     "cpuMs": 12.067791609662518,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 161.81391486582555,
+     "cpuMs": 10.80838923748323,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1369,6 +1657,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 108.09902996124032,
+     "cpuMs": 10.523983643410851,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 108.02832009689922,
+     "cpuMs": 9.941214864341084,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1420,6 +1726,24 @@
      "value": 17.739,
      "cpuMs": 17.739,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 17.497,
+     "cpuMs": 17.497,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 17.240000000000002,
+     "cpuMs": 17.240000000000002,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1477,6 +1801,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 9.850999999999999,
+     "cpuMs": 9.850999999999999,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 9.065,
+     "cpuMs": 9.065,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1528,6 +1870,24 @@
      "value": 3.2,
      "cpuMs": 3.2,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 3.175,
+     "cpuMs": 3.175,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 3.2625,
+     "cpuMs": 3.2625,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1603,6 +1963,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 456.001644958876,
+     "cpuMs": 50.52418689532762,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 409.22106697332566,
+     "cpuMs": 55.98805279868003,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1672,6 +2050,24 @@
      "value": 918.8540316666667,
      "cpuMs": 107.85388166666667,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 972.4162766666666,
+     "cpuMs": 99.23943333333332,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 973.0056366666666,
+     "cpuMs": 96.18776166666666,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1747,6 +2143,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 127.57089583591406,
+     "cpuMs": 8.05057514353432,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 127.55879554045168,
+     "cpuMs": 9.442575409034221,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1819,6 +2233,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 204.12912200175472,
+     "cpuMs": 14.975247621424604,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 204.11511029925958,
+     "cpuMs": 12.489179726730669,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -1888,6 +2320,24 @@
      "value": 2541999709.5,
      "cpuMs": 496.935,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 2510644031,
+     "cpuMs": 426.49,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 2551554774,
+     "cpuMs": 441.19,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -1979,6 +2429,30 @@
      "cpuMsPerStep": 1.90077,
      "workChanged": false,
      "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 14112054.362,
+     "cpuMs": 1558.04,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 1.5580399999999999,
+     "workChanged": false,
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 14123333.063,
+     "cpuMs": 1536.28,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 1.5362799999999999,
+     "workChanged": false,
+     "work": "exact",
      "class": "gameplay"
     },
     {
@@ -2076,6 +2550,30 @@
      "class": "gameplay"
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 177167977.63466668,
+     "cpuMs": 18921.44,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 12.614293333333332,
+     "workChanged": false,
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 177619828.47866666,
+     "cpuMs": 19313.18,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 12.875453333333333,
+     "workChanged": false,
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -2151,6 +2649,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 27168459020,
+     "cpuMs": 2967.95,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 27177984225,
+     "cpuMs": 2891.17,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -2220,6 +2736,24 @@
      "value": 52231247128,
      "cpuMs": 4171.33,
      "runId": "20270102T083954Z",
+     "workChanged": false
+    },
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 52861899190,
+     "cpuMs": 4276.3150000000005,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 51657667888,
+     "cpuMs": 4245.76,
+     "runId": "20270102T110153Z",
      "workChanged": false
     },
     {
@@ -2386,6 +2920,30 @@
      "class": "gameplay"
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 36900719.396,
+     "cpuMs": 4663.25,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 3.108833333333333,
+     "workChanged": false,
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 36890940.23466667,
+     "cpuMs": 4320.89,
+     "runId": "20270102T110153Z",
+     "cpuMsPerStep": 2.8805933333333336,
+     "workChanged": false,
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -2434,6 +2992,24 @@
      "workChanged": false
     },
     {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 54333474701,
+     "cpuMs": 5877.5,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 54334515114,
+     "cpuMs": 6117.57,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
      "commit": "a617d0231d553c5ffc9a21b9554332ebea7568dc",
      "label": "main@a617d0231",
      "date": "2027-01-02T08:16:46+00:00",
@@ -2441,6 +3017,33 @@
      "cpuMs": 5780.415,
      "runId": "20270102T083954Z",
      "workChanged": true
+    }
+   ]
+  },
+  {
+   "id": "warcraft3",
+   "group": "game",
+   "what": "Warcraft III demo, Prologue chapter one: Thrall selected and walking, GPU encoder on",
+   "unit": "batches 20000..21500",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "b36fa8cc3941ab47c9226fe548e38418586e9d7a",
+     "label": "main@b36fa8cc3",
+     "date": "2027-01-02T02:03:32-08:00",
+     "value": 274841440543,
+     "cpuMs": 29550.08,
+     "runId": "20270102T110153Z",
+     "workChanged": false
+    },
+    {
+     "commit": "f6322a80cfa038a87d80fcc37ee2e314f8e3bb9a",
+     "label": "main@f6322a80c",
+     "date": "2027-01-02T03:00:49-08:00",
+     "value": 275005994945,
+     "cpuMs": 29448.56,
+     "runId": "20270102T110153Z",
+     "workChanged": false
     }
    ]
   }
