@@ -1,5 +1,15 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 four-scanner follow-up: [bounded configuration capture failure](simcity-four-scanner-busy-20270102.md).
+One fresh solo original uses the exact earned city and existing
+`--replay-scan-threads=4`, removing P2's diagnostic preload. Accepted step1
+ACKs reach8032; ctl192 exceeds the unchanged30-second deadline. A retained
+stdout8033 ACK is unaccepted and does not reopen the failed scope. CLI
+null/SIGKILL, native1/no leak/all4PIDs absent; capture incomplete, strict replay
+UNRUN, ordinary Exit FAIL. No recorder report means actual four scanner rows
+and normal joins remain UNPROVED. No causal repair or CPU improvement claim;
+sound remains independently OPEN and the43 nonmusic originals are unchanged.
+
 January 2 recorder diagnosis: [attributed one-batch ACK failure](simcity-onebatch-responsiveness-20270102.md).
 One fresh ordinary original loads the unchanged `3f449046…` city and reproduces
 step1/30-second UNKNOWN from8017. Contiguous host-only recorder diagnostics locate
