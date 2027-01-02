@@ -128,10 +128,17 @@ function resolveBuild(ref) {
 }
 
 const REMOTE = '~/perf-suite';
+const PERF_BIN = `${REMOTE}/tools`;
 function prepareBox(c, builds) {
   log('box: perf counters, clone, builds');
   // perf needs user-space counters; the box's default paranoid level is 4.
   const paranoid = c.ssh('sudo -n sysctl -qw kernel.perf_event_paranoid=1 2>/dev/null; cat /proc/sys/kernel/perf_event_paranoid', { allowFail: true }).stdout.trim();
+  // /usr/bin/perf is a wrapper that refuses to run when no linux-tools package
+  // matches the kernel, but an older perf binary still counts. Link the newest
+  // one that really counts into PERF_BIN, which the runner puts first on PATH.
+  const perfPath = c.ssh(`mkdir -p ${PERF_BIN}; rm -f ${PERF_BIN}/perf; for p in $(ls -r /usr/lib/linux-tools-*/perf /usr/lib/linux-tools/*/perf 2>/dev/null) $(command -v perf); do ` +
+    `"$p" stat -x, -e instructions:u true 2>&1 | grep -qE '^[0-9]+,' && ln -s "$p" ${PERF_BIN}/perf && echo "$p" && break; done; true`, { allowFail: true }).stdout.trim();
+  if (!perfPath && !flag('no-perf')) throw new Error(`no perf on the box counts user instructions (paranoid=${paranoid}); fix it or pass --no-perf`);
   // A same-build A/B names one commit twice: build it once.
   const shas = [...new Set(builds.map(b => b.commit))].join(' ');
   const script = [
@@ -190,7 +197,15 @@ function planJobs(workloads, builds, reps) {
 }
 
 // ---------------------------------------------------------------- publish --
+// A run whose jobs mostly failed measured the box setup, not the build: keep it
+// out of the append-only history.
+function publishBlocker(result) {
+  const failed = result.rows.filter(r => r.error).length;
+  return failed * 2 > result.rows.length || !result.rows.length ? `${failed} of ${result.rows.length} jobs failed` : null;
+}
 function publish(result, outDir, { issues }) {
+  const blocker = result && publishBlocker(result);
+  if (blocker) throw new Error(`not publishing: ${blocker}; the evidence is in ${outDir}`);
   const wt = path.join(ROOT, 'scratch', 'wt', `perf-history-${process.pid}`);
   git(['fetch', '-q', 'origin']);
   const hasRemote = git(['ls-remote', '--heads', 'origin', 'perf-history']).length > 0;
@@ -365,10 +380,10 @@ async function main() {
   const planFile = path.join(outDir, 'plan.json');
   fs.writeFileSync(planFile, `${JSON.stringify(plan, null, 1)}\n`);
   c.scp([planFile], binDir.replace('~/', ''));
-  const boxInfo = c.ssh('lscpu | sed -n "s/^Model name: *//p" | head -1; nproc; node -p "process.version+\' \'+process.versions.v8"; uname -r; cat /proc/loadavg; perf --version 2>/dev/null || echo none').stdout.trim().split('\n');
+  const boxInfo = c.ssh(`lscpu | sed -n "s/^Model name: *//p" | head -1; nproc; node -p "process.version+' '+process.versions.v8"; uname -r; cat /proc/loadavg; PATH=${PERF_BIN}:$PATH perf --version 2>/dev/null || echo none`).stdout.trim().split('\n');
   log(`running ${plan.jobs.length} jobs on ${lanes} lanes (box ${boxInfo[0]}, load ${boxInfo[4]})`);
   p0 = Date.now();
-  await c.sshStream(`cd ${binDir} && node perf-release-runner.js --plan=plan.json --out=rows.jsonl --lanes=${lanes} 2>&1 | tee runner.log`);
+  await c.sshStream(`cd ${binDir} && PATH=${PERF_BIN}:$PATH node perf-release-runner.js --plan=plan.json --out=rows.jsonl --lanes=${lanes} 2>&1 | tee runner.log`);
   phases.runSeconds = (Date.now() - p0) / 1000;
   c.scpFrom(`${binDir.replace('~/', '')}/rows.jsonl`, path.join(outDir, 'rows.jsonl'));
   c.scpFrom(`${binDir.replace('~/', '')}/runner.log`, path.join(outDir, 'runner.log'));
@@ -405,5 +420,5 @@ async function main() {
   log(`done in ${(result.wallSeconds / 60).toFixed(1)} min; evidence ${outDir}`);
 }
 
-module.exports = { planJobs, resolveBuild, main, VARIANTS };
+module.exports = { planJobs, publishBlocker, resolveBuild, main, VARIANTS };
 if (require.main === module) main().catch(e => { console.error(`perf-suite: ${e.stack || e.message}`); process.exitCode = 1; });

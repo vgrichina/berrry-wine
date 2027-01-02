@@ -184,4 +184,11 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
     run('2026-12-02', B, C, 950e6, 900e6, old)], { boxCpu: 'X' }).find(x => x.id === 'g');
   assert.deepEqual(legacy.points.map(p => p.label), ['r1', 'r2', 'main']);
 }
+{ // A run whose jobs mostly failed never reaches the append-only history (2027-01-02: 56 of 68 failed, still published).
+  const { publishBlocker } = require('../tools/perf-release-suite');
+  const ok = {}, bad = { error: 'no perf' };
+  assert.equal(publishBlocker({ rows: [ok, ok, bad] }), null);
+  assert.equal(publishBlocker({ rows: [ok, bad, bad] }), '2 of 3 jobs failed');
+  assert.equal(publishBlocker({ rows: [] }), '0 of 0 jobs failed');
+}
 console.log('PASS test-perf-release-report');
