@@ -344,3 +344,19 @@ Read with care:
   that, perf-history commit 4b016f940 was published with 56 of 68 jobs void; the
   next entry replaces it.
 - `warcraft3` is an `extra` workload: see docs/re-notes/warcraft3-demo.md.
+
+## Daily run
+
+`tools/perf-daily.js` runs once a day at 11:00 UTC from the `wine-perf-daily`
+systemd user timer on the Boat box. It compares origin/main with the last build
+recorded on perf-history, on a temporary box it creates and deletes, and publishes.
+A day on which no measured file changed is skipped.
+
+- Short on purpose: games run once per build, micro and startup twice, and only a
+  workload flagged regressed or improved is run again (`--game-reps=1 --confirm`).
+- starcraft, jazz2 and moorhuhn are measured through their step-pinned twins only.
+- Results: a line on the message board, `scratch/runs/<day>-perf-daily-<commit>/` on
+  Boat, and the perf-history branch. It does not commit PROJECT_STORY.md on main;
+  `node tools/perf-suite.js --republish` refreshes that.
+- Logs: `journalctl --user -u wine-perf-daily`. Run now: `systemctl --user start wine-perf-daily`.
+  Stop: `systemctl --user disable --now wine-perf-daily.timer`.

@@ -9,12 +9,17 @@
 //
 // Options:
 //   --reps=2            reps per (build, workload); instructions need 1-2
+//   --game-reps=N       reps for the game workloads only (default: --reps)
+//   --confirm           rerun every series flagged regressed or improved once more,
+//                       on the same box, before judging it
 //   --lanes=4           parallel jobs on the box (instruction counts do not care)
 //   --workloads=a,b     subset of tools/perf-release-workloads.json ids
 //   --out=DIR           evidence dir (default scratch/runs/<UTC>-perf-suite)
 //   --files-root=DIR    checkout whose test/binaries holds the game files
 //                       (default: the main checkout of this repository)
 //   --token-file=F      ascii.dev API token (default $BOX_TOKEN_FILE)
+//   --box-cli           reach the box through the signed-in `box` command, no token
+//   --ssh-key=F         private key for the box (F.pub is authorized on it)
 //   --no-perf           skip hardware counters (CPU and emulator counters only)
 //   --publish           commit results to perf-history, refresh the story data
 //   --issues            with --publish: open a GitHub issue per regression (off by default)
@@ -70,6 +75,11 @@ function boxToken() {
   return fs.readFileSync(f, 'utf8').trim();
 }
 async function boxApi(id, method, sub, body) {
+  if (flag('box-cli')) {
+    if (method === 'GET' && !sub) return { box: JSON.parse(sh('box', ['info', id, '--json']).stdout).sandbox };
+    const x = sh('box', ['exec', id, '--timeout', String(Math.ceil(body.timeoutMs / 1000)), body.command], { allowFail: true });
+    return { result: { stdout: x.stdout, stderr: x.stderr, exitCode: x.status } };
+  }
   const r = await fetch(`https://ascii.dev/api/box/v1/boxes/${id}${sub}`, {
     method, headers: { Authorization: `Bearer ${boxToken()}`, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -99,8 +109,10 @@ async function connect(id, stateDir) {
   const got = scan.split('\n').find(l => l.includes('ssh-ed25519'));
   if (!want || !got || got.split(/\s+/)[2] !== want) throw new Error(`box ${id}: host key mismatch between exec API and ssh-keyscan`);
   fs.writeFileSync(known, `${got}\n`);
-  const pubFile = [path.join(os.homedir(), '.ssh', 'id_ed25519.pub'), path.join(os.homedir(), '.ssh', 'id_rsa.pub')].find(f => fs.existsSync(f));
-  const sshBase = ['-p', port, '-o', `UserKnownHostsFile=${known}`, '-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30'];
+  const key = opt('ssh-key');
+  const pubFile = key ? `${key}.pub` : [path.join(os.homedir(), '.ssh', 'id_ed25519.pub'), path.join(os.homedir(), '.ssh', 'id_rsa.pub')].find(f => fs.existsSync(f));
+  const keyArgs = key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : [];
+  const sshBase = ['-p', port, ...keyArgs, '-o', `UserKnownHostsFile=${known}`, '-o', 'StrictHostKeyChecking=yes', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30'];
   const probe = sh('ssh', [...sshBase, `user@${host}`, 'true'], { allowFail: true });
   if (probe.status !== 0) {
     if (!pubFile) throw new Error('no ~/.ssh/id_ed25519.pub to authorize on the box');
@@ -108,8 +120,8 @@ async function connect(id, stateDir) {
     await boxExec(id, `mkdir -p ~/.ssh && grep -qxF '${pub}' ~/.ssh/authorized_keys 2>/dev/null || echo '${pub}' >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys`);
   }
   const ssh = (cmd, o = {}) => sh('ssh', [...sshBase, `user@${host}`, cmd], o);
-  const scp = (files, dest) => sh('scp', ['-q', '-P', port, '-o', `UserKnownHostsFile=${known}`, '-o', 'BatchMode=yes', ...files, `user@${host}:${dest}`]);
-  const scpFrom = (src, dest) => sh('scp', ['-q', '-P', port, '-o', `UserKnownHostsFile=${known}`, '-o', 'BatchMode=yes', `user@${host}:${src}`, dest]);
+  const scp = (files, dest) => sh('scp', ['-q', '-P', port, ...keyArgs, '-o', `UserKnownHostsFile=${known}`, '-o', 'BatchMode=yes', ...files, `user@${host}:${dest}`]);
+  const scpFrom = (src, dest) => sh('scp', ['-q', '-P', port, ...keyArgs, '-o', `UserKnownHostsFile=${known}`, '-o', 'BatchMode=yes', `user@${host}:${src}`, dest]);
   const rsyncE = `ssh ${sshBase.map(a => (/\s/.test(a) ? `'${a}'` : a)).join(' ')}`;
   const sshStream = cmd => new Promise((resolve, reject) => {
     const p = spawn('ssh', [...sshBase, `user@${host}`, cmd], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -187,13 +199,20 @@ function syncFiles(c, workloads, filesRoot) {
 }
 
 // Longest jobs first, builds interleaved, so the lanes finish together.
-const COST_HINT = { starcraft: 60, castle_gm5: 36, jazz2: 34, heroes3: 30, mcm: 28, ut2003: 14, quake2_soft: 17, micro: 12, heroes2: 9, moorhuhn: 8, raster: 8, gdi_blit: 7 };
-function planJobs(workloads, builds, reps) {
+const COST_HINT = { warcraft3: 213, starcraft_steps: 170, jazz2_steps: 80, starcraft: 60, castle_gm5: 36, jazz2: 34, heroes3: 30, mcm: 28, ut2003: 14, quake2_soft: 17, micro: 12, heroes2: 9, moorhuhn: 8, raster: 8, gdi_blit: 7 };
+function planJobs(workloads, builds, reps, gameReps = reps) {
   const jobs = [];
-  for (let rep = 0; rep < reps; rep++) {
-    for (const w of workloads) for (const [i, b] of builds.entries()) jobs.push({ build: b.role, workload: w.id, rep, order: (rep + i) % 2 });
+  for (let rep = 0; rep < Math.max(reps, gameReps); rep++) {
+    for (const w of workloads) if (rep < (w.group === 'game' ? gameReps : reps)) for (const [i, b] of builds.entries()) jobs.push({ build: b.role, workload: w.id, rep, order: (rep + i) % 2 });
   }
   return jobs.sort((a, b) => (COST_HINT[b.workload] || 3) - (COST_HINT[a.workload] || 3) || a.rep - b.rep || a.order - b.order);
+}
+
+// One more rep per build for every workload with a flagged series.
+function confirmJobs(series, rows, builds) {
+  const ids = [...new Set(series.filter(s => s.verdict === 'regressed' || s.verdict === 'improved').map(s => s.workload))];
+  return ids.flatMap(id => builds.map(b => ({ build: b.role, workload: id,
+    rep: Math.max(...rows.filter(x => x.workload === id).map(x => x.rep)) + 1 })));
 }
 
 // ---------------------------------------------------------------- publish --
@@ -244,7 +263,7 @@ function publish(result, outDir, { issues }) {
     const subject = result ? `perf: ${result.builds.candidate.label} vs ${result.builds.baseline.label} (${result.runId})` : 'perf: regenerate charts';
     const staged = sh('git', ['diff', '--cached', '--quiet'], { cwd: wt, allowFail: true }).status !== 0;
     if (staged) {
-      sh('git', ['commit', '-q', '-m', `${subject}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`], { cwd: wt });
+      sh('git', ['commit', '-q', '-m', `${subject}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`], { cwd: wt });
       let pushed = false;
       for (let i = 0; i < 3 && !pushed; i++) {
         pushed = sh('git', ['push', '-q', 'origin', 'HEAD:refs/heads/perf-history'], { cwd: wt, allowFail: true }).status === 0;
@@ -334,6 +353,7 @@ async function main() {
   const stateDir = path.join(os.homedir(), '.cache', 'wine-perf-suite');
   fs.mkdirSync(stateDir, { recursive: true });
   const reps = +opt('reps', '2');
+  const gameReps = +opt('game-reps', String(reps));
   const lanes = +opt('lanes', '4');
   const filesRoot = path.resolve(opt('files-root', path.dirname(path.resolve(ROOT, git(['rev-parse', '--git-common-dir'])))));
   // A step-pinned twin ("from": base id) runs its base workload's route.
@@ -374,7 +394,7 @@ async function main() {
   const plan = {
     builds: Object.fromEntries(builds.map(b => [b.role, { dir: abs(b.dir), wasm: abs(`${b.dir}/build/wine-assembly.wasm`),
       args: b.args, microSet: b.microSet }])),
-    workloads, jobs: planJobs(workloads, builds, reps), perf: !flag('no-perf') && prep.paranoid <= 1, binDir: abs(binDir),
+    workloads, jobs: planJobs(workloads, builds, reps, gameReps), perf: !flag('no-perf') && prep.paranoid <= 1, binDir: abs(binDir),
   };
   if (!plan.perf) log(`WARNING: perf counters unavailable (paranoid=${prep.paranoid}); CPU and emulator counters only`);
   const planFile = path.join(outDir, 'plan.json');
@@ -387,11 +407,25 @@ async function main() {
   phases.runSeconds = (Date.now() - p0) / 1000;
   c.scpFrom(`${binDir.replace('~/', '')}/rows.jsonl`, path.join(outDir, 'rows.jsonl'));
   c.scpFrom(`${binDir.replace('~/', '')}/runner.log`, path.join(outDir, 'runner.log'));
+  if (flag('confirm')) {
+    const readRows = f => fs.readFileSync(path.join(outDir, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+    const first = readRows('rows.jsonl');
+    const again = confirmJobs(report.analyze({ rows: first, workloads, builds: ['baseline', 'candidate'] }), first, builds);
+    if (again.length) {
+      log(`confirming ${[...new Set(again.map(j => j.workload))].join(', ')}`);
+      fs.writeFileSync(path.join(outDir, 'plan-confirm.json'), `${JSON.stringify({ ...plan, jobs: again }, null, 1)}\n`);
+      c.scp([path.join(outDir, 'plan-confirm.json')], binDir.replace('~/', ''));
+      await c.sshStream(`cd ${binDir} && PATH=${PERF_BIN}:$PATH node perf-release-runner.js --plan=plan-confirm.json --out=rows-confirm.jsonl --lanes=${lanes} 2>&1 | tee -a runner.log`);
+      c.scpFrom(`${binDir.replace('~/', '')}/rows-confirm.jsonl`, path.join(outDir, 'rows-confirm.jsonl'));
+      fs.appendFileSync(path.join(outDir, 'rows.jsonl'), fs.readFileSync(path.join(outDir, 'rows-confirm.jsonl'), 'utf8'));
+      phases.runSeconds = (Date.now() - p0) / 1000;
+    }
+  }
   const loadAfter = c.ssh('cat /proc/loadavg').stdout.trim();
   const rows = fs.readFileSync(path.join(outDir, 'rows.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
   const [nodeVer, v8] = boxInfo[2].split(' ');
   const result = {
-    schema: 1, runId, startedAt, finishedAt: new Date().toISOString(), wallSeconds: (Date.now() - t0) / 1000, phases, reps, lanes,
+    schema: 1, runId, startedAt, finishedAt: new Date().toISOString(), wallSeconds: (Date.now() - t0) / 1000, phases, reps, gameReps, lanes,
     tool: { commit: git(['rev-parse', 'HEAD']), dirty: git(['status', '--porcelain', '--', 'tools/perf-release-suite.js', 'tools/perf-release-runner.js', 'tools/perf-micro.js', 'tools/perf-release-workloads.json']).length > 0 },
     box: { id: boxId, cpuModel: boxInfo[0], vcpu: +boxInfo[1], node: nodeVer, v8, kernel: boxInfo[3], loadBefore: boxInfo[4], loadAfter,
       perf: boxInfo[5], perfParanoid: prep.paranoid },
@@ -420,5 +454,5 @@ async function main() {
   log(`done in ${(result.wallSeconds / 60).toFixed(1)} min; evidence ${outDir}`);
 }
 
-module.exports = { planJobs, publishBlocker, resolveBuild, main, VARIANTS };
+module.exports = { planJobs, confirmJobs, publishBlocker, resolveBuild, main, VARIANTS };
 if (require.main === module) main().catch(e => { console.error(`perf-suite: ${e.stack || e.message}`); process.exitCode = 1; });

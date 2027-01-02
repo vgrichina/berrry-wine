@@ -191,4 +191,21 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.equal(publishBlocker({ rows: [ok, bad, bad] }), '2 of 3 jobs failed');
   assert.equal(publishBlocker({ rows: [] }), '0 of 0 jobs failed');
 }
+{ // The daily run: games once, the cheap noisy groups twice, flagged workloads once more.
+  const { planJobs, confirmJobs } = require('../tools/perf-release-suite');
+  const B = [{ role: 'baseline' }, { role: 'candidate' }];
+  const wl = [{ id: 'g', group: 'game' }, { id: 'm', group: 'micro' }];
+  const count = (jobs, id) => jobs.filter(j => j.workload === id).length;
+  const daily = planJobs(wl, B, 2, 1);
+  assert.deepEqual([count(daily, 'g'), count(daily, 'm')], [2, 4]);
+  assert.equal(count(planJobs(wl, B, 2), 'g'), 4);
+  const rows = [{ workload: 'g', rep: 0 }, { workload: 'm', rep: 1 }];
+  const flagged = [{ workload: 'g', verdict: 'same' }, { workload: 'm', verdict: 'regressed' }, { workload: 'm', verdict: 'improved' }, { workload: 'g', verdict: 'void' }];
+  assert.deepEqual(confirmJobs(flagged, rows, B), [{ build: 'baseline', workload: 'm', rep: 2 }, { build: 'candidate', workload: 'm', rep: 2 }]);
+  const { lastRecorded, WORKLOADS } = require('../tools/perf-daily');
+  const r = (finishedAt, commit, rows) => ({ finishedAt, rows, builds: { candidate: { commit } } });
+  assert.equal(lastRecorded([r('2027-01-01', 'old', [{}]), r('2027-01-03', 'void', [{ error: 'x' }]), r('2027-01-02', 'good', [{}])]), 'good');
+  const ids = new Set(JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'tools', 'perf-release-workloads.json'), 'utf8')).workloads.map(w => w.id));
+  assert.deepEqual(WORKLOADS.filter(id => !ids.has(id)), []);
+}
 console.log('PASS test-perf-release-report');
