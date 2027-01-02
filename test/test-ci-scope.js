@@ -7,7 +7,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { isDocsPath, isDocsOnly, selectDocsTests } = require('../tools/ci-scope');
 
-const DOCS = ['docs/re-notes/gta2.md', 'docs/a/run.json', 'docs/a/shot.png', 'TODOS.md', 'ops/README.md', 'apps/calc.md'];
+const DOCS = ['docs/re-notes/gta2.md', 'docs/a/run.json', 'docs/a/shot.png', 'docs/stats/perf-chart.svg', 'TODOS.md', 'ops/README.md', 'apps/calc.md'];
 const CODE = ['src/main.watx', 'docs/tool.js', 'docs/page.html', 'tools/watx-src/CHANGELOG.md', 'test/binaries/SOURCES.md',
   'lib/apps.js', 'index.html', 'package.json', '.github/workflows/ci.yml', 'third_party/x/README.md'];
 for (const file of DOCS) assert(isDocsPath(file), `${file} is docs`);

@@ -16,7 +16,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const DOC_DATA = /\.(?:md|txt|json|log|asm|stderr|stdout|png|csv)$/;
+const DOC_DATA = /\.(?:md|txt|json|log|asm|stderr|stdout|png|svg|csv)$/;
 // Markdown in these trees is an input of code, a build gate or a fixture.
 const CODE_TREES = /^(?:src|lib|test|tools|third_party|\.github)\//;
 

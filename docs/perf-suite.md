@@ -358,8 +358,8 @@ A day on which no measured file changed is skipped.
 - `noisePct` on a workload raises its threshold: Heroes III lands on one of two
   instruction counts 2.5% apart on any build.
 - starcraft, jazz2 and moorhuhn are measured through their step-pinned twins only.
-- Results on main: [perf-log.md](perf-log.md), one row per run, and the chart data
-  `docs/stats/perf-history.json`, committed by the run itself. Full results: the
+- Results on main: [perf-log.md](perf-log.md), one row per run, its chart
+  `docs/stats/perf-chart.svg` and the data `docs/stats/perf-history.json`, committed by the run itself. Full results: the
   perf-history branch; raw evidence: `scratch/runs/<day>-perf-daily-<commit>/` on Boat.
   `--record-only` rebuilds the log. It does not touch PROJECT_STORY.md;
   `node tools/perf-suite.js --republish` refreshes that.
