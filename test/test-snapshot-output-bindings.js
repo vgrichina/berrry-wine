@@ -6,12 +6,15 @@ const os = require('node:os');
 const path = require('node:path');
 const {createSnapshotSession, runFingerprint} = require('../lib/snapshot/session');
 
-const execution = ['--app=authored', '--batch-size=10000', '--audio-out-max=2097152'];
+const execution = ['--app=authored', '--batch-size=10000', '--audio-out-max=2097152',
+  '--save-vfs-suffix=.cty', '--save-vfs-prefix=c:\\city'];
 const bindings = name => ['--audio-out=' + name + '/effects.wav',
-  '--native-exit-receipt=' + name + '/exit.json', '--native-invocation-token=' + name];
+  '--native-exit-receipt=' + name + '/exit.json', '--native-invocation-token=' + name, '--save-vfs=' + name + '/exports'];
 const changes = ['--batch-size=20000', '--audio-out-max=1024', '--repaint-every=10',
   '--cpu-blocks-per-second=500000', '--native-exit-receipt-mode=other',
-  '--native-invocation-token-policy=other', '--audio-output=other'];
+  '--native-invocation-token-policy=other', '--audio-output=other',
+  '--save-vfs-suffix=.dat', '--save-vfs-prefix=c:\\other',
+  '--vfs-mount=original.cty=c:earned.cty', '--save-vfs-mode=other'];
 const changed = flag => [...execution.filter(a => a.split('=')[0] !== flag.split('=')[0]), flag];
 
 test('only exact output bindings are excluded; execution settings and look-alikes remain', () => {
