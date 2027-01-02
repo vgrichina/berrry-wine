@@ -3664,3 +3664,7 @@ is not isolated. Evidence: `scratch/runs/20270102-wc3-campaign-menu/`
 
 Headless timing: the profile panel needs thousands of batches to slide in, and
 button presses need about 150 batches of hold to be seen reliably.
+
+## Current null-GL gameplay measurement (2027-01-02)
+
+[Five original-process gameplay repetitions](warcraft3-nullgl-gameplay-20270102.md) on tested `c1efda8ea` / `eb13f3ea` give median **5.89 null presentations/s** (5.72–6.93), 188.7 ms original-process CPU per presentation. This is Chapter One after ordinary Thrall selection/movement, with an explicit 5M blocks/s service-clock model. All five fixed windows produce 157 presentations and matching final full-memory/null-command hashes, with zero software fallback/readback increments. This CPU-host null-submission rate excludes GPU rasterization and does not qualify browser rendering speed or release readiness. The report retains the separate short WARP observations, build/test limitations, cleanup and evidence recovery.
