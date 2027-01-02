@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "837b776e79b06f7ab22a11eaeb513bd4bf5a9f56d8dc0252caaca6aa0734c6e6",
+      "sha256": "ce208eb082967a66c4e8825e2d0a26e148a1f3674df1cbed6e5b78258d4bd5ac",
+      "reason": "Share the process GL GPU-stream boolean with cooperative guest-thread imports. Each thread keeps its own exports and WGL context; no callback, registration, scheduling or lifetime changes. A real host mode-query regression verifies both enabled and disabled settings through the derived thread context."
+    }
+  ]
+}

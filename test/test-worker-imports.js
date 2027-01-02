@@ -30,6 +30,23 @@ function check(name, fn) {
 
 console.log('=== worker-imports ===');
 
+check('cooperative GL threads receive the process GPU-stream mode decision', () => {
+  const { createHostImports } = require('../lib/host-imports');
+  const buffer = new ArrayBuffer(65536);
+  new Uint32Array(buffer, 256, 2).set([8, 0x10008]);
+  const query = { memoryOffset: 256, bytes: 8 };
+  for (const glGps of [true, false]) {
+    const mainCtx = { glGps, getMemory: () => buffer };
+    const workerCtx = { ...processSharedCtx(mainCtx), getMemory: () => buffer };
+    const main = createHostImports(mainCtx).host;
+    const worker = createHostImports(workerCtx).host;
+    const expected = (0x57470000 | 3 | (glGps ? 4 : 0)) | 0;
+    assert.strictEqual(main.gpu_gl_batch(query), expected);
+    assert.strictEqual(worker.gpu_gl_batch(query), expected,
+      'the thread must select the same GL executor path as its process');
+  }
+});
+
 check('worker unimplemented COM diagnostics resolve the dispatched API name', () => {
   const { createHostImports } = require('../lib/host-imports');
   const buffer = new ArrayBuffer(65536);
