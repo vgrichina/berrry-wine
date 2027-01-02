@@ -7817,6 +7817,7 @@
   (func $handle_GetQueuedCompletionStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $idx i32) (local $hdr i32) (local $head i32) (local $queue_entry i32)
     (local $now i32) (local $bytes i32) (local $key i32) (local $overlapped i32)
+    (global.set $iocp_parked_port (i32.const 0))
     (call $iocp_lock)
     (local.set $idx (call $iocp_slot (local.get $arg0)))
     (if (i32.lt_s (local.get $idx) (i32.const 0))
@@ -7855,7 +7856,10 @@
                       (local.get $arg1) (local.get $arg2) (local.get $arg3))
                     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
                     (return)))))))
+        (global.set $iocp_parked_port (local.get $arg0))
+        (global.set $iocp_parked_bounded (i32.ne (local.get $arg4) (i32.const -1)))
         (call $iocp_block)
+        (global.set $iocp_parked_eip (global.get $eip))
         (return)))
     ;; A completion is available: this call owns its frame again.
     (global.set $handler_set_eip (i32.const 0))
@@ -7893,6 +7897,26 @@
   ;; Park on the import thunk without consuming the stdcall frame, exactly as
   ;; $cs_block and $console_input_block do. ESP must not move: the re-entry
   ;; finds its own arguments where the call left them.
+  ;;
+  ;; $iocp_wait_left is the scheduler's view of that park: -1 waiting with no
+  ;; timeout, >0 milliseconds left, 0 re-enter the call (a completion is
+  ;; queued, the port is gone, the timeout is due, or this is not such a park).
+  ;; Retrying an unsatisfied wait every slice kept Warcraft III's two idle port
+  ;; threads "runnable", so the service clock never skipped to the main
+  ;; thread's Sleep(50) deadline.
+  (func $iocp_wait_left (export "iocp_wait_left") (result i32)
+    (local $idx i32) (local $left i32)
+    (if (i32.or (i32.ne (global.get $yield_reason) (i32.const 9))
+                (i32.or (i32.eqz (global.get $iocp_parked_port))
+                        (i32.ne (global.get $eip) (global.get $iocp_parked_eip))))
+      (then (return (i32.const 0))))
+    (local.set $idx (call $iocp_slot (global.get $iocp_parked_port)))
+    (if (i32.lt_s (local.get $idx) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.atomic.load offset=12 (call $iocp_header (local.get $idx)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $iocp_parked_bounded)) (then (return (i32.const -1))))
+    (local.set $left (i32.sub (global.get $iocp_wait_deadline) (call $host_get_ticks)))
+    (select (local.get $left) (i32.const 0) (i32.gt_s (local.get $left) (i32.const 0))))
   (func $iocp_block
     (if (global.get $current_thunk_eip)
       (then (global.set $eip (global.get $current_thunk_eip))))

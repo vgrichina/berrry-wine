@@ -67,6 +67,11 @@ const EXTRA_WAT = String.raw`
     (call $handle_GetQueuedCompletionStatus (local.get $port) (local.get $lb)
       (local.get $lk) (local.get $lo) (local.get $ms) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
+  (func (export "t_iocp_post") (param $port i32) (param $n i32) (result i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
+    (call $handle_PostQueuedCompletionStatus (local.get $port) (local.get $n)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
   (func (export "t_read") (param $h i32) (param $buf i32) (param $n i32)
       (param $lr i32) (param $ovl i32) (result i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
@@ -116,6 +121,31 @@ const EXTRA_WAT = String.raw`
     'INVALID_HANDLE_VALUE with an existing port is ERROR_INVALID_PARAMETER');
   assert.strictEqual(wat.t_last_error() >>> 0, 87,
     'and it says so through LastError');
+
+  // ---- what an empty wait tells the scheduler -----------------------------
+  const INFINITE = -1;
+  wat.t_iocp_get(port, OUT_BYTES, OUT_KEY, OUT_OVL, INFINITE);
+  assert.strictEqual(wat.get_yield_reason() | 0, 9, 'an empty port parks the caller');
+  assert.strictEqual(wat.iocp_wait_left() | 0, -1, 'with nothing but a completion to end it');
+  const parkedAt = wat.get_eip() >>> 0;
+  wat.set_eip(parkedAt + 8);
+  assert.strictEqual(wat.iocp_wait_left() | 0, 0, 'a park on another import is not a port wait');
+  wat.set_eip(parkedAt);
+  assert.strictEqual(wat.t_iocp_post(port, 7), 1);
+  assert.strictEqual(wat.iocp_wait_left() | 0, 0, 'a queued completion makes it runnable');
+  assert.strictEqual(wat.t_iocp_get(port, OUT_BYTES, OUT_KEY, OUT_OVL, INFINITE) >>> 0, 1);
+  assert.strictEqual(r32(OUT_BYTES), 7, 'and it is delivered');
+  wat.t_iocp_get(port, OUT_BYTES, OUT_KEY, OUT_OVL, 100000);
+  const left = wat.iocp_wait_left() | 0;
+  assert(left > 0 && left <= 100000, `a bounded wait reports its time left (${left})`);
+  const gone = wat.t_iocp_create(-1, 0, 0) >>> 0;
+  wat.t_iocp_get(gone, OUT_BYTES, OUT_KEY, OUT_OVL, INFINITE);
+  assert.strictEqual(wat.iocp_wait_left() | 0, -1);
+  assert.strictEqual(wat.t_close(gone) >>> 0, 1);
+  assert.strictEqual(wat.iocp_wait_left() | 0, 0, 'closing the port ends the wait');
+  wat.clear_yield();
+  // Abandon the bounded wait's recorded deadline.
+  wat.t_iocp_get(port, OUT_BYTES, OUT_KEY, OUT_OVL, 0);
 
   // ---- associating a file -------------------------------------------------
   const hFile = ctx.vfs.createFile('C:\\async.dat', 0xC0000000, 3) >>> 0;
