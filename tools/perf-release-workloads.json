@@ -1655,6 +1655,71 @@
     "maxBatches": 26000
    },
    "note": "step-pinned twin of jazz2; 0x496a75 = return of the one Blt per frame (docs/re-notes/jazz2-demo.md, 2026-10-10)"
+  },
+  {
+    "id": "warcraft3_steps",
+    "group": "game",
+    "class": "gameplay",
+    "extra": true,
+    "what": "Warcraft III demo, Prologue chapter one: Thrall walking, GPU encoder on, window pinned to drawn frames (wglSwapLayerBuffers return 0x6230fa) 3860..3980",
+    "args": [
+      "--app=warcraft3_demo",
+      "--no-threads",
+      "--null-gpu",
+      "--clock=service",
+      "--cpu-blocks-per-second=100000",
+      "--branch-clock",
+      "--batch-size=20000",
+      "--repaint-every=50"
+    ],
+    "input": [
+      "2000:mousemove:546:113",
+      "2030:mousedown:546:113",
+      "2060:mouseup:546:113",
+      "2500:mousemove:90:172",
+      "2530:mousedown:90:172",
+      "2560:mouseup:90:172",
+      "2600:keypress:65",
+      "2620:keypress:66",
+      "2640:keypress:67",
+      "2700:mousemove:203:173",
+      "2730:mousedown:203:173",
+      "2760:mouseup:203:173",
+      "2850:mousemove:130:225",
+      "2880:mousedown:130:225",
+      "2910:mouseup:130:225",
+      "3000:mousemove:203:314",
+      "3030:mousedown:203:314",
+      "3060:mouseup:203:314",
+      "3500:mousemove:546:149",
+      "3530:mousedown:546:149",
+      "3560:mouseup:546:149",
+      "4500:mousemove:433:156",
+      "4530:mousedown:433:156",
+      "4560:mouseup:433:156",
+      "16500:mousemove:230:300",
+      "16530:mousedown:230:300",
+      "16560:mouseup:230:300",
+      "16700:cpu-rate:5000000",
+      "17500:keydown:27",
+      "17540:keyup:27",
+      "18300:keydown:27",
+      "18340:keyup:27",
+      "19200:mousemove:230:300",
+      "19230:mousedown:230:300",
+      "19260:mouseup:230:300",
+      "19400:rclick:385:125",
+      "20000:rclick:250:120",
+      "20600:rclick:400:180"
+    ],
+    "pin": {
+      "addr": "0x6230fa",
+      "start": 3860,
+      "frames": 120,
+      "maxBatches": 24000
+    },
+    "source": "docs/re-notes/warcraft3-demo.md",
+    "note": "extra: runs only with --variant or --workloads=warcraft3_steps (five to six minutes a job, nearly all boot and mission load). Needs b36fa8cc3: older builds freeze in the opening cinematic. New profile -> campaign -> mission; the CPU rate rises to 5M blocks/s at 16700 because at 100000 one drawn frame spans seconds of simulation."
   }
  ]
 }

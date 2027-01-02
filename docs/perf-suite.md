@@ -336,3 +336,11 @@ Read with care:
 - jazz2 / moorhuhn / quake2 drop 30-88%, but each ends on a different frame than the release. Part of that is behaviour, not speed, so
   they are void.
 - `startup_*` counts all threads, including V8's background compile. Its band is 2-17%, which is why it rarely gives a verdict.
+
+## Notes (2027-01-02)
+
+- `--publish` refuses a run in which most jobs failed (`publishBlocker`), and the
+  suite looks for a `perf` binary that really counts on the box's kernel. Before
+  that, perf-history commit 4b016f940 was published with 56 of 68 jobs void; the
+  next entry replaces it.
+- `warcraft3_steps` is an `extra` workload: see docs/re-notes/warcraft3-demo.md.

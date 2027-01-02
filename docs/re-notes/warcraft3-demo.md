@@ -3664,3 +3664,27 @@ is not isolated. Evidence: `scratch/runs/20270102-wc3-campaign-menu/`
 
 Headless timing: the profile panel needs thousands of batches to slide in, and
 button presses need about 150 batches of hold to be seen reliably.
+
+## Repeatable gameplay benchmark (2027-01-02)
+
+`warcraft3_steps` in `tools/perf-release-workloads.json` boots a fresh install,
+creates a profile, enters Prologue chapter one, skips the cinematic, selects
+Thrall and orders him around; the measured window is 120 drawn frames, counted
+at the return of `wglSwapLayerBuffers` (0x6230fa). It is `extra`: run it with
+`--workloads=warcraft3_steps`. A job takes five to six minutes, nearly all boot
+and mission load.
+
+- The briefing is dismissed by a mouse click, not by a key; Esc then skips the
+  cinematic (Escape is ignored until the picture is up).
+- Clock: 100000 blocks/s is right for boot and loading, but in the mission one
+  drawn frame then spans seconds of simulation, so the route raises the rate to
+  5M with `cpu-rate` before the click.
+- **Boot and loading were slow because of our clock-poll detector**, not the
+  game: two threads poll QPC/timeGetTime near the top of their stacks, the
+  detector hashed 256 bytes that ran off the mapping, and every dword scanned
+  the reservation list. Fixed in 7dfae9abb (first 1900 batches: -38%
+  instructions, -27% time; same draws and calls).
+- **The cinematic froze** at the higher rate because two worker threads idle in
+  `GetQueuedCompletionStatus(INFINITE)` were retried every slice. The service
+  clock only skips idle time when nothing ran, so the main thread's Sleep(50)
+  crept along at a millisecond per ~75 batches. Fixed in b36fa8cc3.
