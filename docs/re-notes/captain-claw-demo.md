@@ -1,5 +1,20 @@
 # Captain Claw Demo
 
+## Second spike gap crossed with retained pre-gap checkpoint (2027-01-02)
+
+[Fresh1641](claw-safe-second-gap-current-20270102.md) authenticates published
+P2 withdrawal42e9/restored472a and the exact500000 earned2525 seed. One
+original earns the far upper platform, saves a quiet2701 checkpoint with
+released input, authenticates its container/fingerprint and personally reviews
+a new post-save image. Short reviewed jumps land on the second spike stone
+and its right platform; onward pistol combat removes the purple guard and
+leaves loot. Score reaches82,800, HP75, ammo12, spare life retained. Ordinary
+End Game/Yes/Quit/Yes, all six reviewed promotions and final Space lead to
+guestExit1, exactly one awaited maintained finish and CLI/native0 without
+termination/leaks. Prior1555 spike death/lost life remain historical facts.
+Independent restore equivalence, level completion, audible quality and perf
+entry remain open. No source edit, build, verifier, WARP or box.
+
 ## Main-thread preload: upper traversal and full ordinary Quit (2027-01-02)
 
 [Fresh1555](claw-mainthread-onward-20270102.md) uses the corrected main-thread
