@@ -1,5 +1,18 @@
 # Little Fighter 2 v1.9
 
+## Verified Stage 1-3 clear restore, Stage 1-4 clear and Stage 1-5 (2027-01-02)
+
+The [earned Stage 1-4 continuation](lf2-earned-stage14-onward-20270102.md)
+verifies the immutable batch8759 seed with maintained sequential A/C/R reuse/k2
+(full memory, all6,311 globals, all host parts and identical endpoint PNGs).
+Ordinary play then clears Stage1-4 and visibly reaches Stage1-5. Henry dies
+during Stage1-4; John CPU finishes it, and the ordinary stage transition
+restores Henry, visibly standing at10790. Ordinary Escape earns guestExit0,
+awaited maintained finish and native0 with no termination/leak. A new earned
+Stage1-5 checkpoint at10690 is container-verified; its runtime restore remains
+UNVERIFIED. Stage1-5 is reached, not cleared. PCM is nonzero; audibility remains
+unverified. Earlier losses and preparation/caller failures remain unchanged.
+
 ## Verified earned restore and Stage 1-4 onward attempt (2027-01-02)
 
 The [earned Stage 1-2 continuation](lf2-earned-stage12-onward-20270102.md)
