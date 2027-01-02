@@ -1,5 +1,22 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: earned Shack checkpoint; caller-ordering failure
+
+The [checkpointed attempt](cave-checkpointed-locket-save-20270102.md) used one
+original on authenticated published349f/module472a. Ordinary title Load read
+genuine553e Profile, HP6/Polar Star; healthy Shack dialogue reached HP5 and
+quiet23571 was retained (all26 payload hashes/trailer pass; continuation only,
+restore equivalence UNVERIFIED). The author then reviewed a capture invalidated
+by that checkpoint’s one-batch advance. The maintained guard refused it,
+aborting the owner. Native1/queueFAIL and SIGTERM-orderly CLI0 are not normal
+Quit. All PIDs absent/slot free/log joins pass; no retry or stale endpoint.
+Post-close composed host checks reproduce the rejection and test a fresh-PNG
+correction, without another game. No new pendant/abduction/choice/Save; final
+Profile remains553e. Prior fatal Balrog/drownings and the preceding unsaved
+HP5 Misery run remain unchanged. Quest consequence → ordinary Save → normal
+Quit remains open.
+Evidence: `scratch/runs/P1-cave-checkpointed-locket-save-20270102T1525/`.
+
 ## 2027-01-02: dialogue caller gated; bounded continuation unsaved
 
 The [reviewed dialogue continuation](cave-reviewed-dialogue-locket-save-20270102.md)
