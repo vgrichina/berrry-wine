@@ -355,6 +355,29 @@ async function main() {
   // pointers in its locals ([ebp-0x24], [ebp-0x34], ~0xC0 above the peek's
   // ESP) before every pump. A loop that only waits for the message does not.
   const STACK_BYTES = e.get_peek_spin_stack_bytes() >>> 0;
+  {
+    // The fingerprint is FNV-1a over the dwords at ESP, with bytes past the
+    // mapped stack counting as zero, whichever way each page is reached.
+    const keepEsp = e.get_esp() >>> 0, PAGE = 0x62000000;
+    check('a sparse page maps for the fingerprint test', e.test_virtual_map_commit(PAGE, 0x1000) !== 0);
+    for (let i = 0; i < 0x400; i++) e.guest_write32(PAGE + i * 4, Math.imul(i + 1, 0x9e3779b1));
+    const fnv = (at, bytes) => {
+      let h = 0x811c9dc5 | 0;
+      for (let p = at; p < at + bytes; p += 4) {
+        const v = p >= PAGE + 0x1000 ? 0 : e.guest_read32(p);
+        h = Math.imul(h ^ v, 0x01000193);
+      }
+      return h >>> 0;
+    };
+    for (const [name, at] of [['a direct stack', 0x074fe650], ['a sparse stack', PAGE + 0x400],
+      ['a stack ending inside the span', PAGE + 0xfd0], ['the last dword', PAGE + 0xffc],
+      ['an unmapped stack', PAGE + 0x1000], ['a misaligned stack', PAGE + 0x401]]) {
+      e.set_esp(at);
+      const got = e.test_spin_stack_hash(256) >>> 0;
+      check(`stack fingerprint of ${name}`, got === fnv(at, 256), `${got.toString(16)} vs ${fnv(at, 256).toString(16)}`);
+    }
+    e.set_esp(keepEsp);
+  }
   check('the peek stack check is on by default', STACK_BYTES >= 0x100, `bytes=${STACK_BYTES}`);
   // The harness thread starts with ESP 0; put the peek frame on the real
   // guest stack (the ESP Civ II peeks from) so its callers' frames are memory.

@@ -121,6 +121,26 @@ const spinPark = owedMs => st => {
   assert.strictEqual(tm2.threads.get(1).sleepUntil, nowMs + 1, 'a passed deadline still sleeps 1ms');
 }
 
+// A thread in GetQueuedCompletionStatus on an empty port (yield 9) runs once and
+// then stays parked until the port can end the wait; a lock wait is retried.
+{
+  const tm = manager();
+  let left = -1;
+  const port = machine(st => { st.yieldReason = 9; });
+  port.ex.iocp_wait_left = () => left;
+  const lock = machine(st => { st.yieldReason = 9; });
+  tm.threads.set(1, thread(1, port));
+  for (let i = 0; i < 6; i++) tm.runSlice(100);
+  assert.strictEqual(port.state.runs, 1, 'an empty port is not polled');
+  assert(tm.parkedThreadDelay(50) === 50, 'and the host may sleep');
+  left = 0; // a completion was posted
+  tm.runSlice(100); tm.runSlice(100);
+  assert.strictEqual(port.state.runs, 2, 'a completion re-enters the call');
+  tm.threads.set(2, thread(2, lock));
+  for (let i = 0; i < 4; i++) tm.runSlice(100);
+  assert(lock.state.runs >= 2, 'a lock wait is still retried');
+}
+
 // 6: the A/B arm keeps the old contract: the park stays pending, the next turn
 // only clears it, and the host is told not to sleep.
 {

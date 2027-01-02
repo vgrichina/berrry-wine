@@ -4,7 +4,7 @@ Owner request 1091: clean disk space and measure Warcraft III gameplay FPS with 
 
 ## Tested source and route
 
-Tested source: `c1efda8ea2da1e5ce0c6cbb2b08d283fe139e8b1`.
+Tested source: `c1efda8ea2da1e5ce0c6cbb2b08d283fe139e8b1`. Publication-time pull imported `81a841b16`, including the completion-port wait/scheduler fix. These measurements describe the earlier tested source and do not qualify that newly imported source. A fresh locked build and measurement are required for it.
 Canonical module SHA-256: `eb13f3eaed64d4ebb43ebfa09a22d0eace649b4d2be7372180e085be923efe78`.
 Snapshot-prepared module SHA-256: `ebc258c3e4ca4afda6aafea511eb2b41c036d1208a52a466b91c55c327836ea9`.
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "5f77d20d5865ca437723dada5bbe1a47d6553411c4c497b4b56be415a66cacca",
+      "sha256": "9370d9c25f9e5f4e654de7fb9a084737cccc67c148f71c2dc5d9c162075ffe84",
+      "reason": "The cooperative scheduler leaves a GetQueuedCompletionStatus park (yield 9) in place while the read-only iocp_wait_left export says nothing can end it; clear_yield and re-entry of the same thunk frame are unchanged once it can. Idle-delay hints read the same export. No guest entry, callback, context restore or consumed completion."
+    }
+  ]
+}

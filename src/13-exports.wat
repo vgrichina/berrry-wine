@@ -3214,6 +3214,8 @@
     (global.set $peek_spin_ret (i32.const 0))
     (global.set $peek_spin_esp (i32.const 0))
     (global.set $peek_spin_parks (i32.const 0)))
+  (func (export "test_spin_stack_hash") (param $bytes i32) (result i32)
+    (call $spin_stack_hash (local.get $bytes)))
   ;; Drive one timeGetTime the way $win32_dispatch would — the sequence bump
   ;; included, because "was anything else dispatched in between" is half of
   ;; what the detector tests and a seam that skipped it would test the other

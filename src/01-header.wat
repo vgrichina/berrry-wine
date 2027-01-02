@@ -2979,6 +2979,10 @@
   ;; thread, because every thread has its own WASM instance.
   (global $iocp_wait_port (mut i32) (i32.const 0))
   (global $iocp_wait_deadline (mut i32) (i32.const 0))
+  ;; The port the current park is on, whatever its timeout ($iocp_wait_left).
+  (global $iocp_parked_port (mut i32) (i32.const 0))
+  (global $iocp_parked_bounded (mut i32) (i32.const 0))
+  (global $iocp_parked_eip (mut i32) (i32.const 0))
   ;; Synchronous WM_CREATE: continuation thunk + saved state
   (global $createwnd_ret_thunk (mut i32) (i32.const 0))
   (global $sync_msg_ret_thunk (mut i32) (i32.const 0))

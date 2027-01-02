@@ -1655,6 +1655,69 @@
     "maxBatches": 26000
    },
    "note": "step-pinned twin of jazz2; 0x496a75 = return of the one Blt per frame (docs/re-notes/jazz2-demo.md, 2026-10-10)"
+  },
+  {
+    "id": "warcraft3",
+    "group": "game",
+    "class": "gameplay",
+    "extra": true,
+    "what": "Warcraft III demo, Prologue chapter one: Thrall selected and walking, GPU encoder on",
+    "args": [
+      "--app=warcraft3_demo",
+      "--no-threads",
+      "--null-gpu",
+      "--clock=service",
+      "--cpu-blocks-per-second=100000",
+      "--branch-clock",
+      "--batch-size=20000",
+      "--repaint-every=50"
+    ],
+    "input": [
+      "1900:cpu-rate:5000000",
+      "2000:mousemove:546:113",
+      "2030:mousedown:546:113",
+      "2060:mouseup:546:113",
+      "2500:mousemove:90:172",
+      "2530:mousedown:90:172",
+      "2560:mouseup:90:172",
+      "2600:keypress:65",
+      "2620:keypress:66",
+      "2640:keypress:67",
+      "2700:mousemove:203:173",
+      "2730:mousedown:203:173",
+      "2760:mouseup:203:173",
+      "3100:mousemove:130:225",
+      "3130:mousedown:130:225",
+      "3160:mouseup:130:225",
+      "3300:mousemove:203:314",
+      "3330:mousedown:203:314",
+      "3360:mouseup:203:314",
+      "3900:mousemove:546:149",
+      "3930:mousedown:546:149",
+      "3960:mouseup:546:149",
+      "4900:mousemove:433:156",
+      "4930:mousedown:433:156",
+      "4960:mouseup:433:156",
+      "17000:mousemove:230:300",
+      "17030:mousedown:230:300",
+      "17060:mouseup:230:300",
+      "18000:keydown:27",
+      "18040:keyup:27",
+      "18800:keydown:27",
+      "18840:keyup:27",
+      "19700:mousemove:230:300",
+      "19730:mousedown:230:300",
+      "19760:mouseup:230:300",
+      "19900:rclick:385:125",
+      "20500:rclick:250:120",
+      "21100:rclick:400:180"
+    ],
+    "window": [
+      20000,
+      21500
+    ],
+    "source": "docs/re-notes/warcraft3-demo.md",
+    "note": "extra: runs only with --variant or --workloads=warcraft3 (about four minutes a job, nearly all boot and mission load). Needs b36fa8cc3: older builds freeze in the opening cinematic. Boots at 100000 blocks/s, then 5M from batch 1900: at 100000 a menu frame spans seconds of guest time and a click falls between two frames. A batch window, not a frame pin: the loading screen draws thousands of frames while it waits for the click, so a frame count from boot shifts between builds."
   }
  ]
 }
