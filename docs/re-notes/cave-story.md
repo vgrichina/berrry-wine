@@ -1,5 +1,24 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: fresh quest disk mount checked; title-transition caller abort
+
+The [fresh disk-load attempt](cave-quest-disk-load-onward-20270102.md) waited
+for P2's published withdrawal/restored FULL and authenticated7afabf3fa/module472a.
+Actual guest `c:\profile.dat` matched genuine1540B55ea before title Load;
+no execution snapshot or old553e substitute was used. Personally viewed Load
+selection and one balanced confirm reached only a black1274 transition.
+An incorrect100-batch wait hit the unchanged dialogue<=40 guard before guest
+dispatch, aborting the owner. Native1/queueFAIL/CLI0 SIGTERM-orderly/zero finish,
+265 complete exchanges/all tracked PID absences/slot release passed the failure
+audit; final Profile stays55ea. No retry occurred. Loaded HP/scene/quest
+persistence, village onward, new Save and normal Quit remain UNVERIFIED/UNRUN.
+Eight post-close host checks reproduce the rejection and test a prospective
+40/40/20 fresh-preview procedure; eight additional actual-operator/fake-host
+controls cover short/partial/held/rejected ACKs and retired zero-dispatch.
+Game validation is UNRUN. Prior quest Save
+and earlier failures remain unchanged; audio quality is open.
+Evidence: `scratch/runs/P1-cave-quest-disk-load-onward-20270102T1612/`.
+
 ## 2027-01-02: direct Shack consequence completed and genuinely saved
 
 The [direct Shack continuation](cave-shack-resume-save-20270102.md) restored
