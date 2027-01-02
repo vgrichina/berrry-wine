@@ -1,5 +1,15 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 recorder diagnosis: [attributed one-batch ACK failure](simcity-onebatch-responsiveness-20270102.md).
+One fresh ordinary original loads the unchanged `3f449046…` city and reproduces
+step1/30-second UNKNOWN from8017. Contiguous host-only recorder diagnostics locate
+the deadline inside full-memory `get_window_rect` scanning beneath
+`menu_paint_bar`:951 scan searches since MARK8017 before the deadline. The
+completed guest `run` accounts for452 searches and the menu paint for404 through
+closure. No scanner Worker deadlock or causal repair is claimed. Native scope
+closed/no leak; capture incomplete, strict replay UNRUN, ordinary Exit FAIL.
+Source and full-state checks remain unchanged; sound remains independently OPEN.
+
 January 2 bounded recording follow-up: [corrected small-step caller and fresh
 earned-city consequence](simcity-small-step-busy-20270102.md). One fresh original
 loads the exact July1906 `3f449046…` city, advances to August and constructs a
