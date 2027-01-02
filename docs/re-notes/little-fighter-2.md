@@ -1,5 +1,16 @@
 # Little Fighter 2 v1.9
 
+## Earned Stage 1-1 clear and Stage 1-2 (2027-01-02)
+
+The [current-main original Stage run](lf2-current-stage-wave-20270102.md)
+cleared every Stage 1-1 enemy, displayed GO → and advanced to Stage 1-2
+through ordinary movement, with Henry/P3 and one John CPU, Team 1, Easy.
+Ordinary Escape earned guest exit 0 and successful maintained client/native
+finish. Stage 1-5 remains unreached. Original PCM rings are nonzero; headless
+audible output is unverified. A current earned Stage 1-2 production snapshot
+is saved and container-integrity checked, with runtime restore unverified.
+The earlier malformed-caller scope remains failed and is preserved separately.
+
 ## Earned current-module CLI menu snapshot inspection (2026-12-31)
 
 Run `scratch/runs/P1-lf2-earned-menu-remote-onward-20261231T2150` inspects the
