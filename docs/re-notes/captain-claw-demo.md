@@ -1,5 +1,20 @@
 # Captain Claw Demo
 
+## Earned flag continuation and fresh output bindings (2027-01-02)
+
+[Continuation1245](claw-earned-onward-busy-replay-20270102.md) restores the
+immutable2522 seed on fresh output/exit paths, advances into the next rat/guard
+room (score23,100, health20), and completes ordinary Quit with all six distinct
+promotional pages reviewed, awaited finish and native0/no termination/leak.
+Shared fix `5e50c0ab4` removes exact host output paths/receipt nonce from both
+historical and current fingerprint comparison; focused regressions and normal
+locked FULL pass with unchanged wasm. A new quiet2525 checkpoint carries the
+declared supported500000-block/s gameplay model; its runtime restore remains
+unverified. WARP recording was refused before allocation on the declared RAM
+floor, so no presentation denominator, replay endpoint proof or suite candidate
+was produced. The task closes through its allowed fix plus original consequence
+path, with capture still open and no performance claim.
+
 ## DirectSound effects and next checkpoint (2027-01-02)
 
 [Fresh original1212](claw-directsound-rat-checkpoint-20270102.md) establishes
