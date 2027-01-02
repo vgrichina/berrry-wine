@@ -3647,3 +3647,20 @@ Headless (`--no-threads --batch-size=20000`, about 8000 batches to the menu),
 every menu draw declines with reason 12 (projective line/point) on the
 software executor. That is a separate open issue and does not affect the
 WebGL path's arm.
+
+## Prologue page with only a Back button: `msvcrt.dll` / `comctl32.dll` not served (2027-01-02)
+
+Clicking Prologue normally goes straight to loading Chapter One. If the page
+stops on "Prologue Campaign / Exodus of the Horde" with only **Back**, check the
+log for `DLL msvcrt.dll: not found`. `test/binaries/dlls/*.dll` is git-ignored,
+so a fresh worktree's dev server returns 404 for them and the imports fall to
+the built-in stubs. Link or copy the DLLs in and reload.
+
+A/B on Boat at `caaf0e04a` (software GL, same input, new profile): with both
+DLLs the click leads to the load; with the two hidden it stops on that page.
+Both were hidden together, so which DLL, and which built-in function differs,
+is not isolated. Evidence: `scratch/runs/20270102-wc3-campaign-menu/`
+(`ab.png`, `boat6.sh`).
+
+Headless timing: the profile panel needs thousands of batches to slide in, and
+button presses need about 150 batches of hold to be seen reliably.
