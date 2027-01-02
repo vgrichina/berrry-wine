@@ -1,5 +1,28 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: genuine Jack save reloaded; Graveyard death and Quit caller failure
+
+The [Arthur-key attempt](cave-arthur-key-house-20270102.md) used ONE fresh
+ordinary original on published66bbd/current168 compiler inputs and baseline472a/aa89.
+Actual guest `c:\profile.dat` matched genuine1540B1c850932 before ordinary
+title Load. New personally reviewed1374 Save Point showed HP6/Polar Star;
+Jack remained absent and ordinary Graveyard entry succeeded at2170, proving
+the saved departure consequence. Ordinary combat and traversal reached the
+upper-right island but lost HP6→0; death3381/3421 is preserved. Arthur's key,
+house entry and a new Save were not earned. Actual post-death and final disk
+exports remain byte-identical1c850932.
+
+The author's subsequent `move` with Escape27 failed the movement-key guard
+before guest dispatch. The owner permanently aborted: queueFAIL, native1,
+CLI0 after SIGTERM-orderly cleanup, zero finish, all tracked PIDs absent,
+slot released and EOF/gzip/fsync passed. This is not normal Quit/native0.
+No retry, stale endpoint, patch, snapshot, build, worker or box occurred.
+Preallocation strict9/inherited45/preload10 and maintained atomic/input tests
+passed; an explicit false-frozen negative fixture was only run post-close,
+alongside the invalid-Escape reproduction and prospective balanced edge test.
+Earlier losses/failures remain unchanged; audio quality is open.
+Evidence: `scratch/runs/P1-cave-arthur-key-house-20270102T1702/`.
+
 ## 2027-01-02: genuine quest disk Load, Jack progression and new ordinary Save
 
 The [ACK-checked fresh original](cave-ackchecked-load-onward-20270102.md)
