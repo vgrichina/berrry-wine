@@ -1,5 +1,27 @@
 # Cave Story compatibility notes
 
+## 2027-01-02: genuine quest disk Load, Jack progression and new ordinary Save
+
+The [ACK-checked fresh original](cave-ackchecked-load-onward-20270102.md)
+authenticated published42e9f828/module472a after P2's physical cleanup and
+normal baseline restoration. Actual guest `c:\profile.dat` matched genuine
+1540B55ea. The corrected title procedure used40/40/20 and a personally viewed
+fresh1374 living Save Point, HP5/Polar Star; black1274 was not Load credit.
+Empty Shack, King's Arthur-key/Jack clue, Jack's “Toroko's been kidnapped?”
+and departure to tell King, and ordinary Graveyard entry were personally
+verified. Arthur's key/house access remain unearned. Ordinary return included
+the refill station (HP5→6), then visible “Game saved.”; final1540B Profile is
+1c85093282e85e9e4a13288f24ed6987c1876b7baf51fdc3dd095d14820a454d.
+Normal Quit/one awaited maintained finish/CLI0/native0,2196 archived exchanges,
+EOF/gzip/fsync/all PID absences/slot release passed. Before allocation,
+9 composed strict receipt cases covered accepted-short ran/steps and wrong
+batch deltas with permanent retirement and zero successor dispatch, plus
+45 inherited and10 preload controls and actual maintained atomic/input tests.
+Only run-local caller code changed; old1612 caller is byte-exact. No snapshot
+load, retry, game patch, encrypted-script decoding, build, worker or box.
+Earlier losses/failures remain recorded; audible quality remains open.
+Evidence: `scratch/runs/P1-cave-ackchecked-load-onward-20270102T1630/`.
+
 ## 2027-01-02: fresh quest disk mount checked; title-transition caller abort
 
 The [fresh disk-load attempt](cave-quest-disk-load-onward-20270102.md) waited
