@@ -11,7 +11,7 @@ This list replaces all older priority notes. Keep it under 60 lines and update i
   [Complete held browser snapshots and continuation](docs/re-notes/mdk2-connected-continuation-20261224.md) are pushed as `1619e0ca9`; all required connected tests and the normal locked full build pass.
   [LF2 consumer-event diagnostics](docs/re-notes/lf2-consumer-p0-20261225.md) pass final focused tests and normal locked FULL; default-off, qualified remains zero.
   Keep owner-stopped/review-held work closed.
-- 2026-12-30 [daily normal Node24 locked FULL](docs/re-notes/p0-daily-20261230.md) passes on `b219986d8` (`P0-daily-20261230T0001`): all 167 compiler inputs and 196 canonical files remain exact, modules `b3c911ef` / `60a735cd` and facts `69ec498b` unchanged. The prior twelve focused checks were not rerun; held scopes and supplemental DC-color FAIL/OPEN remain unchanged. No gameplay qualification.
+- 2027-01-02 [daily normal Node24 locked FULL](docs/re-notes/p0-daily-20270102.md) passes on `454d7dc5f` (`P0-daily-20270102T0001`): all 53 steps normal0; 169 compiler inputs, 196 canonical files and 2602 extended source files remain exact. Modules `85a7f90e` / `6f41da30` and facts `b13d5e6e` are unchanged. The prior nine focused checks were retained, not rerun; held scopes remain unchanged. No new gameplay or performance qualification.
 - Keep at least 6 GB (6000000000 B) of disk free (owner, 2026-12-22). `ops/work-watchdog.js` must be running; it cleans `scratch/runs` daily.
   If it is dead, restart it. Do not spend workers on recovering disk by hand.
 
