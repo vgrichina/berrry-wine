@@ -1,5 +1,19 @@
 # SimCity for Windows 3.x: original SCW v1.0 compatibility
 
+January 2 fresh-process follow-up: [earned-city Load, actual SFX gate and normal
+Exit](simcity-earned-city-sfx-20270102.md). Fresh `1215` uses pinned Node24.18.1
+and unchanged runtime472a. A malformed launch mount remains a failed setup
+fact; maintained explicit import mounts the unchanged genuine earned city at
+`C:\EARNED.CTY` in this same healthy fresh process. Ordinary File/Load/list
+selection, byte-identical export and personally visible Coal/developed C/R/I
+prove persistence. Ordinary SFX off/on, road and bulldoze actions reach the
+original effects routine and its uninitialized-device error branch; no SOUND,
+MMSYSTEM submission, wave registration/PCM or voice is observed. No sound API
+fix is justified. Ordinary Exit/Yes/Save Changes No, guest0/client0/native0,
+awaited finish, all four PIDs absent and slot2 released pass. Current quiet
+checkpoint6763 is container-verified; restore remains unverified. Music=No,
+43 nonmusic originals only; real-Windows sound parity remains open.
+
 
 January 2 current-source follow-up: [guarded TTY launch, powered commercial growth,
 ordinary Save/reload and normal Exit PASS](simcity-coal-placement-20270102.md).
